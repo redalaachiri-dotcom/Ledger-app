@@ -3,6 +3,8 @@
 (() => {
   const CFG = 'ledger.github', realFetch = window.fetch.bind(window);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // pas de zoom, comme une app : Safari ne suit pas toujours la balise viewport
+  for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
   // ------------------------------------------------------------ stockage sur le téléphone
   const idb = new Promise((ok, ko) => { const r = indexedDB.open('ledger', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
   const kv = async (mode, fn) => { const d = await idb; return new Promise((ok, ko) => { const t = d.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => ko(t.error); }); };

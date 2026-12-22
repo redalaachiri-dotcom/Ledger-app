@@ -961,3 +961,6 @@ b, strong { font-weight: 500; } td b, th b, .muted b, .note b, .tiny b { font-we
 .su { max-width: 460px; margin: 24px auto; display: grid; gap: 18px; } .su .form { display: grid; gap: 18px; } .su input { width: 100%; } .su input, .su button { font-size: 16px; }
 #status { display: none; } #sync-dot { width: 8px; height: 8px; background: var(--lime); align-self: center; } #sync-dot[hidden] { display: none; } #sync-dot.err { background: var(--s8); }
 .foot-bar { flex-wrap: wrap; } #sync { flex: 1 1 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+/* ni zoom à deux doigts, ni double appui, ni zoom quand on touche un champ */
+html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } a, button, label, input, select { touch-action: manipulation; }
+input, select, textarea { font-size: 16px !important; }
