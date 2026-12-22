@@ -1124,7 +1124,8 @@ async function openLog(focus = 'amount') {
 }
 function closeLog() { const d = document.getElementById('logdrawer'); if (d) d.hidden = true; document.body.classList.remove('drawer-open'); }
 async function fillLog(focus) {
-  const box = document.querySelector('#logdrawer .drawer'), k = logDate;
+  if (PHONE.matches) return fillQuick(focus);
+  const box = document.querySelector('#logdrawer .drawer'), k = logDate; box.onclick = null;
   const [day, tr, meta, mo] = await Promise.all([api('day-inputs/' + k), api(`trades?from=${k}&to=${k}`), api('budget/meta'), api('budget/month/' + k.slice(0, 7))]);
   const cur = day.current || {}, bud = mo.entries.filter(e => e.date === k), tot = tr.reduce((a, t) => a + t.amount, 0);
   box.innerHTML = `
@@ -1162,6 +1163,74 @@ async function fillLog(focus) {
   box.querySelectorAll('[data-db]').forEach(b => b.onclick = async () => { if (!confirm('Delete this transaction?')) return; await api('budget/' + b.dataset.db, { method: 'DELETE' }); await after('Transaction deleted'); });
   const f = focus === 'amount' ? q('#lg-trade [name=amount]') : focus === 'budget' ? q('#lg-bud [name=amount]') : focus ? q(`#lg-day [name=${focus}]`) : null;
   if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); }
+}
+
+// ---- quick log on a phone: number pad and one-tap choices, most used first (the computer keeps the full form)
+const PHONE = matchMedia('(max-width: 760px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse)');
+const quick = { tab: localStorage.getItem('qkTab') === 'trade' ? 'trade' : 'expense', amount: '', plus: false, category: null, account: null, picked: false, instrument: null, label: '', busy: false };
+const countBy = (list, f) => { const m = new Map(); for (const x of list) { const v = f(x); if (v) m.set(v, (m.get(v) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]).map(([v]) => v); };
+const dayBefore = k => { const d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+async function fillQuick(focus) {
+  const box = document.querySelector('#logdrawer .drawer'), k = logDate, m = k.slice(0, 7), prev = dayBefore(m + '-01').slice(0, 7);
+  if (focus === 'budget') quick.tab = 'expense'; else if (focus && focus !== 'amount') quick.tab = 'day';
+  const [day, tr, all, meta, mo, old] = await Promise.all([api('day-inputs/' + k), api(`trades?from=${k}&to=${k}`), api('trades?limit=200'), api('budget/meta'), api('budget/month/' + m), api('budget/month/' + prev)]);
+  const past = [...mo.entries, ...old.entries].filter(e => e.source !== 'regul' && e.category !== 'Adjustment'), bud = mo.entries.filter(e => e.date === k), cur = day.current || {};
+  const income = meta.groups.Income || [], top = [...new Set([...countBy(past.filter(e => e.kind === 'expense'), e => e.category), 'Groceries', 'Outfood', 'Transport', 'Shopping', 'Health', 'Entertainment', 'Trip'])].slice(0, 7);
+  const accounts = [...new Set([...countBy(past, e => e.account), ...meta.accounts])].filter(a => meta.accounts.includes(a)), usual = c => countBy(past.filter(e => e.category === c), e => e.account).find(a => accounts.includes(a)) || accounts[0];
+  const instruments = [...new Set([...countBy(all, t => t.instrument), 'NSQ', 'OIL', 'DAX', 'JPN'])].slice(0, 5);
+  quick.category ||= top[0]; quick.instrument ??= instruments[0]; if (!quick.account || !quick.picked) quick.account = usual(quick.category);
+  const chip = (g, v, text, on) => `<button type="button" class="qk-c${on ? ' on' : ''}" data-${g}="${esc(v)}" aria-pressed="${on}">${esc(text)}</button>`, tot = tr.reduce((a, t) => a + t.amount, 0), yest = dayBefore(today());
+  const draw = () => {
+    const y = box.scrollTop, T = quick.tab, value = Number(quick.amount.replace(',', '.')) || 0, trade = T === 'trade', minus = trade ? quick.plus : false, shown = `${trade ? (minus ? '−' : '+') : quick.plus ? '+' : ''}€${quick.amount || '0'}`;
+    const list = trade ? tr.map(t => [t.instrument || '–', '', signed(t.amount, 2), cls(t.amount), t.source === 'manual' && 'dt', t.id]) : bud.map(e => [cat(e.category), [e.account, e.label].filter(Boolean).join(' · '), (e.amount < 0 ? '+' : '') + eur(Math.abs(e.full ?? e.amount), 2), e.amount < 0 ? 'pos' : '', e.source !== 'regul' && 'db', e.id]);
+    box.innerHTML = `<div class="qk">
+      <div class="qk-h">${chip('day', today(), 'Today', k === today())}${chip('day', yest, 'Yesterday', k === yest)}<label class="qk-c qk-d${k !== today() && k !== yest ? ' on' : ''}">${k !== today() && k !== yest ? sdate(k) : 'Other'}<input type="date" id="qk-date" value="${k}" max="${today()}" aria-label="Date"></label><button type="button" class="icon close" aria-label="Close">✕</button></div>
+      <div class="qk-t">${[['expense', 'Expense'], ['trade', 'Trade'], ['day', 'Day']].map(([v, t]) => `<button type="button" data-tab="${v}" class="${v === T ? 'on' : ''}">${t}</button>`).join('')}</div>
+      ${T === 'day' ? `<form class="form" id="qk-day">
+        <label class="field">Unrealised loss (€)<input name="unrealised_loss" inputmode="decimal" value="${cur.unrealised_loss ?? ''}" placeholder="${day.carriedUnrealised}"></label>
+        <label class="field">Deposit<input name="deposit" inputmode="decimal" value="${cur.deposit || ''}"></label>
+        <label class="field">Capital withdrawal<input name="capital_withdrawal" inputmode="decimal" value="${cur.capital_withdrawal || ''}"></label>
+        <label class="field">Profit withdrawal<input name="profit_withdrawal" inputmode="decimal" value="${cur.profit_withdrawal || ''}"></label>
+        <button class="qk-go">Save day</button></form><p class="muted tiny">Empty unrealised loss = ${day.carriedFrom === 'positions' ? 'follow the open positions' : 'keep the last value'} (${eur(day.carriedUnrealised)}).</p>` : `
+      <output class="qk-a ${trade ? (minus ? 'neg' : 'pos') : quick.plus ? 'pos' : ''}${quick.amount ? '' : ' zero'}">${shown}</output>
+      ${trade ? `<div class="qk-w">${instruments.map(i => chip('ins', i, i, i === quick.instrument)).join('')}${chip('ins', '', 'Other', quick.instrument === '')}</div>` : `
+      <div class="qk-w">${top.map(c => chip('cat', c, cat(c), c === quick.category)).join('')}<label class="qk-c qk-d${top.includes(quick.category) ? '' : ' on'}">${top.includes(quick.category) ? 'More' : esc(cat(quick.category))}<select id="qk-more" aria-label="Category">${catOptions(meta.groups, quick.category)}</select></label></div>
+      <div class="qk-r">${accounts.map(a => chip('acc', a, a, a === quick.account)).join('')}</div>
+      <input id="qk-label" placeholder="Label (optional)" value="${esc(quick.label)}" autocomplete="off" enterkeyhint="done">`}
+      <div class="qk-k">${['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map(x => `<button type="button" data-k="${x}"${x === '⌫' ? ' aria-label="Delete last digit"' : ''}>${x}</button>`).join('')}</div>
+      <div class="qk-b"><button type="button" id="qk-sign" aria-pressed="${quick.plus}">${trade ? 'Loss' : 'Money in'}</button><button type="button" class="qk-go" id="qk-add"${value && !quick.busy ? '' : ' disabled'}>${quick.busy ? 'Saving…' : `Add ${shown}`}</button></div>
+      <div class="lg-list">${list.map(([a, s, v, c, d, id]) => `<div><span>${esc(a)}${s ? `<small class="muted"> · ${esc(s)}</small>` : ''}</span><b class="num ${c}">${v}</b>${d ? `<button type="button" class="icon" aria-label="Delete" data-${d}="${id}">✕</button>` : '<i></i>'}</div>`).join('')}${trade && tr.length ? `<div class="tot"><span>${tr.length} trade${tr.length > 1 ? 's' : ''}</span><b class="num ${cls(tot)}">${signed(tot, 2)}</b><i></i></div>` : ''}</div>`}</div>`;
+    box.scrollTop = y; const r = box.querySelector('.qk-r'), on = r?.querySelector('.on'); if (on) r.scrollLeft = Math.max(0, on.offsetLeft - r.offsetLeft - 60);
+    const lab = box.querySelector('#qk-label'); if (lab) { lab.oninput = () => { quick.label = lab.value; }; lab.onkeydown = e => { if (e.key === 'Enter') lab.blur(); }; }
+    const more = box.querySelector('#qk-more'); if (more) more.onchange = () => setCat(more.value);
+    box.querySelector('#qk-date').onchange = e => { if (e.target.value && e.target.value <= today()) { logDate = e.target.value; fillQuick(); } };
+    const f = box.querySelector('#qk-day'); if (f) f.onsubmit = async e => { e.preventDefault(); const b = formData(f); for (const x of Object.keys(b)) b[x] = clean(b[x]); b.date = k; const btn = f.querySelector('button'); btn.disabled = true; try { await api('day-inputs/' + k, { method: 'PUT', body: b }); await done('Day saved'); } catch (err) { btn.disabled = false; toast(err.message); } };
+  };
+  const setCat = c => { quick.category = c; quick.plus = income.includes(c); if (!quick.picked) quick.account = usual(c); draw(); };
+  const done = async msg => { toast(msg); kpiAt = 0; await fillQuick(); render(); };
+  const add = async () => {
+    const n = Number(quick.amount.replace(',', '.')); if (!n || quick.busy) return; quick.busy = true; draw();
+    try {
+      if (quick.tab === 'trade') await api('trades', { method: 'POST', body: { date: k, amount: quick.plus ? -n : n, instrument: quick.instrument } });
+      else await api('budget', { method: 'POST', body: { date: k, amount: quick.plus ? -n : n, account: quick.account, category: quick.category, label: quick.label.trim() } });
+      Object.assign(quick, { amount: '', plus: false, label: '', picked: false, busy: false }); if (income.includes(quick.category)) quick.category = null;
+      await done(quick.tab === 'trade' ? 'Trade added' : 'Transaction added');
+    } catch (err) { quick.busy = false; draw(); toast(err.message); }
+  };
+  const press = x => { let a = quick.amount; if (x === '⌫') a = a.slice(0, -1); else if (x === ',') { if (!a.includes(',')) a = (a || '0') + ','; } else if (/,\d\d$/.test(a) || a.replace(',', '').length >= 8) return; else a = a === '0' ? x : a + x; quick.amount = a; draw(); };
+  box.onclick = async e => {
+    const b = e.target.closest('button'); if (!b || b.disabled || quick.busy) return; const d = b.dataset;
+    if (b.classList.contains('close')) return closeLog();
+    if (d.k) return press(d.k); if (d.cat) return setCat(d.cat);
+    if (d.acc) { quick.account = d.acc; quick.picked = true; return draw(); }
+    if (d.ins !== undefined) { quick.instrument = d.ins; return draw(); }
+    if (d.tab) { quick.tab = d.tab; quick.plus = d.tab === 'expense' && income.includes(quick.category); if (d.tab !== 'day') localStorage.setItem('qkTab', d.tab); return draw(); }
+    if (d.day) { logDate = d.day; return fillQuick(); }
+    if (b.id === 'qk-sign') { quick.plus = !quick.plus; return draw(); }
+    if (b.id === 'qk-add') return add();
+    if (d.dt || d.db) { if (!confirm(d.dt ? 'Delete this trade?' : 'Delete this transaction?')) return; try { await api(d.dt ? 'trades/' + d.dt : 'budget/' + d.db, { method: 'DELETE' }); await done('Deleted'); } catch (err) { toast(err.message); } }
+  };
+  draw();
 }
 
 // P/L calendar: one month, Monday first, a week total on the right; click a day to see its trades and pick it in the forms
