@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><meta name="theme-color" content="#111115">
+  <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ledger"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png">
+  <title>Ledger</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23111115'/><path d='M7 6v20h18M7 20l7-7 5 4 6-8' stroke='%2335dbe8' stroke-width='2.6' fill='none'/></svg>">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/trading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18h17M4 16l5.5-6 4.5 4 7-9"/></svg>Ledger</a>
+    <nav id="sidenav"></nav>
+    <div class="end">
+      <a class="kbar" id="kbar" href="#/trading" hidden></a>
+      <i id="sync-dot" hidden></i><div class="bell-w"><button class="bell" id="bell" hidden aria-label="Alerts" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6M4 17h16M10 20.5h4"/></svg><em></em></button><div id="alerts" hidden></div></div>
+      <button id="btn-log" onclick="openLog()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>Log today</button>
+    </div>
+  </header>
+  <main id="view"></main>
+  <footer class="foot-bar"><span id="status"></span><span id="sync"></span><button id="btn-backup">Back up now</button><button id="btn-off">Disconnect</button><a class="credit" href="https://www.tradingview.com/" target="_blank" rel="noopener">Charts by TradingView</a></footer>
+  <div id="tip" class="tip" hidden></div>
+  <div id="toast" class="toast" hidden></div>
+  <script src="vendor/lightweight-charts.js"></script>
+  <script src="vendor/sql-wasm.js"></script>
+  <script src="core.js"></script>
+  <script src="core-shim.js"></script>
+  <script src="ops.js"></script>
+  <script src="github.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

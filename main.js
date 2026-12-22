@@ -1,0 +1,133 @@
+// Démarrage de Ledger sur iPhone : données lues dans le dépôt privé, saisies gardées sur le téléphone puis envoyées.
+'use strict';
+(() => {
+  const CFG = 'ledger.github', realFetch = window.fetch.bind(window);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // ------------------------------------------------------------ stockage sur le téléphone
+  const idb = new Promise((ok, ko) => { const r = indexedDB.open('ledger', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+  const kv = async (mode, fn) => { const d = await idb; return new Promise((ok, ko) => { const t = d.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => ko(t.error); }); };
+  const load = k => kv('readonly', s => s.get(k)), save = (k, v) => kv('readwrite', s => s.put(v, k));
+
+  let SQL, cfg, gh, core, snap = null, remote = {}, queue = [], rows = new Map(), failed = [], state = 'idle', error = '', lastSync = 0, lock = Promise.resolve();
+  const exclusive = fn => { const p = lock.then(fn, fn); lock = p.catch(() => {}); return p; };
+
+  async function rebuild() {
+    const next = startCore(SQL, snap.bytes);
+    let done = new Set(); try { done = new Set(next.db.prepare('SELECT op_id FROM mobile_ops').all().map(r => r.op_id)); } catch {} // already in this database
+    const r = await LedgerOps.replay(next, [...Object.values(remote), ...queue].filter(o => !done.has(o.id)));
+    const old = core; core = next; rows = r.rows; failed = r.failed; old?.close();
+  }
+
+  // ------------------------------------------------------------ /api : même interface que sur l'ordinateur
+  const reply = (status, text) => new Response(text, { status, headers: { 'Content-Type': 'application/json' } });
+  const refuse = msg => reply(409, JSON.stringify({ error: msg }));
+  const newOp = o => ({ v: 1, id: crypto.randomUUID(), at: new Date().toISOString(), ...o });
+  async function enqueue(...ops) { const q = [...queue, ...ops]; await save('queue', q); queue = q; paint(); setTimeout(sync, 50); }
+  async function local(url, opts = {}) {
+    const method = opts.method || 'GET', path = url.split('?')[0];
+    if (method === 'GET' || path === '/api/balances/preview') { const r = await core.call(method, url, opts.body ? JSON.parse(opts.body) : undefined); return reply(r.status, r.text); }
+    const body = opts.body ? JSON.parse(opts.body) : undefined;
+    const own = /^\/api\/(trades|budget)\/(\d+)$/.exec(path);
+    if (own && (method === 'DELETE' || method === 'PUT')) {
+      const target = rows.get(`${own[1] === 'trades' ? 'trades' : 'budget_entries'}:${own[2]}`);
+      if (!target) return refuse('Already in the main database: change it on the computer');
+      const cancel = newOp({ method: 'CANCEL', target });
+      if (method === 'DELETE') { await enqueue(cancel); await rebuild(); return reply(200, '{"ok":true}'); }
+      const op = newOp({ method: 'POST', path: `/api/${own[1]}`, body }), t = await LedgerOps.apply(core, op);
+      if (t.status !== 200) return reply(t.status, t.text);
+      await enqueue(cancel, op); await rebuild(); return reply(200, '{"ok":true}');
+    }
+    const op = newOp({ method, path, body });
+    if (!LedgerOps.valid(op)) return refuse('Only on the computer');
+    const r = await LedgerOps.apply(core, op); if (r.status !== 200) return reply(r.status, r.text);
+    try { await enqueue(op); } catch { await rebuild(); return reply(500, '{"error":"Not saved: the phone storage is full or blocked"}'); }
+    if (r.row) rows.set(`${r.row.table}:${r.row.id}`, op.id);
+    return reply(200, r.text);
+  }
+  window.fetch = (url, opts) => typeof url === 'string' && url.startsWith('/api/') ? (opts?.method && opts.method !== 'GET' ? exclusive(() => local(url, opts)) : lock.then(() => local(url, opts))) : realFetch(url, opts);
+
+  // ------------------------------------------------------------ synchronisation avec le dépôt privé
+  const OPS = 'sync/ops/', opPath = o => `${OPS}${o.at.slice(0, 10)}-${o.id}.json`;
+  const pickDb = files => files.find(f => f.path === 'sync/ledger.db') || files.filter(f => /^backups\/trading-\d{4}-\d{2}-\d{2}.*\.db$/.test(f.path)).sort((a, b) => a.path < b.path ? 1 : -1)[0];
+  let running = null, again = false;
+  function sync() { if (running) { again = true; return running; } running = doSync().finally(() => { running = null; if (again) { again = false; sync(); } }); return running; }
+  async function doSync() {
+    state = 'busy'; paint();
+    try {
+      const sent = [];
+      for (const op of [...queue]) { await gh.create(opPath(op), JSON.stringify(op, null, 1) + '\n', cfg.branch); sent.push(op.id); }
+      const files = await gh.tree(cfg.branch), dbFile = pickDb(files); if (!dbFile) throw new Error('No Ledger database in this repository');
+      const bytes = snap?.sha === dbFile.sha ? null : await gh.blob(dbFile.sha), ops = {};
+      const list = files.filter(f => f.path.startsWith(OPS) && f.path.endsWith('.json'));
+      for (let i = 0; i < list.length; i += 6) await Promise.all(list.slice(i, i + 6).map(async f => { ops[f.sha] = remote[f.sha] || JSON.parse(new TextDecoder().decode(await gh.blob(f.sha))); }));
+      const changed = await exclusive(async () => {
+        const onGit = new Set(Object.values(ops).map(o => o.id)), before = Object.keys(remote).sort().join(), mine = new Set([...queue, ...Object.values(remote)].map(o => o.id));
+        const news = !!bytes || [...onGit].some(id => !mine.has(id)) || Object.values(remote).some(o => !onGit.has(o.id));
+        const left = queue.filter(o => !(sent.includes(o.id) && onGit.has(o.id)));
+        if (bytes) { const s = { sha: dbFile.sha, name: dbFile.path.split('/').pop(), bytes }; await save('snap', s); snap = s; }
+        if (Object.keys(ops).sort().join() !== before) { await save('remote', ops); remote = ops; }
+        if (left.length !== queue.length) { await save('queue', left); queue = left; }
+        if (news || !core) await rebuild(); return news;
+      });
+      state = 'ok'; error = ''; lastSync = Date.now(); paint(); return changed;
+    } catch (e) { state = e.status === 0 ? 'offline' : 'error'; error = e.message; paint(); return false; }
+  }
+  const busyTyping = () => document.body.classList.contains('drawer-open') || document.activeElement?.matches('input, select, textarea');
+  async function refresh() { const y = scrollY; if (await sync() && !busyTyping() && window.render) { await window.render(); scrollTo(0, y); } }
+
+  // ------------------------------------------------------------ état affiché en bas de page, et point dans l'en-tête
+  function paint() {
+    const el = document.getElementById('sync'); if (!el) return;
+    const n = queue.length, wait = n ? `${n} entr${n > 1 ? 'ies' : 'y'} to send` : '';
+    const main = state === 'busy' ? 'Syncing…' : state === 'offline' ? 'Offline' : state === 'error' ? error : lastSync ? `Synced ${new Date(lastSync).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : '';
+    const bad = failed.length ? `${failed.length} not applied` : '';
+    el.textContent = [main, wait, bad, snap && `Database: ${snap.name}`].filter(Boolean).join(' · '); el.className = state === 'error' || bad ? 'neg' : '';
+    const dot = document.getElementById('sync-dot'); dot.hidden = !(n || state === 'error'); dot.className = state === 'error' ? 'err' : ''; dot.title = [main, wait].filter(Boolean).join(' · ');
+  }
+
+  // ------------------------------------------------------------ premier lancement
+  const view = document.getElementById('view');
+  function setup(msg = '') {
+    document.body.classList.add('setup');
+    view.innerHTML = `<section class="su"><h1>Connect your data</h1>
+      <p>Ledger reads your private GitHub repository and saves your entries there.</p>
+      <form id="su" class="form"><label class="field">Private repository<input name="repo" required placeholder="owner/ledger-data" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(cfg?.repo || '')}"></label>
+      <label class="field">GitHub key<input name="token" type="password" required placeholder="github_pat_…" autocomplete="off"></label>
+      <button>Connect</button><p class="neg" id="su-err">${esc(msg)}</p></form>
+      <p class="muted">The key stays on this phone. Give it access to this one repository only: Contents, read and write.</p></section>`;
+    document.getElementById('su').onsubmit = async e => {
+      e.preventDefault(); const f = e.target.elements, btn = e.target.querySelector('button'), err = document.getElementById('su-err');
+      const repo = f.repo.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/*$/, '');
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { err.textContent = 'Write it as owner/repository'; return; }
+      btn.disabled = true; err.textContent = 'Loading your data…';
+      try {
+        const c = { repo, token: f.token.value.trim() }, g = new GitHub(c), i = await g.info();
+        if (!i.private) throw new Error('This repository is public: your data must stay in a private one');
+        c.branch = i.default_branch; cfg = c; gh = g; await sync(); if (state !== 'ok') throw new Error(error);
+        localStorage.setItem(CFG, JSON.stringify(c)); navigator.storage?.persist?.(); view.innerHTML = ''; start();
+      } catch (x) { err.textContent = x.message; btn.disabled = false; }
+    };
+  }
+  function start() {
+    document.body.classList.remove('setup');
+    const s = document.createElement('script'); s.src = 'app.js'; s.onload = () => {
+      const b = document.getElementById('btn-backup'); b.textContent = 'Sync now'; b.onclick = refresh; paint();
+    }; document.body.appendChild(s);
+    addEventListener('online', refresh); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastSync > 60e3) refresh(); });
+    document.getElementById('btn-off').onclick = async () => {
+      if (!confirm(queue.length ? `${queue.length} entries are not on GitHub yet and will be lost. Disconnect anyway?` : 'Remove the key and the data from this phone?')) return;
+      localStorage.removeItem(CFG); await kv('readwrite', st => st.clear()); location.reload();
+    };
+  }
+  (async () => {
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+    try {
+      SQL = await initSqlJs({ locateFile: () => 'vendor/sql-wasm-browser.wasm' });
+      try { cfg = JSON.parse(localStorage.getItem(CFG)); } catch {}
+      if (!cfg?.token) return setup();
+      gh = new GitHub(cfg); snap = await load('snap'); remote = await load('remote') || {}; queue = await load('queue') || [];
+      if (!snap) { await sync(); if (!core) return setup(error); start(); return; }
+      await rebuild(); start(); refresh();
+    } catch (e) { view.innerHTML = `<section class="su"><h1>Ledger could not start</h1><p class="neg">${esc(e.message)}</p><button onclick="location.reload()">Try again</button></section>`; }
+  })();
+})();

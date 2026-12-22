@@ -1,0 +1,5 @@
+TradingView Lightweight Charts v5.4.0
+https://github.com/tradingview/lightweight-charts
+Copyright (c) TradingView, Inc. Licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+Source: https://unpkg.com/lightweight-charts@5.4.0/dist/lightweight-charts.standalone.production.js
+SHA-256: c46c8cf0ece6dbb2c827220ac3c4f530b839766b3f87ec604c6e4a4587f48cbd
