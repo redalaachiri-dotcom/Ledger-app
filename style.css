@@ -935,7 +935,20 @@ b, strong { font-weight: 500; } td b, th b, .muted b, .note b, .tiny b { font-we
   .split .main, .split .main > .grid { min-width: 0; } .split .main > .grid.g2 { grid-template-columns: minmax(0, 1fr); }
   .split .main > .grid.g2 td { font-size: 13px; } .split .main > .grid.g2 :is(th, td) { padding-left: 3px; padding-right: 3px; } .split .main > .grid.g2 th { font-size: 10px !important; letter-spacing: 0 !important; }
   /* Net worth : le total sur toute la largeur, les montants dans leur case */
-  .nw-ks > .nw-k.main { grid-column: 1 / -1; } .nw-k { min-width: 0; } .nw-k:not(.main) .nw-v { font-size: 27px; }
+  .nw-ks { grid-template-columns: minmax(0, 1fr); } .nw-k, .nw-k:first-child { min-width: 0; padding: 16px; gap: 6px; border-left: 0; } .nw-k + .nw-k { border-top: 1px solid var(--border); }
+  .nw-k.main .nw-v { font-size: clamp(38px, 12.5vw, 52px); }
+  .nw-k:not(.main) { display: grid; grid-template-columns: minmax(0, 1fr) 118px; align-items: center; gap: 4px 14px; } .nw-k:not(.main) > :is(.nw-kt, p) { grid-column: 1 / -1; } .nw-k:not(.main) .nw-v { font-size: 30px; } .nw-k p { margin: 0; }
+  .nw-ks ~ .card, .nw-main > .card { padding: 18px 16px; margin-top: 18px !important; } .nw-main { gap: 0; margin-top: 0; }
+  .nw-main .card-head > .row { width: 100%; gap: 8px; justify-content: space-between; } #nw-s { order: 3; width: 100%; display: flex; } #nw-s button { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; white-space: nowrap; font-size: 12px; }
+  .nw-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } .nw-tiles > div:nth-child(7) { border-left: 0; } .nw-tiles > div:nth-child(n+7) { border-top: 1px solid var(--border); } .nw-tiles b { font-size: clamp(10px, 3.05vw, 12px); letter-spacing: -.04em; } .nw-tiles > div { padding-left: 0; padding-right: 0; } .nw-tiles span { white-space: nowrap; }
+  .nw-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .nw-cards .bank, .nw-cards .bank.zero { aspect-ratio: auto; min-height: 112px; padding: 12px; gap: 4px; }
+  .bank-top > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .bank-top .joint { flex: none; } .nw-cards .bank-v { font-size: 25px; white-space: nowrap; } .bank-v input { font-size: 18px; } .bank-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nw-ax { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: baseline; } .nw-ax div .tiny { display: block; margin: 2px 0 0; } .nw-ax label { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; } .nw-ax select { flex: 1; margin: 0; }
+  .nw-ds { gap: 18px; } .nw-dl { grid-template-columns: minmax(0, 1fr); } .nw-d .tiny span { white-space: nowrap; }
+  .gl-cols { gap: 26px; } .gl-sum { flex-wrap: wrap; gap: 4px 12px; } .gl-r { grid-template-columns: 62px minmax(0, 1fr) 72px; gap: 10px; font-size: 13px; } .gl-r > b { text-align: right; } .gl-r small { display: block; margin: 0; } .gl-r > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gl-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .gl-add > label:first-child, .gl-add button { grid-column: 1 / -1; }
+  .nw-f summary { flex-wrap: wrap; gap: 2px 12px; position: relative; padding-right: 22px; } .nw-f summary b { flex: 1 1 100%; } .nw-f summary::after { position: absolute; right: 4px; top: 50%; margin-top: -10px; }
+  .nw-f :is(th, td) { padding-left: 7px; padding-right: 7px; font-size: 13px; white-space: nowrap; } .nw-f :is(th, td):first-child { position: sticky; left: 0; z-index: 2; padding-left: 0; background: var(--page); }
   /* Outlook : la valeur passe sous son intitulé */
   .checks { grid-template-columns: minmax(0, 1fr); }
   .check { grid-template-columns: minmax(0, 1fr); gap: 8px; } .check .badge { white-space: normal; justify-self: start; }
@@ -964,3 +977,5 @@ b, strong { font-weight: 500; } td b, th b, .muted b, .note b, .tiny b { font-we
 /* ni zoom à deux doigts, ni double appui, ni zoom quand on touche un champ */
 html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } a, button, label, input, select { touch-action: manipulation; }
 input, select, textarea { font-size: 16px !important; }
+/* Net worth : ce qui se modifie seulement sur l'ordinateur n'est pas proposé ici */
+#bal-edit, #debt-edit, #gl-new, #gl-edit { display: none !important; } #ax-acc { pointer-events: none; opacity: 1; -webkit-appearance: none; appearance: none; border: 0; background: none; }
