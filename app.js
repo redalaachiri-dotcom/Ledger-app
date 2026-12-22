@@ -2052,6 +2052,7 @@ routes.outlook = async function outlook() {
 
 // ============================================================ startup
 $('#btn-backup').onclick = async e => { const btn = e.currentTarget; btn.disabled = true; try { const r = await api('backup', { method: 'POST' }); toast('Backup: ' + r.file); loadStatus(); } catch (err) { toast(err.message); } btn.disabled = false; };
-async function loadStatus() { try { const s = await api('status'); $('#status').textContent = 'Last backup: ' + (s.latestBackup || 'none'); } catch {} }
+async function loadStatus() { try { const s = await api('status'); $('#status').textContent = 'Last backup: ' + (s.latestBackup || 'none') + syncText(s.sync); if (s.sync && !loadStatus.on) { loadStatus.on = true; setInterval(loadStatus, 60e3); } } catch {} }
+const syncText = y => !y ? '' : ' · iPhone: ' + (y.error ? 'not synced (' + y.error + ')' : y.at ? 'synced ' + new Date(y.at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : 'syncing…') + (y.failed ? ` · ${y.failed} not applied` : '');
 loadStatus();
 render();

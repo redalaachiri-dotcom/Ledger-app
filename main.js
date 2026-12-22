@@ -8,14 +8,13 @@
   const kv = async (mode, fn) => { const d = await idb; return new Promise((ok, ko) => { const t = d.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => ko(t.error); }); };
   const load = k => kv('readonly', s => s.get(k)), save = (k, v) => kv('readwrite', s => s.put(v, k));
 
-  let SQL, cfg, gh, core, snap = null, remote = {}, queue = [], rows = new Map(), failed = [], state = 'idle', error = '', lastSync = 0, lock = Promise.resolve();
+  let SQL, cfg, gh, core, snap = null, remote = {}, queue = [], failed = [], state = 'idle', error = '', lastSync = 0, lock = Promise.resolve();
   const exclusive = fn => { const p = lock.then(fn, fn); lock = p.catch(() => {}); return p; };
 
   async function rebuild() {
     const next = startCore(SQL, snap.bytes);
-    let done = new Set(); try { done = new Set(next.db.prepare('SELECT op_id FROM mobile_ops').all().map(r => r.op_id)); } catch {} // already in this database
-    const r = await LedgerOps.replay(next, [...Object.values(remote), ...queue].filter(o => !done.has(o.id)));
-    const old = core; core = next; rows = r.rows; failed = r.failed; old?.close();
+    const r = await LedgerOps.replay(next, [...Object.values(remote), ...queue]);
+    const old = core; core = next; failed = r.failed; old?.close();
   }
 
   // ------------------------------------------------------------ /api : même interface que sur l'ordinateur
@@ -29,26 +28,25 @@
     const body = opts.body ? JSON.parse(opts.body) : undefined;
     const own = /^\/api\/(trades|budget)\/(\d+)$/.exec(path);
     if (own && (method === 'DELETE' || method === 'PUT')) {
-      const target = rows.get(`${own[1] === 'trades' ? 'trades' : 'budget_entries'}:${own[2]}`);
+      const target = LedgerOps.ownerOf(core, own[1] === 'trades' ? 'trades' : 'budget_entries', Number(own[2]));
       if (!target) return refuse('Already in the main database: change it on the computer');
       const cancel = newOp({ method: 'CANCEL', target });
       if (method === 'DELETE') { await enqueue(cancel); await rebuild(); return reply(200, '{"ok":true}'); }
-      const op = newOp({ method: 'POST', path: `/api/${own[1]}`, body }), t = await LedgerOps.apply(core, op);
+      const op = newOp({ method: 'POST', path: `/api/${own[1]}`, body }), t = await LedgerOps.step(core, op);
       if (t.status !== 200) return reply(t.status, t.text);
       await enqueue(cancel, op); await rebuild(); return reply(200, '{"ok":true}');
     }
-    const op = newOp({ method, path, body });
+    const op = newOp({ method, path, body }); if (/^\/api\/day-inputs\//.test(path)) op.base = LedgerOps.dayRow(core, path.slice(-10));
     if (!LedgerOps.valid(op)) return refuse('Only on the computer');
-    const r = await LedgerOps.apply(core, op); if (r.status !== 200) return reply(r.status, r.text);
+    const r = await LedgerOps.step(core, op); if (r.status !== 200) return reply(r.status, r.text);
     try { await enqueue(op); } catch { await rebuild(); return reply(500, '{"error":"Not saved: the phone storage is full or blocked"}'); }
-    if (r.row) rows.set(`${r.row.table}:${r.row.id}`, op.id);
     return reply(200, r.text);
   }
   window.fetch = (url, opts) => typeof url === 'string' && url.startsWith('/api/') ? (opts?.method && opts.method !== 'GET' ? exclusive(() => local(url, opts)) : lock.then(() => local(url, opts))) : realFetch(url, opts);
 
   // ------------------------------------------------------------ synchronisation avec le dépôt privé
   const OPS = 'sync/ops/', opPath = o => `${OPS}${o.at.slice(0, 10)}-${o.id}.json`;
-  const pickDb = files => files.find(f => f.path === 'sync/ledger.db') || files.filter(f => /^backups\/trading-\d{4}-\d{2}-\d{2}.*\.db$/.test(f.path)).sort((a, b) => a.path < b.path ? 1 : -1)[0];
+  const pickDb = files => files.filter(f => /^backups\/trading-\d{4}-\d{2}-\d{2}.*\.db$/.test(f.path)).sort((a, b) => a.path < b.path ? 1 : -1)[0];
   let running = null, again = false;
   function sync() { if (running) { again = true; return running; } running = doSync().finally(() => { running = null; if (again) { again = false; sync(); } }); return running; }
   async function doSync() {
@@ -56,7 +54,8 @@
     try {
       const sent = [];
       for (const op of [...queue]) { await gh.create(opPath(op), JSON.stringify(op, null, 1) + '\n', cfg.branch); sent.push(op.id); }
-      const files = await gh.tree(cfg.branch), dbFile = pickDb(files); if (!dbFile) throw new Error('No Ledger database in this repository');
+      // entries first, then the database: an entry can be in both, never in neither
+      const files = await gh.tree(cfg.branch), fresh = await gh.tree('snapshot').catch(e => { if (e.status === 404) return []; throw e; }), dbFile = fresh.find(f => f.path === 'ledger.db') || pickDb(files); if (!dbFile) throw new Error('No Ledger database in this repository');
       const bytes = snap?.sha === dbFile.sha ? null : await gh.blob(dbFile.sha), ops = {};
       const list = files.filter(f => f.path.startsWith(OPS) && f.path.endsWith('.json'));
       for (let i = 0; i < list.length; i += 6) await Promise.all(list.slice(i, i + 6).map(async f => { ops[f.sha] = remote[f.sha] || JSON.parse(new TextDecoder().decode(await gh.blob(f.sha))); }));

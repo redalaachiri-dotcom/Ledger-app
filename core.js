@@ -666,6 +666,7 @@ async function body(req) {
   need(v && typeof v === 'object', 'invalid request'); return v;
 }
 
+let sync = null; // with the iPhone, when config.json has "syncDir"
 const routes = [
   ['GET', /^\/api\/overview$/, () => { recordAuto(); return overview(); }],
   ['GET', /^\/api\/performance$/, (_, q) => performance(q.get('from'), q.get('to'))],
@@ -816,10 +817,11 @@ const routes = [
   ['GET', /^\/api\/movements$/, (_, q) => movements(Math.min(Number(q.get('limit') || 50), 1000), q.get('account'))],
   ['GET', /^\/api\/plus500$/, () => plus500()],
   ['POST', /^\/api\/backup$/, () => ({ file: backup(true), dir: BACKUP_DIR })],
-  ['GET', /^\/api\/status$/, () => ({ db: DB_PATH, backups: BACKUP_DIR, latestBackup: path.basename(latestBackup() || '') })],
+  ['GET', /^\/api\/status$/, () => ({ db: DB_PATH, backups: BACKUP_DIR, latestBackup: path.basename(latestBackup() || ''), sync: sync ? sync.status : null })],
+  ['POST', /^\/api\/sync$/, () => (sync ? sync.run() : { error: 'not set up' })],
 ];
 
-const server = http.createServer(async (req, res) => {
+const handle = async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
     if (url.pathname.startsWith('/api/')) {
@@ -829,6 +831,7 @@ const server = http.createServer(async (req, res) => {
         const m = url.pathname.match(re);
         if (m && method === req.method) {
           const out = await fn(req, url.searchParams, m);
+          if (sync && !req.internal && method !== 'GET' && !/refresh$|preview$|backup$/.test(url.pathname)) sync.changed();
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
           return res.end(JSON.stringify(out));
         }
@@ -846,7 +849,15 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ error: e.message }));
   }
-});
+};
+const server = http.createServer(handle);
+// same routes, called from inside the program (entries made on the iPhone)
+async function callRoute(method, url, data) {
+  let status = 500, text = '';
+  const req = { method, url, headers: {}, internal: true, async *[Symbol.asyncIterator]() { if (data !== undefined) yield JSON.stringify(data); } };
+  await handle(req, { writeHead: s => { status = s; }, end: s => { text = s || ''; } });
+  return { status, text };
+}
 
 dailyBackup();
 setInterval(dailyBackup, 60 * 60 * 1000); // vérifie toutes les heures : une sauvegarde par jour
@@ -857,6 +868,7 @@ server.on('error', e => {
 const recordQuietly = () => { try { recordNetWorth(); } catch (e) { console.error('net worth not recorded:', e.message); } };
 server.listen(PORT, HOST, () => {
   recordQuietly(); setInterval(recordQuietly, 10 * 60 * 1000);
+  if (cfg.syncDir) sync = require('./sync.js')({ dir: cfg.syncDir, db, call: callRoute, refreshRegul, backup: dailyBackup, tmpDir: DATA_DIR });
   console.log(`Ledger: http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   console.log(`Database: ${DB_PATH}\nBackups: ${BACKUP_DIR}`);
 });
