@@ -811,12 +811,19 @@ routes[''] = async function dashboard() {
       <section><h2>Can I open?</h2><div id="can-open"></div></section></aside></div>`;
 
   // ---- equity now: real-time inside the arc, equity under it; beside the page, or above the hero when there is no rail
-  const since = d.series.filter(r => r.date >= d.cycle), pk = since.reduce((a, r) => r.RT > a.RT ? r : a, { RT: -Infinity }), top = Math.max(pk.RT, k.realtime, k.capital + 1), profit = k.realtime - k.capital;
-  const L = d.series.at(-1), P = d.series.at(-2), move = L && P ? L.RT - P.RT - (L.dep || 0) + (L.cw || 0) + (L.pw || 0) : 0, when = L?.date === d.today ? 'Today' : L ? sdate(L.date) : 'Today';
-  $('#eq-now').innerHTML = `<div class="eq-arc">${equityArc(k, top)}<div><b class="big">${eur(k.realtime)}</b><span class="label">Real-time equity</span></div></div>
-    <div class="eq-ends"><span title="Start of the arc">Capital <b>${eur(k.capital)}</b></span><span title="Highest real-time equity since restart${pk.date ? `, on ${fdate(pk.date)}` : ''}">Peak <b>${eur(top)}</b></span></div>
-    <div class="stats"><div title="Real-time equity − capital"><span class="label">Profit</span><b class="${cls(profit)}">${signed(profit)}</b><small class="${cls(profit)}">${k.capital > 0 ? spct(profit / k.capital, 0) : ''}</small></div><div title="Change in real-time equity, deposits and withdrawals left out"><span class="label">${when}</span><b class="${cls(move)}">${signed(move)}</b><small class="muted">${P && k.realtime - move ? spct(move / (k.realtime - move), 1) : ''}</small></div></div>`;
-  $('#eq-now').title = `Equity − unrealised loss (${eur(k.unrealised)}) = real-time equity`;
+  // one bar = total equity: capital, then current profit, then the unrealised loss; brackets name the two sums
+  const E = Math.max(k.equity, k.capital, k.realtime, 1), w = v => (Math.max(0, v) / E * 100).toFixed(2), cur = k.realtime - k.capital, tot = k.equity - k.capital, kept = Math.min(k.capital, k.realtime);
+  const brk = (from, to, text, c) => `<div class="eqb-br ${c}"><span style="margin-left:${w(from)}%;width:${w(to - from)}%"><em>${text}</em></span></div>`;
+  $('#eq-now').innerHTML = `<div class="eqb">
+    <div class="eqb-top"><div><span class="label">Real-time equity</span><b class="big">${eur(k.realtime)}</b></div><div class="eqb-tot"><span class="label">Total equity</span><b>${eur(k.equity)}</b></div></div>
+    <div class="eqb-bar"><i class="c" style="width:${w(kept)}%" title="Capital"></i>${cur > 0 ? `<i class="p" style="width:${w(cur)}%" title="Current profit"></i>` : `<i class="x" style="width:${w(-cur)}%" title="Capital lost"></i>`}<i class="u" style="width:${w(k.equity - Math.max(k.capital, k.realtime))}%" title="Unrealised loss ${eur(k.unrealised)}"></i></div>
+    ${brk(0, k.realtime, 'Real-time equity', 'rt')}${brk(k.capital, k.equity, 'Total profit', 'tp')}
+    <div class="eqb-rows">
+      <div><i class="c"></i><span>Capital<small>${pct(k.capital / E, 0)} of total equity</small></span><b>${eur(k.capital)}</b></div>
+      <div><i class="p"></i><span>Current profit<small>Real-time equity − capital</small></span><b class="${cls(cur)}">${signed(cur)}</b></div>
+      <div><i class="t"></i><span>Total profit<small>Total equity − capital</small></span><b class="${cls(tot)}">${signed(tot)}</b></div>
+    </div></div>`;
+  $('#eq-now').title = `The hatched part is the unrealised loss (${eur(k.unrealised)}): it is in total equity, not in real-time equity`;
   const narrow = matchMedia('(max-width: 1240px)'), box0 = $('#eq-now'), rail = view.querySelector('.rail'), seat = () => { if (!box0.isConnected) return narrow.removeEventListener('change', seat); if (narrow.matches) $('#hero').before(box0); else rail.prepend(box0); };
   narrow.addEventListener('change', seat); seat();
 
