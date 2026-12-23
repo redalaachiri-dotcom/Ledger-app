@@ -811,22 +811,23 @@ routes[''] = async function dashboard() {
       <section><h2>Can I open?</h2><div id="can-open"></div></section></aside></div>`;
 
   // ---- equity now: real-time inside the arc, equity under it; beside the page, or above the hero when there is no rail
-  // one bar = all the account has made: capital, current profit, the unrealised loss, then the profits already transferred out
-  const out = Math.max(0, k.withdrawn || 0), E = Math.max(k.equity, k.capital, k.realtime, 1) + out, w = v => (Math.max(0, v) / E * 100).toFixed(2), cur = k.realtime - k.capital, kept = Math.min(k.capital, k.realtime);
-  const brk = (from, to, text, c) => `<div class="eqb-br ${c}"><span style="margin-left:${w(from)}%;width:${w(to - from)}%"><em>${text}</em></span></div>`;
-  const row = (c, name, sub, v, tone = '') => `<div><i class="${c}"></i><span>${name}<small>${sub}</small></span><b class="${tone}">${v}</b></div>`;
+  // one bar = all the account has made: capital, current profit, the profit held by open positions, then the profit already transferred out
+  const out = Math.max(0, k.withdrawn || 0), E = Math.max(k.equity, k.capital, k.realtime, 1) + out, w = v => (Math.max(0, v) / E * 100).toFixed(2), cur = k.realtime - k.capital, kept = Math.min(k.capital, k.realtime), held = k.equity - Math.max(k.capital, k.realtime);
+  const brk = (from, to, html, c) => `<div class="eqb-br ${c}"><span style="margin-left:${w(from)}%;width:${w(to - from)}%"><em>${html}</em></span></div>`;
+  const piece = (c, v, name, amt) => v > 0 ? `<i class="${c}" style="width:${w(v)}%" data-tip="${name} ${amt} · ${pct(v / E, 0)}"></i>` : '';
+  const row = (c, name, tip, v, tone = '', sub = '') => `<div data-tip="${tip}"><i class="${c}"></i><span>${name}${sub ? `<small>${sub}</small>` : ''}</span><b class="${tone}">${v}</b></div>`;
   $('#eq-now').innerHTML = `<div class="eqb">
-    <div class="eqb-top"><div><span class="label">Real-time equity</span><b class="big">${eur(k.realtime)}</b></div><div class="eqb-tot"><span class="label">Total equity</span><b>${eur(k.equity)}</b></div></div>
-    <div class="eqb-bar"><i class="c" style="width:${w(kept)}%" title="Capital"></i>${cur > 0 ? `<i class="p" style="width:${w(cur)}%" title="Current profit"></i>` : `<i class="x" style="width:${w(-cur)}%" title="Capital lost"></i>`}<i class="u" style="width:${w(k.equity - Math.max(k.capital, k.realtime))}%" title="Unrealised loss"></i>${out ? `<i class="o" style="width:${w(out)}%" title="Transferred out"></i>` : ''}</div>
-    ${brk(0, k.realtime, 'Real-time equity', 'rt')}${brk(k.capital, E, 'Total profit', 'tp')}
+    <div class="eqb-top"><span class="label">Real-time equity</span><b class="big">${eur(k.realtime)}</b></div>
+    ${brk(k.capital, E, 'Total profit', 'tp')}${brk(0, k.equity, `Total equity <b>${eur(k.equity)}</b>`, 'te')}
+    <div class="eqb-bar">${piece('c', kept, 'Capital', eur(k.capital))}${cur > 0 ? piece('p', cur, 'Current profit', signed(cur)) : piece('x', -cur, 'Capital lost', eur(-cur))}${piece('u', held, 'Held by open positions', eur(k.unrealised))}${piece('o', out, 'Transferred out', eur(out))}</div>
     <div class="eqb-rows">
-      ${row('c', 'Capital', `${pct(k.capital / Math.max(1, k.equity), 0)} of total equity`, eur(k.capital))}
+      ${row('c', 'Capital', 'Money put in, less capital withdrawals', eur(k.capital), '', `${pct(k.capital / Math.max(1, k.equity), 0)} of total equity`)}
       ${row('p', 'Current profit', 'Real-time equity − capital', signed(cur), cls(cur))}
-      ${row('u', 'Unrealised loss', 'Profit held by open positions', eur(k.unrealised))}
+      ${row('u', 'Held by open positions', 'Unrealised loss: profit in total equity, not yet in real-time equity', eur(k.unrealised), 'held')}
       ${out ? row('o', 'Transferred out', 'Profit taken from the account', eur(out)) : ''}
-      <div class="sum"><i></i><span>Total profit<small>Everything the account has made</small></span><b class="${cls(cur + k.unrealised + out)}">${signed(cur + k.unrealised + out)}</b></div>
+      ${row('t', 'Total profit', 'Everything the account has made: the three lines above', signed(cur + k.unrealised + out), cls(cur + k.unrealised + out) + ' sum')}
     </div></div>`;
-  $('#eq-now').title = `Total profit = total equity − capital + profit transferred out`;
+  $('#eq-now').removeAttribute('title');
   const narrow = matchMedia('(max-width: 1240px)'), box0 = $('#eq-now'), rail = view.querySelector('.rail'), seat = () => { if (!box0.isConnected) return narrow.removeEventListener('change', seat); if (narrow.matches) $('#hero').before(box0); else rail.prepend(box0); };
   narrow.addEventListener('change', seat); seat();
 

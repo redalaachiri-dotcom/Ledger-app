@@ -1439,6 +1439,21 @@ body.zoom-on { overflow: hidden; }
 .eqb-rows > .sum { border-top: 1px solid var(--axis); padding-top: 12px; } .eqb-rows > .sum i { visibility: hidden; } .eqb-rows > .sum b { font-size: 22px; }
 .eqb-rows { gap: 10px; }
 
+/* Equity card v3: brackets above the bar, compact rows */
+.eqb-top { display: block; margin-bottom: 14px; } .eqb-top .big { display: block; }
+.eqb-br { height: 22px; display: flex; align-items: flex-end; } .eqb-br span { flex: none; }
+.eqb-br.tp, .eqb-br.te { height: 24px; }
+.eqb-br.tp span, .eqb-br.te span { border: 1px solid var(--ink-2); border-bottom: 0; border-radius: 3px 3px 0 0; height: 7px; }
+.eqb-br.tp span { border-color: var(--lime); } .eqb-br.te + .eqb-bar { margin-top: 4px; }
+.eqb-br.tp em, .eqb-br.te em { top: auto; bottom: 10px; }
+.eqb-br.te em b { color: var(--ink); font-weight: 600; margin-left: 4px; }
+.eqb-bar i { cursor: default; }
+.eqb-rows { margin-top: 18px; gap: 12px; }
+.eqb-rows > div { cursor: default; }
+.eqb-rows b.held { color: var(--lime); }
+.eqb-rows i.t { background: none; border: 1.5px solid var(--lime); border-bottom: 0; border-radius: 3px 3px 0 0; height: 6px; align-self: center; box-sizing: border-box; }
+.eqb-rows > div:has(b.sum) { border-top: 1px solid var(--axis); padding-top: 12px; } .eqb-rows b.sum { font-size: 22px; }
+
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
 .su { max-width: 460px; margin: 24px auto; display: grid; gap: 18px; } .su .form { display: grid; gap: 18px; } .su input { width: 100%; } .su input, .su button { font-size: 16px; }
