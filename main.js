@@ -10,12 +10,12 @@
   const kv = async (mode, fn) => { const d = await idb; return new Promise((ok, ko) => { const t = d.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => ko(t.error); }); };
   const load = k => kv('readonly', s => s.get(k)), save = (k, v) => kv('readwrite', s => s.put(v, k));
 
-  let SQL, cfg, gh, core, snap = null, remote = {}, queue = [], failed = [], state = 'idle', error = '', lastSync = 0, lock = Promise.resolve();
+  let SQL, cfg, gh, core, snap = null, prices = null, asking = null, remote = {}, queue = [], failed = [], state = 'idle', error = '', lastSync = 0, lock = Promise.resolve();
   const exclusive = fn => { const p = lock.then(fn, fn); lock = p.catch(() => {}); return p; };
 
   async function rebuild() {
     const next = startCore(SQL, snap.bytes);
-    const r = await LedgerOps.replay(next, [...Object.values(remote), ...queue]);
+    const r = await LedgerOps.replay(next, [...Object.values(remote), ...queue]); if (prices) next.applyQuotes(prices.data.quotes);
     const old = core; core = next; failed = r.failed; old?.close();
   }
 
@@ -44,7 +44,28 @@
     try { await enqueue(op); } catch { await rebuild(); return reply(500, '{"error":"Not saved: the phone storage is full or blocked"}'); }
     return reply(200, r.text);
   }
-  window.fetch = (url, opts) => typeof url === 'string' && url.startsWith('/api/') ? (opts?.method && opts.method !== 'GET' ? exclusive(() => local(url, opts)) : lock.then(() => local(url, opts))) : realFetch(url, opts);
+  // ------------------------------------------------------------ prix : GitHub va les chercher à la demande (prices/ dans le dépôt privé)
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  async function takePrices() {
+    const f = (await gh.tree('prices').catch(e => { if (e.status === 404) return []; throw e; })).find(x => x.path === 'prices.json'); if (!f || f.sha === prices?.sha) return false;
+    const p = { sha: f.sha, data: JSON.parse(new TextDecoder().decode(await gh.blob(f.sha))) };
+    return exclusive(async () => { await save('prices', p); prices = p; return !!core && core.applyQuotes(p.data.quotes) > 0; });
+  }
+  async function askPrices() {
+    const id = crypto.randomUUID(), symbols = core.db.prepare('SELECT DISTINCT quote_symbol s FROM instruments WHERE quote_symbol IS NOT NULL').all().map(r => r.s), end = Date.now() + 120e3;
+    await gh.replace('prices/request.json', JSON.stringify({ id, symbols }, null, 1) + '\n', cfg.branch, 'Prix demandés par iPhone');
+    for (await pause(8000); Date.now() < end; await pause(3000)) {
+      try { await takePrices(); } catch (e) { if (e.status !== 0) throw e; }
+      if (prices?.data.request === id) return Object.fromEntries(symbols.map(s => { const q = prices.data.quotes[s]; return [s, q?.price ?? `erreur : ${q?.error || 'no price'}`]; }));
+    }
+    throw new Error('The prices are taking too long: try again in a minute');
+  }
+  // only a tap on the button asks GitHub: the app's automatic refreshes would use up the free minutes
+  async function quotes(opts) {
+    if (!JSON.parse(opts.body || '{}').tap) return refuse('Tap Refresh prices');
+    try { return reply(200, JSON.stringify(await (asking ||= askPrices().finally(() => { asking = null; })))); } catch (e) { return reply(502, JSON.stringify({ error: e.message })); }
+  }
+  window.fetch = (url, opts) => url === '/api/quotes/refresh' ? quotes(opts) : typeof url === 'string' && url.startsWith('/api/') ? (opts?.method && opts.method !== 'GET' ? exclusive(() => local(url, opts)) : lock.then(() => local(url, opts))) : realFetch(url, opts);
 
   // ------------------------------------------------------------ synchronisation avec le dépôt privé
   const OPS = 'sync/ops/', opPath = o => `${OPS}${o.at.slice(0, 10)}-${o.id}.json`;
@@ -70,7 +91,8 @@
         if (left.length !== queue.length) { await save('queue', left); queue = left; }
         if (news || !core) await rebuild(); return news;
       });
-      state = 'ok'; error = ''; lastSync = Date.now(); paint(); return changed;
+      const priced = await takePrices().catch(() => false);
+      state = 'ok'; error = ''; lastSync = Date.now(); paint(); return changed || priced;
     } catch (e) { state = e.status === 0 ? 'offline' : 'error'; error = e.message; paint(); return false; }
   }
   const busyTyping = () => document.body.classList.contains('drawer-open') || document.activeElement?.matches('input, select, textarea');
@@ -126,7 +148,7 @@
       SQL = await initSqlJs({ locateFile: () => 'vendor/sql-wasm-browser.wasm' });
       try { cfg = JSON.parse(localStorage.getItem(CFG)); } catch {}
       if (!cfg?.token) return setup();
-      gh = new GitHub(cfg); snap = await load('snap'); remote = await load('remote') || {}; queue = await load('queue') || [];
+      gh = new GitHub(cfg); snap = await load('snap'); prices = await load('prices') || null; remote = await load('remote') || {}; queue = await load('queue') || [];
       if (!snap) { await sync(); if (!core) return setup(error); start(); return; }
       await rebuild(); start(); refresh();
     } catch (e) { view.innerHTML = `<section class="su"><h1>Ledger could not start</h1><p class="neg">${esc(e.message)}</p><button onclick="location.reload()">Try again</button></section>`; }

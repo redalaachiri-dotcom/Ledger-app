@@ -397,9 +397,20 @@ async function render() {
   const fn = routes[name];
   current = name;
   hideTip(); destroyCharts();
-  try { await fn(); flashPrices(); } catch (e) { if (current !== name) return; view.innerHTML = `<div class="card"><h2>Error</h2><p class="neg">${esc(e.message)}</p></div>`; console.error(e); }
+  try { await fn(); flashPrices(); markPricing(); } catch (e) { if (current !== name) return; view.innerHTML = `<div class="card"><h2>Error</h2><p class="neg">${esc(e.message)}</p></div>`; console.error(e); }
 }
 addEventListener('hashchange', render);
+// "Refresh prices" buttons; tap: on the iPhone, GitHub fetches the prices, about 30 s
+let pricing = null;
+const markPricing = () => { for (const b of [$('#refresh'), $('#rq')]) if (b && pricing) { b.disabled = true; b.textContent = 'Refreshing…'; } };
+async function refreshPrices() {
+  if (pricing) return; pricing = api('quotes/refresh', { method: 'POST', body: { tap: true } }); markPricing(); let msg;
+  try { const bad = Object.values(await pricing).filter(v => typeof v === 'string').length; msg = bad ? `${bad} price(s) could not be fetched` : 'Prices up to date'; } catch (err) { msg = err.message; }
+  pricing = null; toast(msg);
+  for (const b of [$('#refresh'), $('#rq')]) if (b) { b.disabled = false; b.textContent = 'Refresh prices'; }
+  if (document.body.classList.contains('drawer-open') || document.activeElement?.matches('input, select, textarea')) return; // never wipe what is being typed
+  const y = scrollY; await render(); scrollTo(0, y);
+}
 const pxPrev = {};
 let shownRt = null; // real-time equity drawn on the Overview
 function flashPrices() {
@@ -1008,7 +1019,7 @@ routes.positions = async function positions() {
   });
   view.querySelectorAll('[data-more]').forEach(b => b.onclick = () => { const id = b.dataset.more; posUi.more.has(id) ? posUi.more.delete(id) : posUi.more.add(id); redraw(); });
   view.querySelectorAll('[data-row]').forEach(r => r.onclick = e => { if (e.target.closest('button')) return; const id = +r.dataset.row; posUi.rows.has(id) ? posUi.rows.delete(id) : posUi.rows.add(id); redraw(); });
-  $('#refresh').onclick = async e => { e.target.disabled = true; e.target.textContent = 'Refreshing…'; try { const r = await api('quotes/refresh', { method: 'POST' }); const bad = Object.entries(r).filter(([, v]) => typeof v === 'string'); toast(bad.length ? `${bad.length} price(s) could not be fetched` : 'Prices up to date'); } catch (err) { toast(err.message); } render(); };
+  $('#refresh').onclick = refreshPrices;
   $('#new-pos').onclick = () => newPosition(d, rt, totalMargin, stressBuffer(d, eq));
   view.querySelectorAll('[data-stress]').forEach(f => f.onsubmit = async e => {
     e.preventDefault();
@@ -1981,7 +1992,7 @@ routes.plus500 = async function plus500() {
 // ============================================================ analysis
 const analysisHead = () => `<div class="head"><h1>Analysis</h1>${tabsHtml}<div class="row"><button class="ghost" id="rq">Refresh prices</button>${current === 'outlook' ? '<button class="ghost" id="rc">Refresh calendar</button>' : ''}</div></div>`;
 function bindAnalysisButtons() {
-  $('#rq').onclick = async e => { e.target.disabled = true; try { await api('quotes/refresh', { method: 'POST' }); toast('Prices up to date'); } catch (err) { toast(err.message); } render(); };
+  $('#rq').onclick = refreshPrices;
   const rc = $('#rc'); if (rc) rc.onclick = async e => { e.target.disabled = true; try { const r = await api('calendar/refresh', { method: 'POST' }); toast(`${r.count} events updated`); } catch (err) { toast('Calendar unavailable: ' + err.message); } render(); };
 }
 

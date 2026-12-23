@@ -19,6 +19,15 @@
       return t.tree.filter(f => f.type === 'blob');
     }
     async blob(sha) { return new Uint8Array(await (await this.req(`/git/blobs/${sha}`, {}, 'application/vnd.github.raw')).arrayBuffer()); }
+    // replaces a file, whatever it held
+    async replace(path, text, branch, message) {
+      const content = btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+      for (let n = 0; ; n++) {
+        const sha = (await this.tree(branch)).find(f => f.path === path)?.sha;
+        try { await this.req(`/contents/${path}`, { method: 'PUT', body: JSON.stringify({ message, content, branch, ...(sha ? { sha } : {}) }) }); return; }
+        catch (e) { if ((e.status === 409 || e.status === 422) && n < 4) { await new Promise(r => setTimeout(r, 400 * (n + 1))); continue; } throw e; }
+      }
+    }
     // creates a file; a file already there means an earlier attempt went through
     async create(path, text, branch) {
       const content = btoa(String.fromCharCode(...new TextEncoder().encode(text)));

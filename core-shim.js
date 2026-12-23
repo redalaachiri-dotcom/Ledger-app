@@ -37,6 +37,15 @@
       await handler(req, { writeHead(s) { status = s; }, end(s) { out = s || ''; } });
       return { status, text: out, json: () => JSON.parse(out) };
     }
-    return { call, db: inner.db, refreshRegul: inner.refreshRegul, close: () => inner.db.raw.close() };
+    // prices fetched by GitHub: only those more recent than the ones in the database
+    function applyQuotes(quotes) {
+      let n = 0;
+      for (const [s, q] of Object.entries(quotes || {})) {
+        if (!(q?.price > 0) || !q.quoted_at || (inner.db.prepare('SELECT quoted_at t FROM quotes WHERE symbol = ?').get(s)?.t || '') >= q.quoted_at) continue;
+        inner.db.prepare('INSERT INTO quotes(symbol, price, currency, quoted_at, prev_close) VALUES (?,?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET prev_close=excluded.prev_close, price=excluded.price, currency=excluded.currency, quoted_at=excluded.quoted_at').run(s, q.price, q.currency ?? null, q.quoted_at, q.prev_close ?? null); n++;
+      }
+      if (n) inner.recordAuto(); return n;
+    }
+    return { call, applyQuotes, db: inner.db, refreshRegul: inner.refreshRegul, close: () => inner.db.raw.close() };
   };
 })();

@@ -959,5 +959,5 @@ server.listen(PORT, HOST, () => {
   console.log(`Database: ${DB_PATH}\nBackups: ${BACKUP_DIR}`);
 });
 
-return { db, refreshRegul };
+return { db, refreshRegul, recordAuto };
 };
