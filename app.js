@@ -1435,13 +1435,13 @@ const budgetNav = (fl, sel) => `<div class="card bx-navc"><div class="row bx-yr"
 // one long bar: last month's deficit, each family, then what is left (or the excess, past the income mark)
 function flowBar(f) {
   const own = f.result, segs = [...['Fixed', 'Everyday', 'Lifestyle', 'Savings', 'Trading'].filter(k => f.families[k] > 0.5).map(k => [k, f.families[k]]), own >= 0 ? ['left', own] : ['over', -own]].filter(x => x[1] > 0.5);
-  const debt = f.carry < -0.5 ? -f.carry : 0, tot = Math.max(segs.reduce((t, x) => t + x[1], 0), debt) || 1, inc = Math.max(1, f.income), lent = Math.max(0, f.extra);
+  const debt = Math.abs(f.carry) > 0.5 ? Math.abs(f.carry) : 0, kept = f.carry > 0, tot = Math.max(segs.reduce((t, x) => t + x[1], 0), debt) || 1, inc = Math.max(1, f.income), lent = Math.max(0, f.extra);
   const mark = Math.min(1, f.income / tot), mark2 = Math.min(1, (f.income + lent) / tot), w = v => (v / tot * 100).toFixed(2);
   return `<div class="bx-flow"><div class="bx-bar" role="img" aria-label="${esc(segs.map(([k, v]) => `${FAM[k][0]} ${eur(v)}`).join(', '))}" style="width:${w(segs.reduce((t, x) => t + x[1], 0))}%">${segs.map(([k, v]) => `<i class="${k}" style="flex:${v.toFixed(2)} 1 0;--c:var(${FAM[k][1]})" title="${k === 'left' ? 'Left this month' : k === 'over' ? 'Excess this month' : FAM[k][0]}: ${eur(v)}, ${pct(v / inc, 0)} of the income"></i>`).join('')}</div>
     <div class="bx-marks">${own < 0 || lent > 0.5 ? `<u style="left:${(mark * 100).toFixed(2)}%" title="Income ${eur(f.income)}"><em>Income</em></u>` : ''}${lent > 0.5 && mark2 < 0.999 ? `<u class="lent" style="left:${(mark2 * 100).toFixed(2)}%" title="${esc([[f.borrowed, 'borrowed'], [f.savingsBack, 'taken from savings'], [f.tradingBack, 'taken back from trading']].filter(([v]) => v > 0.5).map(([v, t]) => `${t} ${eur(v)}`).join(', '))}"><em>+ other money in</em></u>` : ''}</div>
-    ${debt ? `<div class="bx-under" style="width:${w(debt)}%" title="Last month’s deficit: ${eur(debt)}"></div>` : ''}
+    ${debt ? `<div class="bx-under${kept ? ' kept' : ''}" style="width:${w(debt)}%" title="${kept ? 'Left from last month' : 'Last month’s deficit'}: ${eur(debt)}"></div>` : ''}
     <div class="bx-lg">${segs.map(([k, v]) => `<span class="${k}"><i style="--c:var(${FAM[k][1]})"></i>${k === 'left' ? 'Left this month' : k === 'over' ? 'Excess this month' : FAM[k][0]}${k === 'left' || k === 'over' ? ` <b>${eur(v)}</b>` : ''}</span>`).join('')}
-      ${debt ? `<span class="carry"><i></i>Last month’s deficit <b>${eur(debt)}</b></span><span class="bx-bal">Balance <b class="${f.left < 0 ? 'neg' : 'pos'}">${signed(f.left)}</b></span>` : ''}</div></div>`;
+      ${debt ? `<span class="carry${kept ? ' kept' : ''}"><i></i>${kept ? 'Left from last month' : 'Last month’s deficit'} <b>${eur(debt)}</b></span>` : ''}<span class="bx-bal"${f.cash != null ? ` title="Cash today ${eur(f.cash, 2)} − Amex not paid yet ${eur(f.amexDue, 2)}"` : ''}>${f.cash != null ? 'Balance today' : 'Balance'} <b class="${f.left < 0 ? 'neg' : 'pos'}">${signed(f.left)}</b></span></div></div>`;
 }
 
 // ---- Year view: the year to date against the targets, then month by month
@@ -1454,7 +1454,7 @@ async function budgetYearPage() {
   const rows = TARGET_FAMS.map(([name, keys, hint]) => { const v = ms.reduce((t, m) => t + famVal(m, keys), 0), tgt = ms.reduce((t, m) => t + m.income * T[name], 0); return { name, keys, hint, v, tgt, g: gapOf(name, v, tgt) }; });
   const top = Math.max(1, ...rows.map(r => Math.max(r.v, r.tgt)));
   view.innerHTML = `
-    <div class="head"><h1>Budget</h1><span class="note">Targets are shares of each month’s income. What is left = all money in (income, borrowed, savings and trading taken back) − all money out.</span>${budgetToggle()}</div>
+    <div class="head"><h1>Budget</h1><span class="note">Targets are shares of each month’s income. Balance today = cash − Amex not paid yet; earlier months are worked back from it.</span>${budgetToggle()}</div>
     ${budgetNav(fl, null)}
     ${!ms.length ? '<div class="card bx-macro"><div class="empty">No transactions</div></div>' : `<div class="card bx-macro"><div class="card-head"><h2>Against the targets</h2><span class="muted tiny">${span} · income ${eur(inc)}</span></div>
       ${rows.map(r => `<div class="bx-mr" style="--c:var(${FAM[r.keys[0]][1]})"><span class="bx-fn"><i></i>${r.name} · ${pct(T[r.name], 0)}<small class="muted">${r.hint}</small></span>

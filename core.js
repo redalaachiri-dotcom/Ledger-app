@@ -481,10 +481,14 @@ function flowOf(month, links) {
 }
 function budgetFlow(year) {
   const links = tradeLinks(), nowM = localDate().slice(0, 7), ids = Array.from({ length: 12 }, (_, n) => `${year}-${String(n + 1).padStart(2, '0')}`).filter(m => m <= nowM);
-  // a deficit is carried month after month until a month absorbs it; the chain starts in Jan 2025
-  const START = '2025-01', end = ids.at(-1) || `${year}-01`; let carry = 0; const chain = new Map();
-  for (let m = START < `${year}-01` ? START : `${year}-01`; m <= end; m = monthAfter(m)) { const f = flowOf(m, links); if (!f.present) { chain.set(m, f); continue; } f.carry = round(carry); f.left = round(f.result + f.carry); carry = Math.min(0, f.left); chain.set(m, f); }
-  const months = ids.map(m => chain.get(m)).filter(f => f && f.present);
+  // balance after each month; the running month's is real money: cash today − Amex bills not paid yet, and the months before are walked back from it
+  const START = '2025-01', first = START < `${year}-01` ? START : `${year}-01`, chain = [];
+  for (let m = first; m <= nowM; m = monthAfter(m)) { const f = flowOf(m, links); if (f.present) chain.push(f); }
+  const live = liveBalances(), last = chain.at(-1), anchored = !!(live && last && last.month === nowM);
+  if (anchored) { let bal = round(live.total - amexOwed()); for (let k = chain.length - 1; k >= 0; k--) { const f = chain[k]; f.left = bal; f.carry = round(bal - f.result); bal = f.carry; } }
+  else { let bal = 0; for (const f of chain) { f.carry = round(bal); f.left = round(f.result + f.carry); bal = f.left; } }
+  const months = chain.filter(f => ids.includes(f.month));
+  if (anchored && months.at(-1)?.month === nowM) Object.assign(months.at(-1), { cash: round(live.total), amexDue: round(amexOwed()) });
   const years = all("SELECT DISTINCT substr(date,1,4) y FROM budget_entries WHERE date >= '2025' ORDER BY y").map(r => Number(r.y)).filter(y => y <= +nowM.slice(0, 4));
   return { year: Number(year), months, targets: TARGETS, years, now: nowM };
 }
