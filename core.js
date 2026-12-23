@@ -498,6 +498,8 @@ function refreshRegul() {
 const cardOf = account => (account === 'Revolut' ? 'Revolut joint' : account);
 const amexAccount = () => get("SELECT value FROM settings WHERE key = 'amex_account'")?.value || null;
 // bills not paid yet: the running cycle, and after the 25th the closed one first
+// Amex bills not paid yet: a debt until their payment day
+const amexOwed = () => amexBills().bills.reduce((a, b) => a + b.amount, 0);
 function amexBills() {
   const today = localDate(), by = new Map(), cur = amexDue(today); if (cur > today) by.set(cur, { due: cur, amount: 0, n: 0 });
   for (const e of all("SELECT date, amount FROM budget_entries WHERE account = 'Amex' AND date >= ? AND date <= ?", AMEX_START, today)) { const due = amexDue(e.date); if (due <= today) continue; const b = by.get(due) || { due, amount: 0, n: 0 }; b.amount += e.amount; b.n++; by.set(due, b); }
@@ -548,7 +550,7 @@ db.exec('CREATE TABLE IF NOT EXISTS networth_daily(date TEXT PRIMARY KEY, tradin
 const netWorthNow = () => {
   const k = overview().kpi, d = get('SELECT id FROM debt_snapshots ORDER BY date DESC, id DESC LIMIT 1');
   const v = { trading: k.realtime || 0, savings: round(get("SELECT COALESCE(SUM(amount), 0) s FROM budget_entries WHERE category = 'PS' AND date <= ?", localDate()).s), cash: round(liveBalances()?.total || 0),
-    debt: d ? round(get('SELECT COALESCE(SUM(remaining), 0) s FROM debt_items WHERE snapshot_id = ?', d.id).s) : 0 };
+    debt: round((d ? get('SELECT COALESCE(SUM(remaining), 0) s FROM debt_items WHERE snapshot_id = ?', d.id).s : 0) + amexOwed()) };
   return { ...v, total: round(v.trading + v.savings + v.cash), unrealised: k.unrealised };
 };
 function recordNetWorth() {

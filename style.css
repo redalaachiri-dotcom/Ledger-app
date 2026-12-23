@@ -977,6 +977,9 @@ b, strong { font-weight: 500; } td b, th b, .muted b, .note b, .tiny b { font-we
   .qk .lg-list { margin: 4px 0 0; } .qk .lg-list > div { grid-template-columns: minmax(0, 1fr) auto 44px; min-height: 44px; padding: 0; } .qk .lg-list .icon { height: 44px; }
 }
 
+/* Amex bill still to pay, shown with the debts */
+.nw-d-amex { padding: 10px 0; } .nw-d-amex > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .nw-d-amex b { font-weight: 400; }
+
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
 .su { max-width: 460px; margin: 24px auto; display: grid; gap: 18px; } .su .form { display: grid; gap: 18px; } .su input { width: 100%; } .su input, .su button { font-size: 16px; }
