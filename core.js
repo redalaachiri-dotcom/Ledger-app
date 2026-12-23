@@ -373,7 +373,7 @@ function budgetEntries(prefix) {
     .map(e => (isJoint(e.account) ? { ...e, full: e.amount, amount: e.amount * share(e.date.slice(0, 7)) } : e));
 }
 // Three kinds of lines: income, transfers (savings, trading deposits, loans: money moved, neither earned nor spent), expenses (all the rest)
-const INCOME_CATS = ['Income', 'IncomeTrading'], TRANSFER_CATS = ['PS', 'CS', 'Investment', 'Borrowed'], GROUPS = { Fixed: ['Rent', 'Bills', 'Subscriptions', 'Debt'], Everyday: ['Groceries', 'Outfood', 'Transport', 'Health'], Leisure: ['Entertainment', 'Shopping', 'Trip'], Occasional: ['Support', 'Taxes'], Adjustment: ['Adjustment'] };
+const INCOME_CATS = ['Income', 'IncomeTrading'], TRANSFER_CATS = ['PS', 'CS', 'Investment', 'Borrowed'], GROUPS = { Fixed: ['Rent', 'Bills', 'Subscriptions', 'Debt'], Everyday: ['Groceries', 'Transport', 'Health'], Leisure: ['Outfood', 'Entertainment', 'Shopping', 'Trip'], Occasional: ['Support', 'Taxes'], Adjustment: ['Adjustment'] };
 const groupOf = c => Object.keys(GROUPS).find(g => GROUPS[g].includes(c)) || 'Everyday', isBill = e => GROUPS.Fixed.includes(e.category) || (e.category === 'Transport' && (e.full ?? e.amount) >= 30); // a transport pass is a regular payment too
 // lines to confirm after the change of categories, see /api/budget/review
 db.exec('CREATE TABLE IF NOT EXISTS budget_review(entry_id INTEGER PRIMARY KEY, grp TEXT NOT NULL, suggested TEXT NOT NULL)');
@@ -389,8 +389,8 @@ const kindOf = c => INCOME_CATS.includes(c) ? 'income' : TRANSFER_CATS.includes(
 const total = l => l.reduce((a, e) => a + e.amount, 0);
 const daysIn = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate();
 // targets: shares of the income of the month itself, for the whole month (no income target)
-const BUDGET_SHARES = { Fixed: 0.40, Everyday: 0.20, Lifestyle: 0.15 }, LIFESTYLE = ['Leisure', 'Occasional'];
-const planFor = income => income > 0 ? { income: round(income), savings_rate: 0.25, monthly: round(income * 0.75), groups: Object.fromEntries(Object.entries(BUDGET_SHARES).map(([g, k]) => [g, round(income * k)])), shares: BUDGET_SHARES } : null;
+const BUDGET_SHARES = { Fixed: 0.35, Everyday: 0.15, Lifestyle: 0.30 }, LIFESTYLE = ['Leisure', 'Occasional'];
+const planFor = income => income > 0 ? { income: round(income), savings_rate: 0.20, monthly: round(income * 0.80), groups: Object.fromEntries(Object.entries(BUDGET_SHARES).map(([g, k]) => [g, round(income * k)])), shares: BUDGET_SHARES } : null;
 const avgIncome = months => { const l = months.filter(m => m.income > 0); return l.length ? l.reduce((t, m) => t + m.income, 0) / l.length : 0; };
 const planOf = year => { const p = get('SELECT * FROM budget_plans WHERE year = ?', Number(year)); return p ? { ...p, monthly: round(p.income * (1 - p.savings_rate) / 12) } : null; };
 // bills seen in both previous months (same account and category, amount within 3%) and not entered yet this month
@@ -436,7 +436,7 @@ function budgetYear(year) {
 // A trading deposit and a withdrawal of the same amount on the same day is an internal swap (profit reinvested): left out.
 const FAMILY_OF = { Fixed: 'Fixed', Everyday: 'Everyday', Adjustment: 'Everyday', Leisure: 'Lifestyle', Occasional: 'Lifestyle' };
 const familyOf = c => c === 'PS' || c === 'CS' ? 'Savings' : c === 'Investment' ? 'Trading' : FAMILY_OF[groupOf(c)];
-const TARGETS = { Fixed: 0.40, Everyday: 0.20, Lifestyle: 0.15, Saving: 0.25 }; // Saving = personal savings + trading deposits
+const TARGETS = { Fixed: 0.35, Everyday: 0.15, Lifestyle: 0.30, Saving: 0.20 }; // 50/30/20: needs (Fixed + Everyday), wants (Lifestyle), Saving = personal savings + trading deposits
 const tradeRows = () => all('SELECT date, COALESCE(deposit, 0) dep, COALESCE(capital_withdrawal, 0) cw, COALESCE(profit_withdrawal, 0) pw FROM day_inputs WHERE COALESCE(deposit, 0) <> 0 OR COALESCE(capital_withdrawal, 0) <> 0 OR COALESCE(profit_withdrawal, 0) <> 0');
 const isSwap = r => r.dep > 0 && Math.abs(r.dep - r.cw - r.pw) < 0.01;
 const near = (a, b, d) => Math.abs(Date.parse(a) - Date.parse(b)) <= d * 864e5;

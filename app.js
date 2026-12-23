@@ -1420,7 +1420,8 @@ const readEntryForm = f => { const b = formData(f), a = Math.abs(Number(clean(b.
 // ---- Budget: what came in, where it went (by family), against the targets (shares of each month's income)
 const FAM = { carry: ['Last month’s deficit', '--neg-fill'], Fixed: ['Fixed', '--s1'], Everyday: ['Everyday', '--s3'], Lifestyle: ['Lifestyle', '--s2'], Savings: ['Personal saving', '--sv'], Trading: ['Trading deposits', '--tr'], left: ['Left', '--pos-fill'], over: ['Excess', '--neg-fill'] };
 const FAM_GROUPS = { Fixed: ['Fixed'], Everyday: ['Everyday', 'Adjustment'], Lifestyle: ['Leisure', 'Occasional'] };
-const TARGET_FAMS = [['Fixed', ['Fixed'], 'Rent, bills, subscriptions, loans'], ['Everyday', ['Everyday'], 'Groceries, eating out, transport, health'], ['Lifestyle', ['Lifestyle'], 'Going out, shopping, travel, family, taxes'], ['Saving', ['Savings', 'Trading'], 'Personal saving and trading deposits']];
+const TARGET_FAMS = [['Fixed', ['Fixed'], 'Rent, bills, subscriptions, loans'], ['Everyday', ['Everyday'], 'Groceries, transport, health'], ['Lifestyle', ['Lifestyle'], 'Eating out, going out, shopping, travel, family, taxes'], ['Saving', ['Savings', 'Trading'], 'Personal saving and trading deposits']];
+const famName = n => n === 'Saving' ? 'Saving and investments' : n;
 const famVal = (m, keys) => keys.reduce((t, k) => t + m.families[k], 0);
 // spending above its target is bad; saving below its target is bad
 const gapOf = (name, v, target) => { const d = v - target, sv = name === 'Saving', bad = sv ? d < -0.5 : d > 0.5;
@@ -1467,12 +1468,12 @@ async function budgetYearPage() {
     <div class="head"><h1>Budget</h1><span class="note">Targets are shares of each month’s income. Balance today = cash − Amex not paid yet; earlier months are worked back from it.</span>${budgetToggle()}</div>
     ${budgetNav(fl, null)}
     ${!ms.length ? '<div class="card bx-macro"><div class="empty">No transactions</div></div>' : `<div class="card bx-macro"><div class="card-head"><h2>Against the targets</h2><span class="muted tiny">${span} · income ${eur(inc)}</span></div>
-      ${rows.map(r => `<div class="bx-mr" style="--c:var(${FAM[r.keys[0]][1]})"><span class="bx-fn"><i></i>${r.name} · ${pct(T[r.name], 0)}<small class="muted">${r.hint}</small></span>
+      ${rows.map(r => `<div class="bx-mr" style="--c:var(${FAM[r.keys[0]][1]})"><span class="bx-fn"><i></i>${famName(r.name)} · ${pct(T[r.name], 0)}<small class="muted">${r.hint}</small></span>
         <span class="bx-cum" title="${eur(r.v)} for a target of ${eur(r.tgt)}"><i class="${r.g.bad ? 'bad' : ''}" style="width:${(Math.max(0, r.v) / top * 100).toFixed(1)}%"></i><u style="left:${(r.tgt / top * 100).toFixed(1)}%"></u></span>
         <b>${eur(r.v)}</b><span class="bx-gap ${r.g.bad ? 'bad' : 'ok'}">${r.g.txt}</span></div>`).join('')}
-      <p class="muted tiny bx-note">White mark = target. Saving = personal saving + trading deposits, less what was taken back.</p></div>
+      <p class="muted tiny bx-note">White mark = target (50/30/20: needs 35 + 15, wants 30, saving 20). Saving and investments = personal saving + trading deposits, less what was taken back.</p></div>
     <div class="card flush bx-mt"><div class="card-head"><h2>Month by month</h2><span class="muted tiny">Gap to each target · click a month</span></div>
-      <div class="scroll-box"><table class="bx-tbl"><thead><tr><th>Month</th><th class="r">Income</th>${TARGET_FAMS.map(([n]) => `<th class="r">${n}</th>`).join('')}<th class="r">Left</th></tr></thead>
+      <div class="scroll-box"><table class="bx-tbl"><thead><tr><th>Month</th><th class="r">Income</th>${TARGET_FAMS.map(([n]) => `<th class="r">${famName(n)}</th>`).join('')}<th class="r">Left</th></tr></thead>
       <tbody>${ms.map(m => `<tr data-go="${m.month}" tabindex="0"><td>${MONTHS[+m.month.slice(5) - 1]}</td><td class="r">${eur(m.income)}</td>${TARGET_FAMS.map(([n, keys]) => { const v = famVal(m, keys), g = gapOf(n, v, m.income * T[n]);
         return `<td class="r ${g.bad ? 'neg' : 'pos'}" title="${n}: ${eur(v)} for a target of ${eur(m.income * T[n])}">${Math.abs(g.d) < 0.5 ? '=' : signed(g.d)}</td>`; }).join('')}<td class="r ${m.left < 0 ? 'neg' : 'pos'}" title="${m.carry < -0.5 ? `After last month’s deficit of ${eur(-m.carry)}` : ''}">${signed(m.left)}</td></tr>`).join('')}</tbody></table></div></div>`}`;
   bindToggle();
@@ -1512,7 +1513,7 @@ routes.budget = async function budget() {
   const famCard = !f ? '' : `<div class="card bx-fams"><div class="card-head" title="Open a family to see its categories; click a category to see its transactions."><h2>Where it went</h2><span class="muted tiny">Share of the income · target</span></div>
     ${TARGET_FAMS.map(([name, keys, hint]) => { const v = famVal(f, keys), tgt = f.income * T[name], g = gapOf(name, v, tgt), fill = tgt > 0 ? Math.max(0, v) / tgt : 0;
       return `<details class="bx-fam" data-fam="${name}" style="--c:var(${FAM[keys[0]][1]})" ${budgetOpen['f' + name] ? 'open' : ''}><summary>
-        <span class="bx-fn"><i></i>${name}<small class="muted">${hint}</small></span>
+        <span class="bx-fn"><i></i>${famName(name)}<small class="muted">${hint}</small></span>
         <span class="bx-tb" title="Target: ${pct(T[name], 0)} of the income, ${eur(tgt)}"><i class="${g.bad ? 'bad' : ''}" style="width:${Math.min(100, fill / 1.5 * 100).toFixed(1)}%"></i><u style="left:${(100 / 1.5).toFixed(2)}%"></u></span>
         <b>${eur(v)}</b><span class="bx-pc">${f.income > 0 ? pct(v / f.income, 0) : '–'}<small class="muted"> / ${pct(T[name], 0)}</small></span>
         <span class="bx-gap ${g.bad ? 'bad' : 'ok'}">${g.txt}</span></summary>
