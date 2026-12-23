@@ -1059,7 +1059,9 @@ b, strong { font-weight: 500; } td b, th b, .muted b, .note b, .tiny b { font-we
 
 /* ============================================================ theme: ocean — deep blue water, glass cards, rounded shapes */
 html { background: #020f1c; }
-body { background: radial-gradient(1200px 700px at 12% -10%, rgba(38,128,190,.35), transparent 60%), radial-gradient(900px 600px at 100% 10%, rgba(20,90,150,.28), transparent 65%), radial-gradient(1000px 800px at 50% 120%, rgba(10,70,120,.4), transparent 60%), linear-gradient(180deg, #04192d 0%, #031526 45%, #020f1c 100%) fixed; }
+/* the glow stays still behind the page: on the body itself it was cut one screen down */
+body { background: none; }
+body::before { content: ""; position: fixed; inset: 0; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; background: radial-gradient(1200px 700px at 12% -10%, rgba(38,128,190,.35), transparent 60%), radial-gradient(900px 600px at 100% 10%, rgba(20,90,150,.28), transparent 65%), radial-gradient(1000px 800px at 50% 120%, rgba(10,70,120,.4), transparent 60%), linear-gradient(180deg, #04192d 0%, #031526 45%, #020f1c 100%); }
 h1 { font-weight: 600; font-size: 34px; letter-spacing: -.02em; } h2 { font-weight: 500; font-size: 18px; letter-spacing: -.01em; }
 .label, .eyebrow, th, .cal-h, .kv > span, .drawer h3, .ev-day, .ld-head, .bd-wd, .tag { letter-spacing: .06em !important; font-weight: 500 !important; }
 ::selection { background: rgba(77,163,255,.3); }
@@ -1501,6 +1503,7 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 @media (max-width: 760px) {
   .split:has(#hero) #scene { height: 430px; margin: -20px calc(-1 * max(16px, env(safe-area-inset-right))) -30px calc(-1 * max(16px, env(safe-area-inset-left))); border: 0; border-radius: 0; background: none; }
   .split:has(#hero) > .rail > section, .split:has(#hero) > .main > section { position: relative; }
+  .scene svg { -webkit-mask-image: linear-gradient(#000 74%, transparent); mask-image: linear-gradient(#000 74%, transparent); }
   .sc-t { left: 18px; top: 20px; } .sc-t .big { font-size: 46px; } .sc-l { left: 18px; right: 18px; bottom: 44px; }
 }
 /* Results: today, week, month */
@@ -1515,6 +1518,7 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 .rk-d { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 13px; color: var(--ink-2); } .rk-d b { color: var(--ink); font-weight: 600; } .rk-d b .neg { color: var(--neg); }
 /* Total profit */
 .eqb-sum { font: 600 22px var(--display); } .eqb .eqb-bar { height: 20px; margin-top: 4px; } .eqb .eqb-bar i:first-child { border-radius: 6px 3px 3px 6px; } .eqb .eqb-bar i:last-child { border-radius: 3px 6px 6px 3px; } .eqb-rows b { font-size: 17px; }
+#hero { clip-path: inset(0 round 22px); } @media (max-width: 760px) { #hero { clip-path: inset(0 round 18px); } }
 
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
