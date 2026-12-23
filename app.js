@@ -232,8 +232,8 @@ function lineChart(el, { x, series, height = 300, fmt = v => eur(v), days, range
       ? chart.addSeries(LWC.AreaSeries, { lineColor: css(s.color), lineWidth: 2, topColor: alpha(css(s.color), 0.28), bottomColor: alpha(css(s.color), 0.02), priceLineVisible: false, crosshairMarkerRadius: 4 })
       : s.baseline
       ? chart.addSeries(LWC.BaselineSeries, { baseValue: { type: 'price', price: 0 }, lineWidth: 2, priceLineVisible: false, crosshairMarkerRadius: 4,
-          topLineColor: css('var(--pos-fill)'), topFillColor1: 'rgba(46,201,194,0.22)', topFillColor2: 'rgba(46,201,194,0.01)',
-          bottomLineColor: css(s.color), bottomFillColor1: s.noFill ? 'transparent' : 'rgba(240,100,79,0.02)', bottomFillColor2: s.noFill ? 'transparent' : 'rgba(240,100,79,0.26)',
+          topLineColor: css('var(--pos-fill)'), topFillColor1: 'rgba(47,191,113,0.22)', topFillColor2: 'rgba(47,191,113,0.01)',
+          bottomLineColor: css(s.color), bottomFillColor1: s.noFill ? 'transparent' : 'rgba(229,72,77,0.02)', bottomFillColor2: s.noFill ? 'transparent' : 'rgba(229,72,77,0.26)',
           ...(s.noFill ? { topFillColor1: 'transparent', topFillColor2: 'transparent' } : {}) })
       : chart.addSeries(LWC.LineSeries, { color: css(s.color), lineWidth: 2, lineType: s.step ? LWC.LineType.WithSteps : LWC.LineType.Simple, lineStyle: s.dash ? LWC.LineStyle.Dashed : s.dotted ? LWC.LineStyle.Dotted : LWC.LineStyle.Solid,
           priceLineVisible: false, lastValueVisible: !s.dash, crosshairMarkerRadius: 4, pointMarkersVisible: !!s.dots, title: '' });
@@ -609,9 +609,9 @@ function bloom(el, rays, { ox = 0.5, oy = 0.5, rx = 0.42, ry = 0.42, bend = 0, s
     const g = cv.getContext('2d'), x0 = w * ox, y0 = h * oy, R = ring ? [rim() - 14, rim() - 14] : [w * rx, h * ry]; g.scale(dpr, dpr); pts = [];
     if (ring) { g.font = '400 11px "Cascadia Mono", Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
       ring.forEach((m, k) => { const pad = Math.min(0.012, (m.a0 - m.a1) / 5), mid = (m.a0 + m.a1) / 2, len = (m.a0 - m.a1) * rim();
-        g.beginPath(); g.arc(x0, y0, rim(), -m.a0 + pad, -m.a1 - pad); g.lineWidth = k === seg ? 9 : 6; g.strokeStyle = m.last ? '#f4d77a' : m.tone === 'down' ? '#f0644f' : '#1fa9b8'; g.globalAlpha = k === seg || m.last ? 1 : 0.75; g.stroke(); g.globalAlpha = 1;
+        g.beginPath(); g.arc(x0, y0, rim(), -m.a0 + pad, -m.a1 - pad); g.lineWidth = k === seg ? 9 : 6; g.strokeStyle = m.last ? '#f4d77a' : m.tone === 'down' ? '#e5484d' : '#2fbf71'; g.globalAlpha = k === seg || m.last ? 1 : 0.75; g.stroke(); g.globalAlpha = 1;
         g.fillStyle = k === seg || m.last ? '#eaf4ff' : '#8fb3d1'; if (len > 8) g.fillText(len > 27 ? m.label : m.label[0], x0 + Math.cos(mid) * (rim() + (len > 27 ? 21 : 15)), y0 - Math.sin(mid) * (rim() + 14)); }); }
-    const glow = g.createRadialGradient(x0, y0, 0, x0, y0, Math.min(w, h) * 0.3); glow.addColorStop(0, 'rgba(53,219,232,.4)'); glow.addColorStop(1, 'rgba(53,219,232,0)'); g.fillStyle = glow; g.fillRect(0, 0, w, h);
+    const glow = g.createRadialGradient(x0, y0, 0, x0, y0, Math.min(w, h) * 0.3); glow.addColorStop(0, 'rgba(77,163,255,.4)'); glow.addColorStop(1, 'rgba(77,163,255,0)'); g.fillStyle = glow; g.fillRect(0, 0, w, h);
     rays.forEach((q, k) => {
       const at = (r, a = q.a) => [x0 + Math.cos(a) * r * R[0], y0 - Math.sin(a) * r * R[1]], [x, y] = at(q.r), hot = k === on || q.last, rgb = q.tone === 'down' ? '240,113,74' : '53,219,232';
       const line = g.createLinearGradient(x0, y0, x, y); line.addColorStop(0, `rgba(${q.tone === 'down' ? rgb : '190,245,250'},${hot ? 1 : 0.55})`); line.addColorStop(1, `rgba(${rgb},${hot ? 0.9 : 0.16})`);
@@ -625,7 +625,7 @@ function bloom(el, rays, { ox = 0.5, oy = 0.5, rx = 0.42, ry = 0.42, bend = 0, s
       }
       pts.push([x, y]);
     });
-    g.fillStyle = '#e9feff'; g.shadowColor = '#35dbe8'; g.shadowBlur = 18; g.beginPath(); g.arc(x0, y0, 2.6, 0, 7); g.fill(); g.shadowBlur = 0;
+    g.fillStyle = '#e9feff'; g.shadowColor = '#4da3ff'; g.shadowBlur = 18; g.beginPath(); g.arc(x0, y0, 2.6, 0, 7); g.fill(); g.shadowBlur = 0;
   };
   cv.onmousemove = e => {
     const b = cv.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top; let best = -1, d = 900;
@@ -1308,7 +1308,7 @@ function renderCalendar(days) {
   const maxAbs = Math.max(1, ...ses.map(r => Math.abs(r.pl)));
   const cell = n => { const k = iso(n), r = byDay[k], a = r && r.pl ? 0.12 + Math.min(1, Math.abs(r.pl) / maxAbs) * 0.5 : 0;
     const inR = calRange && k >= calRange[0] && k <= calRange[1];
-    return `<button class="cal-day${k === today() ? ' today' : ''}${k === calDay && !calRange ? ' sel' : ''}${inR ? ' rng' : ''}${r && (r.dep || r.wd) ? ' mv' : ''}" data-d="${k}" ${a ? `style="background:${r.pl > 0 ? `rgba(46,201,194,${(a * 0.75).toFixed(2)})` : `rgba(240,100,79,${(a * 0.9).toFixed(2)})`}"` : ''}
+    return `<button class="cal-day${k === today() ? ' today' : ''}${k === calDay && !calRange ? ' sel' : ''}${inR ? ' rng' : ''}${r && (r.dep || r.wd) ? ' mv' : ''}" data-d="${k}" ${a ? `style="background:${r.pl > 0 ? `rgba(47,191,113,${(a * 0.75).toFixed(2)})` : `rgba(229,72,77,${(a * 0.9).toFixed(2)})`}"` : ''}
       title="${fdate(k)}${r ? ` · ${signed(r.pl, 2)} · ${r.trades} trades` : ''}${r?.dep ? ` · deposit ${eur(r.dep)}` : ''}${r?.wd ? ` · withdrawal ${eur(r.wd)}` : ''}"><span class="n">${n}</span>${r && (r.pl || r.trades) ? `<b>${signed(r.pl)}</b><small>${r.trades} tr</small>` : ''}</button>`; };
   const cells = [...Array(lead).fill(null), ...Array.from({ length: nDays }, (_, i) => i + 1)];
   while (cells.length % 7) cells.push(null);
