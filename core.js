@@ -531,7 +531,8 @@ function alerts() {
   return list;
 }
 const total2 = (l, k) => l.reduce((a, x) => a + x[k], 0);
-function tx(fn) { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } }
+// a savepoint, not BEGIN: the import of the iPhone entries already runs inside a transaction
+function tx(fn) { db.exec('SAVEPOINT tx'); try { const r = fn(); db.exec('RELEASE tx'); return r; } catch (e) { db.exec('ROLLBACK TO tx; RELEASE tx'); throw e; } }
 function readStatement(b) {
   const last = lastStatement();
   need(isDate(b.date) && b.date <= localDate(), 'invalid date'); need(!last || b.date >= last.date, `the date must be ${last?.date} or later`);

@@ -1735,8 +1735,39 @@ routes.patrimoine = async function patrimoine() {
 
   const ax = $('#ax-acc'); if (ax) ax.onchange = async () => { try { await api('amex', { method: 'PUT', body: { account: ax.value } }); toast(ax.value ? `Amex bills will leave ${ax.value} on the payment day` : 'Amex account cleared'); const y = scrollY; await render(); scrollTo(0, y); } catch (e) { toast(e.message); } };
 
+  // ---- on a phone, balances and debts are updated in a full-screen list
+  const editRow = (name, tag, attrs, value, minus) => `<div class="ed-r"><label><span>${esc(name)}</span>${tag ? `<small>${esc(tag)}</small>` : ''}</label>${minus ? '<button type="button" class="ed-pm" title="Change the sign" aria-label="Change the sign">±</button>' : ''}<input inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="${esc(name)}${tag ? ' ' + esc(tag) : ''}" value="${value}" ${attrs}></div>`;
+  const editPanel = (title, html, foot, save) => {
+    const box = openPanel(`<div class="ed"><div class="drawer-head"><div><div class="eyebrow">Net worth</div><h2>${title}</h2></div><button class="icon close" title="Close" aria-label="Close" onclick="closePanel()">✕</button></div><form>${html}<div class="ed-go">${foot}<button class="qk-go">Save</button></div></form></div>`), form = box.querySelector('form'); box.scrollTop = 0;
+    form.addEventListener('focusin', e => { if (e.target.matches('.ed-r input')) setTimeout(() => e.target.select(), 0); });
+    form.addEventListener('click', e => { const r = e.target.closest('.ed-r'); if (!r) return; const i = r.querySelector('input'); if (e.target.closest('.ed-pm')) { const v = i.value.trim(); i.value = v.startsWith('-') ? v.slice(1) : '-' + v; i.dispatchEvent(new Event('input', { bubbles: true })); } else if (e.target !== i) i.focus(); });
+    form.onsubmit = async e => { e.preventDefault(); const b = form.querySelector('.qk-go'); if (b.disabled) return; b.disabled = true; try { const msg = await save(form); closePanel(); toast(msg); const y = scrollY; await render(); scrollTo(0, y); } catch (err) { b.disabled = false; toast(err.message); } };
+    return form;
+  };
+  const phoneBalances = () => {
+    const read = f => { const v = formData(f); return { date: v.date, depositMe: clean(v.depositMe), depositOther: clean(v.depositOther), items: [...f.querySelectorAll('[data-acc]')].map(i => ({ account: i.dataset.acc, joint: i.dataset.joint === '1', amount: clean(i.value) })) }; };
+    const form = editPanel('Update balances', `<p class="muted tiny">Enter what each bank app shows now.</p>${cards.map(i => editRow(bank(i.account).name, i.account, `data-acc="${esc(i.account)}" data-joint="${i.joint ? 1 : 0}"`, i.amount, true)).join('')}
+      <div class="ed-r"><label for="ed-date"><span>Date</span></label><input type="date" id="ed-date" name="date" value="${today()}" min="${lastBal.date}" max="${today()}" required></div>
+      ${cards.some(i => i.joint) ? `<details class="nw-f"><summary><b>New joint deposits</b></summary>${editRow('Me', '', 'name="depositMe" placeholder="0"', '')}${editRow('Partner', '', 'name="depositOther" placeholder="0"', '')}</details>` : ''}`, '<p class="muted tiny" id="ed-prev"></p>',
+      async f => { const c = await api('balances', { method: 'POST', body: read(f) }); return `Balances saved · REGUL ${eur(c.regul, 2)}`; });
+    let n = 0; const preview = async () => { const k = ++n, p = $('#ed-prev'); let t; try { const c = await api('balances/preview', { method: 'POST', body: read(form) }); t = `Cash <b>${eur(c.total, 2)}</b> · expected ${eur(c.expected, 2)}<br>REGUL ${fmonth(c.month)}: <b>${c.regul < 0 ? '+' + eur(-c.regul, 2) + ' income' : eur(c.regul, 2) + ' spending'}</b>`; } catch (e) { t = esc(e.message); } if (k === n && p.isConnected) p.innerHTML = t; };
+    form.oninput = preview; preview();
+  };
+  const phoneDebts = () => {
+    const row = i => editRow(i.label, i.full ? `of ${eur(i.full)}` : '', `data-debt="${esc(i.full ? `${i.label} (${i.full})` : i.label)}" data-sign="${Math.sign(i.remaining) || 1}"`, Math.abs(i.remaining));
+    editPanel('Update debts', `<p class="muted tiny">Enter what is left to repay. At 0, the debt leaves the list.</p>${owed.length ? `<div class="eyebrow">You owe</div>${owed.map(row).join('')}` : ''}${due.length ? `<div class="eyebrow">Owed to you</div>${due.map(row).join('')}` : ''}
+      <div class="ed-r"><label for="ed-date"><span>Date</span></label><input type="date" id="ed-date" name="date" value="${today()}" ${D ? `min="${D.date}"` : ''} max="${today()}" required></div>
+      <details class="nw-f"><summary><b>Add a debt</b></summary><div class="ed-r"><label for="ed-name"><span>Name</span></label><input id="ed-name" name="name" maxlength="60" autocomplete="off"></div>${editRow('Amount', '', 'name="amount" placeholder="0"', '')}<div class="ed-r"><label for="ed-kind"><span>Type</span></label><select id="ed-kind" name="kind"><option value="1">I owe it</option><option value="-1">Owed to me</option></select></div></details>`, '',
+      async form => {
+        const f = formData(form), items = [...form.querySelectorAll('[data-debt]')].map(i => { const v = clean(i.value); return { name: i.dataset.debt, remaining: v === '' ? '' : Number(v) * +i.dataset.sign }; }), extra = clean(f.amount), name = (f.name || '').trim().replace(/[()]/g, '');
+        if (name || extra) items.push({ name: name ? `${name} (${extra})` : '', remaining: extra === '' ? '' : Number(extra) * +f.kind });
+        await api('debts', { method: 'POST', body: { date: f.date, items } }); return 'Debts saved';
+      });
+  };
+
   // ---- update the balances
   $('#bal-edit').onclick = () => {
+    if (PHONE.matches) return phoneBalances();
     $('#bal-edit').hidden = true;
     view.querySelectorAll('.bank-v').forEach(v => { v.innerHTML = `<input inputmode="decimal" aria-label="${esc(v.dataset.acc)} balance" value="${v.dataset.amt}">`; v.closest('.bank').classList.remove('zero'); });
     $('#bal-form').innerHTML = `<form class="form bal-form"><label class="field">Date<input type="date" name="date" value="${today()}" min="${lastBal.date}" max="${today()}" required></label>
@@ -1754,6 +1785,7 @@ routes.patrimoine = async function patrimoine() {
 
   // ---- update the debts: what is left on each, saved as a new statement
   $('#debt-edit').onclick = () => {
+    if (PHONE.matches) return phoneDebts();
     $('#debt-edit').hidden = true;
     view.querySelectorAll('.nw-d').forEach(d => { d.querySelector('.nw-dv').innerHTML = `<input inputmode="decimal" aria-label="${esc(d.dataset.name)} remaining" value="${d.dataset.v}">`; });
     $('#debt-form').innerHTML = `<form class="form bal-form"><label class="field">Date<input type="date" name="date" value="${today()}" max="${today()}" required></label>

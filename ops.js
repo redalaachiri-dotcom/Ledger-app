@@ -3,7 +3,7 @@
 // Le même code sert sur l'iPhone et sur l'ordinateur. La table mobile_ops note ce qui est déjà dans la base : rien n'est compté deux fois.
 'use strict';
 (function (root) {
-  const ALLOWED = [['POST', /^\/api\/trades$/, 'trades'], ['POST', /^\/api\/budget$/, 'budget_entries'], ['PUT', /^\/api\/day-inputs\/\d{4}-\d{2}-\d{2}$/, null]];
+  const ALLOWED = [['POST', /^\/api\/trades$/, 'trades'], ['POST', /^\/api\/budget$/, 'budget_entries'], ['POST', /^\/api\/balances$/, 'balance_snapshots'], ['POST', /^\/api\/debts$/, 'debt_snapshots'], ['PUT', /^\/api\/day-inputs\/\d{4}-\d{2}-\d{2}$/, null]];
   const ROUTE = { trades: '/api/trades/', budget_entries: '/api/budget/' }, DAY = ['deposit', 'capital_withdrawal', 'profit_withdrawal', 'unrealised_loss', 'note'];
   const rule = op => ALLOWED.find(([m, re]) => m === op.method && re.test(op.path));
   const valid = op => !!op && op.v === 1 && /^[\w-]{8,64}$/.test(op.id) && !Number.isNaN(Date.parse(op.at)) && (op.method === 'CANCEL' ? typeof op.target === 'string' : !!rule(op) && !!op.body && typeof op.body === 'object');
@@ -19,16 +19,37 @@
     const cur = dayRow(core, op.path.slice(-10)); if (!op.base) return { ...op.body, note: op.body.note ?? cur.note };
     return Object.fromEntries(DAY.map(k => [k, op.body[k] === undefined || same(k, op.body[k], op.base[k]) ? cur[k] : op.body[k]]));
   }
-  // applies one entry through the normal route, in one transaction
-  async function step(core, op) {
+  const stamp = at => new Date(at).toISOString().slice(0, 19).replace('T', ' ');
+  // balances: the most recent statement wins. When the database already has a newer one, only the joint deposits of the older one are kept.
+  function balancePlan(core, op) {
+    const cur = core.db.prepare('SELECT id, date, created_at FROM balance_snapshots ORDER BY date DESC, id DESC LIMIT 1').get(), at = stamp(op.at);
+    if (!cur || cur.date < op.body.date || (cur.date === op.body.date && cur.created_at <= at)) return { body: op.body, at };
+    if (!Number(op.body.depositMe || 0) && !Number(op.body.depositOther || 0)) return null;
+    return { body: { ...op.body, date: cur.date, items: core.db.prepare('SELECT account, amount, joint FROM balance_items WHERE snapshot_id = ?').all(cur.id).map(i => ({ ...i })) }, at: cur.created_at };
+  }
+  // debts: a statement is the whole list. If it changed since the phone read it, only what was changed on the phone is applied to the new list.
+  const lastDebts = core => { const s = core.db.prepare('SELECT id, date FROM debt_snapshots ORDER BY date DESC, id DESC LIMIT 1').get(); return s ? { date: s.date, items: core.db.prepare('SELECT name, remaining FROM debt_items WHERE snapshot_id = ? ORDER BY rowid').all(s.id).map(i => ({ ...i })) } : { date: '', items: [] }; };
+  function debtBody(core, op) {
+    const cur = lastDebts(core), base = op.base; if (!base?.items || !Array.isArray(op.body.items) || JSON.stringify(cur) === JSON.stringify(base)) return op.body;
+    const label = i => String(i.name).replace(/\s*\(\d.*$/, '').trim().toLowerCase(), whole = i => String(i.name).trim().toLowerCase();
+    const twice = l => new Set(l.map(label)).size !== l.length, key = [cur.items, base.items, op.body.items].some(twice) ? whole : label;
+    const map = l => new Map(l.map(i => [key(i), i])), now = map(cur.items), was = map(base.items), items = [];
+    for (const i of op.body.items) { const k = key(i), b = was.get(k), n = now.get(k); if (!b || Math.abs(Number(i.remaining) - b.remaining) > 0.004) items.push(i); else if (n) items.push(n); now.delete(k); }
+    items.push(...now.values());
+    return { ...op.body, date: cur.date > op.body.date ? cur.date : op.body.date, items };
+  }
+  // applies one entry through the normal route, in one transaction; typed = just entered here, so the route's own checks apply as they are
+  async function step(core, op, typed = false) {
     core.db.exec('BEGIN');
     try {
-      const r = await core.call(op.method, op.path, op.method === 'PUT' ? dayBody(core, op) : op.body);
+      const table = rule(op)[2], plan = table === 'balance_snapshots' && !typed ? balancePlan(core, op) : { body: table === 'debt_snapshots' ? debtBody(core, op) : table ? op.body : dayBody(core, op), at: stamp(op.at) };
+      if (!plan) { mark(core, op.id); core.db.exec('COMMIT'); return { status: 200, text: '{"ok":true}' }; }
+      const r = await core.call(op.method, op.path, plan.body);
       if (r.status !== 200) { core.db.exec('ROLLBACK'); return r; }
-      const table = rule(op)[2], id = table ? JSON.parse(r.text).id : null;
-      if (table) core.db.prepare(`UPDATE ${table} SET created_at = ? WHERE id = ?`).run(new Date(op.at).toISOString().slice(0, 19).replace('T', ' '), id);
-      if (table === 'budget_entries') core.refreshRegul();
-      mark(core, op.id, table, id); core.db.exec('COMMIT'); return r;
+      const id = table ? JSON.parse(r.text).id : null;
+      if (table) core.db.prepare(`UPDATE ${table} SET created_at = ? WHERE id = ?`).run(plan.at, id);
+      if (table === 'budget_entries' || table === 'balance_snapshots') core.refreshRegul();
+      if (ROUTE[table]) mark(core, op.id, table, id); else mark(core, op.id); core.db.exec('COMMIT'); return r;
     } catch (e) { try { core.db.exec('ROLLBACK'); } catch {} throw e; }
   }
   // brings the database up to date with every entry; safe to run again with the same list
@@ -44,5 +65,5 @@
     return { applied: n, failed };
   }
   const pending = (core, ops) => { prepare(core); return ops.filter(o => valid(o) && !known(core, o.id)).length; };
-  root.LedgerOps = { valid, prepare, step, replay, pending, ownerOf, dayRow };
+  root.LedgerOps = { valid, prepare, step, replay, pending, ownerOf, dayRow, lastDebts };
 })(typeof window === 'undefined' ? module.exports : window);
