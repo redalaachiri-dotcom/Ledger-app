@@ -387,6 +387,10 @@ function budgetReview() {
 const kindOf = c => INCOME_CATS.includes(c) ? 'income' : TRANSFER_CATS.includes(c) ? 'transfer' : 'expense';
 const total = l => l.reduce((a, e) => a + e.amount, 0);
 const daysIn = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate();
+// targets: shares of the income of the month itself, for the whole month (no income target)
+const BUDGET_SHARES = { Fixed: 0.40, Everyday: 0.20, Lifestyle: 0.15 }, LIFESTYLE = ['Leisure', 'Occasional'];
+const planFor = income => income > 0 ? { income: round(income), savings_rate: 0.25, monthly: round(income * 0.75), groups: Object.fromEntries(Object.entries(BUDGET_SHARES).map(([g, k]) => [g, round(income * k)])), shares: BUDGET_SHARES } : null;
+const avgIncome = months => { const l = months.filter(m => m.income > 0); return l.length ? l.reduce((t, m) => t + m.income, 0) / l.length : 0; };
 const planOf = year => { const p = get('SELECT * FROM budget_plans WHERE year = ?', Number(year)); return p ? { ...p, monthly: round(p.income * (1 - p.savings_rate) / 12) } : null; };
 // bills seen in both previous months (same account and category, amount within 3%) and not entered yet this month
 function expectedBills(month, now, m1, m2) {
@@ -411,7 +415,7 @@ function budgetMonth(month) {
     .filter(c => c.n || c.avg).sort((a, b) => b.total - a.total || (b.avg || 0) - (a.avg || 0));
   const income = round(-total(of(entries, 'income'))), expenses = round(total(exp)), moved = of(entries, 'transfer');
   const pace = Array.from({ length: days }, (_, n) => ({ date: month + '-' + String(n + 1).padStart(2, '0'), spent: n < day ? round(total(exp.filter(e => upTo(e, n + 1)))) : null, avg: avg(e => upTo(e, n + 1 === days ? 31 : n + 1)) }));
-  const joint = entries.filter(e => e.full != null), plan = planOf(month.slice(0, 4));
+  const joint = entries.filter(e => e.full != null), plan = planFor(income);
   // what the bank accounts allow until the end of the month: cash today less the Amex bill still to be paid this month
   const live = isNow ? liveBalances() : null, bill = live && amexBills().bills.find(b => b.due.slice(0, 7) === month);
   const limit = live ? { cash: round(live.total), amex: bill?.amount || 0, due: bill?.due || null, left: round(live.total - (bill?.amount || 0)) } : null;
@@ -424,7 +428,7 @@ function budgetMonth(month) {
 function budgetYear(year) {
   const l = budgetEntries(String(year)), months = [...new Set(l.map(e => e.date.slice(0, 7)))].sort().map(m => { const x = l.filter(e => e.date.slice(0, 7) === m);
     const income = round(-total(x.filter(e => kindOf(e.category) === 'income'))), expenses = round(total(x.filter(e => kindOf(e.category) === 'expense'))); return { month: m, income, expenses, net: round(income - expenses) }; });
-  return { year: Number(year), months, plan: planOf(year), years: all('SELECT DISTINCT substr(date,1,4) y FROM budget_entries ORDER BY y').map(r => Number(r.y)) };
+  return { year: Number(year), months, plan: planFor(avgIncome(months)), years: all('SELECT DISTINCT substr(date,1,4) y FROM budget_entries ORDER BY y').map(r => Number(r.y)) };
 }
 // category budgets (monthly amounts); a year without its own uses the last year set, else the median of the last 12 complete months
 db.exec('CREATE TABLE IF NOT EXISTS budget_targets(year INTEGER NOT NULL, category TEXT NOT NULL, monthly REAL NOT NULL, PRIMARY KEY (year, category))');
@@ -441,7 +445,8 @@ function budgetGrid(year) {
     const suggested = Math.max(0, Math.round(median(base.map(x => total(x.filter(e => e.category === c))))));
     return { category: c, group: groupOf(c), values: ids.map(m => has.has(m) ? round(total(mine.filter(e => e.date.startsWith(m)))) : null), total: round(total(mine)), target: saved ? set.get(c) ?? 0 : suggested, suggested }; })
     .sort((a, b) => b.total - a.total);
-  return { year, saved, plan: planOf(year), cats, years: all('SELECT DISTINCT substr(date,1,4) y FROM budget_entries ORDER BY y').map(r => Number(r.y)),
+  const inc = [...has].map(m => ({ income: -total(raw.filter(e => e.date.startsWith(m) && kindOf(e.category) === 'income')) }));
+  return { year, saved, plan: planFor(avgIncome(inc)), cats, years: all('SELECT DISTINCT substr(date,1,4) y FROM budget_entries ORDER BY y').map(r => Number(r.y)),
     months: ids.map(m => ({ month: m, end: `${m}-${daysIn(m)}`, now: m === nowM, present: has.has(m), counted: !!first && m >= first, total: has.has(m) ? round(total(l.filter(e => e.date.startsWith(m)))) : null })) };
 }
 // accounts and categories: the ones used in the last 90 days first
