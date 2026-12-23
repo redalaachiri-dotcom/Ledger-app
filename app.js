@@ -972,8 +972,8 @@ routes[''] = async function dashboard() {
   const week = stats(monday, d.today), dp = dayPl(k, d.today), day = stats(dp.date, dp.date);
   const hex = (l, v, t, h) => `<a href="#/trading/journal${h}" title="${t}"><b class="${cls(v)}">${signed(v)}</b><span>${l}</span></a>`;
   $('#pls').innerHTML = hex(dp.label, dp.v, `${fdate(dp.date)}, closed trades. Real P/L ${signed(day.real, 2)}`, '')
-    + hex('Week', Math.round(week.pl), `Closed trades since ${fdate(monday)}. Real P/L ${signed(week.real)}`, '/week')
-    + hex('Month', Math.round(k.plMonth), `Closed trades since the 1st. Real P/L ${signed(stats(d.today.slice(0, 7) + '-01' < d.cycle ? d.cycle : d.today.slice(0, 7) + '-01', d.today).real)}`, '/month');
+    + hex('Week', Math.round(week.pl), `Closed trades since ${fdate(monday)}. Real P/L ${signed(week.real)}`, '/weekly')
+    + hex('Month', Math.round(k.plMonth), `Closed trades since the 1st. Real P/L ${signed(stats(d.today.slice(0, 7) + '-01' < d.cycle ? d.cycle : d.today.slice(0, 7) + '-01', d.today).real)}`, '/monthly');
 
   // ---- what needs the open positions
   let p = null; try { p = await api('positions'); } catch {}
