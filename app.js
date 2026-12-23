@@ -232,14 +232,14 @@ function lineChart(el, { x, series, height = 300, fmt = v => eur(v), days, range
       ? chart.addSeries(LWC.AreaSeries, { lineColor: css(s.color), lineWidth: 2, topColor: alpha(css(s.color), 0.28), bottomColor: alpha(css(s.color), 0.02), priceLineVisible: false, crosshairMarkerRadius: 4 })
       : s.baseline
       ? chart.addSeries(LWC.BaselineSeries, { baseValue: { type: 'price', price: 0 }, lineWidth: 2, priceLineVisible: false, crosshairMarkerRadius: 4,
-          topLineColor: css('var(--pos-fill)'), topFillColor1: 'rgba(39,188,203,0.22)', topFillColor2: 'rgba(39,188,203,0.01)',
-          bottomLineColor: css(s.color), bottomFillColor1: s.noFill ? 'transparent' : 'rgba(217,96,58,0.02)', bottomFillColor2: s.noFill ? 'transparent' : 'rgba(217,96,58,0.26)',
+          topLineColor: css('var(--pos-fill)'), topFillColor1: 'rgba(46,201,194,0.22)', topFillColor2: 'rgba(46,201,194,0.01)',
+          bottomLineColor: css(s.color), bottomFillColor1: s.noFill ? 'transparent' : 'rgba(240,100,79,0.02)', bottomFillColor2: s.noFill ? 'transparent' : 'rgba(240,100,79,0.26)',
           ...(s.noFill ? { topFillColor1: 'transparent', topFillColor2: 'transparent' } : {}) })
       : chart.addSeries(LWC.LineSeries, { color: css(s.color), lineWidth: 2, lineType: s.step ? LWC.LineType.WithSteps : LWC.LineType.Simple, lineStyle: s.dash ? LWC.LineStyle.Dashed : s.dotted ? LWC.LineStyle.Dotted : LWC.LineStyle.Solid,
           priceLineVisible: false, lastValueVisible: !s.dash, crosshairMarkerRadius: 4, pointMarkersVisible: !!s.dots, title: '' });
     ls.setData(x.map((t, i) => s.values[i] == null ? { time: t } : { time: t, value: s.values[i] }));
     // zero axis: a visible line wherever the values can be negative
-    if (!made.zero && (s.baseline || s.values.some(v => v < 0)) && (made.zero = true)) ls.createPriceLine({ price: 0, color: 'rgba(255,255,255,.28)', lineWidth: 1, lineStyle: LWC.LineStyle.Solid, axisLabelVisible: true, axisLabelColor: '#2a2a32', axisLabelTextColor: '#ececf1', title: '' });
+    if (!made.zero && (s.baseline || s.values.some(v => v < 0)) && (made.zero = true)) ls.createPriceLine({ price: 0, color: 'rgba(255,255,255,.28)', lineWidth: 1, lineStyle: LWC.LineStyle.Solid, axisLabelVisible: true, axisLabelColor: '#0f2f50', axisLabelTextColor: '#eaf4ff', title: '' });
     if (s.noLast || s.last) ls.applyOptions({ lastValueVisible: !!s.last });
     made.push(ls);
     if (s.peak) addPeak(chart, ls, el, x, s.values, fmt, s.peak === 'quiet');
@@ -609,8 +609,8 @@ function bloom(el, rays, { ox = 0.5, oy = 0.5, rx = 0.42, ry = 0.42, bend = 0, s
     const g = cv.getContext('2d'), x0 = w * ox, y0 = h * oy, R = ring ? [rim() - 14, rim() - 14] : [w * rx, h * ry]; g.scale(dpr, dpr); pts = [];
     if (ring) { g.font = '400 11px "Cascadia Mono", Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
       ring.forEach((m, k) => { const pad = Math.min(0.012, (m.a0 - m.a1) / 5), mid = (m.a0 + m.a1) / 2, len = (m.a0 - m.a1) * rim();
-        g.beginPath(); g.arc(x0, y0, rim(), -m.a0 + pad, -m.a1 - pad); g.lineWidth = k === seg ? 9 : 6; g.strokeStyle = m.last ? '#e3ef3a' : m.tone === 'down' ? '#d9603a' : '#1fa9b8'; g.globalAlpha = k === seg || m.last ? 1 : 0.75; g.stroke(); g.globalAlpha = 1;
-        g.fillStyle = k === seg || m.last ? '#ececf1' : '#93939f'; if (len > 8) g.fillText(len > 27 ? m.label : m.label[0], x0 + Math.cos(mid) * (rim() + (len > 27 ? 21 : 15)), y0 - Math.sin(mid) * (rim() + 14)); }); }
+        g.beginPath(); g.arc(x0, y0, rim(), -m.a0 + pad, -m.a1 - pad); g.lineWidth = k === seg ? 9 : 6; g.strokeStyle = m.last ? '#f4d77a' : m.tone === 'down' ? '#f0644f' : '#1fa9b8'; g.globalAlpha = k === seg || m.last ? 1 : 0.75; g.stroke(); g.globalAlpha = 1;
+        g.fillStyle = k === seg || m.last ? '#eaf4ff' : '#8fb3d1'; if (len > 8) g.fillText(len > 27 ? m.label : m.label[0], x0 + Math.cos(mid) * (rim() + (len > 27 ? 21 : 15)), y0 - Math.sin(mid) * (rim() + 14)); }); }
     const glow = g.createRadialGradient(x0, y0, 0, x0, y0, Math.min(w, h) * 0.3); glow.addColorStop(0, 'rgba(53,219,232,.4)'); glow.addColorStop(1, 'rgba(53,219,232,0)'); g.fillStyle = glow; g.fillRect(0, 0, w, h);
     rays.forEach((q, k) => {
       const at = (r, a = q.a) => [x0 + Math.cos(a) * r * R[0], y0 - Math.sin(a) * r * R[1]], [x, y] = at(q.r), hot = k === on || q.last, rgb = q.tone === 'down' ? '240,113,74' : '53,219,232';
@@ -620,7 +620,7 @@ function bloom(el, rays, { ox = 0.5, oy = 0.5, rx = 0.42, ry = 0.42, bend = 0, s
         const s = seed(k * 31 + n + 1), t = seed(k * 17 + n * 3 + 5); let dx, dy;
         if (along) { const f = (n + 1) / q.dots; dx = (1 - f) ** 2 * x0 + 2 * f * (1 - f) * cx + f * f * x; dy = (1 - f) ** 2 * y0 + 2 * f * (1 - f) * cy + f * f * y; }
         else [dx, dy] = at(q.r + (n ? (s - 0.65) * spread : 0), q.a + (n ? (t - 0.5) * spread * 0.5 : 0));
-        g.fillStyle = hot ? (q.last && k !== on ? '#e3ef3a' : '#fff') : s > 0.45 ? `rgba(236,236,241,${(0.5 + t * 0.5).toFixed(2)})` : `rgba(${rgb},${(0.55 + t * 0.45).toFixed(2)})`;
+        g.fillStyle = hot ? (q.last && k !== on ? '#f4d77a' : '#fff') : s > 0.45 ? `rgba(236,236,241,${(0.5 + t * 0.5).toFixed(2)})` : `rgba(${rgb},${(0.55 + t * 0.45).toFixed(2)})`;
         g.beginPath(); g.arc(dx, dy, 0.7 + t * 0.8 + (hot ? 0.6 : 0), 0, 7); g.fill();
       }
       pts.push([x, y]);
@@ -847,9 +847,9 @@ routes[''] = async function dashboard() {
       eqChart = lineChart($('#rp'), { x: ex, height: 300, range: rangeOf(eqRange, d.cycle), series: [{ name: 'Equity', color: 'var(--s1)', area: true, values: d.series.map(r => r.H) }, { name: 'Real-time', color: 'var(--s2)', values: d.series.map(r => r.RT) }, { name: 'Capital', color: 'var(--ink-2)', values: d.series.map(r => r.L), dash: true }] });
       return;
     }
-    $('#rp-lg').innerHTML = lg('pos-fill', 'Real') + lg('ink-2', 'Realised') + '<span title="Gap between the two"><i class="sq" style="background:rgba(227,239,58,.25)"></i>Unrealised loss</span>';
+    $('#rp-lg').innerHTML = lg('pos-fill', 'Real') + lg('ink-2', 'Realised') + '<span title="Gap between the two"><i class="sq" style="background:rgba(244,215,122,.25)"></i>Unrealised loss</span>';
     const { x, realised, real } = realSeries(), dd = ddOf({ x, real });
-    lineChart($('#rp'), { x, height: 330, nav: false, gap: [1, 0, 'rgba(227,239,58,.045)', 'rgba(227,239,58,.1)'], series: [
+    lineChart($('#rp'), { x, height: 330, nav: false, gap: [1, 0, 'rgba(244,215,122,.045)', 'rgba(244,215,122,.1)'], series: [
       { name: 'Real P/L', color: 'var(--neg-fill)', baseline: true, noFill: true, values: real, peak: 'quiet', marks: dd.max < 0 ? [{ time: dd.maxD, value: dd.maxV, cls: 'trough', html: `Max drawdown ${signed(dd.max)}<small>${fdate(dd.maxD)}</small>` }] : [] },
       { name: 'Realised P/L', color: 'var(--ink-2)', values: realised, dash: true }] });
   };
@@ -1308,7 +1308,7 @@ function renderCalendar(days) {
   const maxAbs = Math.max(1, ...ses.map(r => Math.abs(r.pl)));
   const cell = n => { const k = iso(n), r = byDay[k], a = r && r.pl ? 0.12 + Math.min(1, Math.abs(r.pl) / maxAbs) * 0.5 : 0;
     const inR = calRange && k >= calRange[0] && k <= calRange[1];
-    return `<button class="cal-day${k === today() ? ' today' : ''}${k === calDay && !calRange ? ' sel' : ''}${inR ? ' rng' : ''}${r && (r.dep || r.wd) ? ' mv' : ''}" data-d="${k}" ${a ? `style="background:${r.pl > 0 ? `rgba(39,188,203,${(a * 0.75).toFixed(2)})` : `rgba(217,96,58,${(a * 0.9).toFixed(2)})`}"` : ''}
+    return `<button class="cal-day${k === today() ? ' today' : ''}${k === calDay && !calRange ? ' sel' : ''}${inR ? ' rng' : ''}${r && (r.dep || r.wd) ? ' mv' : ''}" data-d="${k}" ${a ? `style="background:${r.pl > 0 ? `rgba(46,201,194,${(a * 0.75).toFixed(2)})` : `rgba(240,100,79,${(a * 0.9).toFixed(2)})`}"` : ''}
       title="${fdate(k)}${r ? ` · ${signed(r.pl, 2)} · ${r.trades} trades` : ''}${r?.dep ? ` · deposit ${eur(r.dep)}` : ''}${r?.wd ? ` · withdrawal ${eur(r.wd)}` : ''}"><span class="n">${n}</span>${r && (r.pl || r.trades) ? `<b>${signed(r.pl)}</b><small>${r.trades} tr</small>` : ''}</button>`; };
   const cells = [...Array(lead).fill(null), ...Array.from({ length: nDays }, (_, i) => i + 1)];
   while (cells.length % 7) cells.push(null);
@@ -2227,7 +2227,7 @@ routes.performance = async function performance() {
     };
     allCharts.eq = lineChart(fill('eq', 'Equity and transfers', '', lg('s1', 'Equity') + lg('lime', 'Transfers')), { x, height: 300, series: [
       { name: 'Equity', color: 'var(--s1)', area: true, values: s.map(r => r.H) }, { name: 'Transfers', color: 'var(--lime)', step: true, values: net }] });
-    allCharts.pl = lineChart(fill('pl', 'Realised P/L', '', lg('ink-2', 'Realised') + lg('neg-fill', 'Realised − unrealised loss') + (low < 0 ? lg('ink', 'Lowest realised') : '')), { x, height: 300, gap: [1, 0, 'rgba(227,239,58,.06)', 'rgba(227,239,58,.14)'], series: [
+    allCharts.pl = lineChart(fill('pl', 'Realised P/L', '', lg('ink-2', 'Realised') + lg('neg-fill', 'Realised − unrealised loss') + (low < 0 ? lg('ink', 'Lowest realised') : '')), { x, height: 300, gap: [1, 0, 'rgba(244,215,122,.06)', 'rgba(244,215,122,.14)'], series: [
       { name: 'Realised − unrealised loss', color: 'var(--neg-fill)', baseline: true, noFill: true, values: after }, { name: 'Realised P/L', color: 'var(--ink-2)', dash: true, last: true, values: pl, levels: low < 0 ? [{ price: low, color: 'var(--ink)', title: '' }] : [] }] });
     for (const k of ['eq', 'pl']) if (allRange[k] !== 'All') zoomAll(k);
     $('#pf-all-pl').title = `Lowest realised P/L: ${signed(low)} on ${fdate(x[pl.indexOf(low)])}`;
