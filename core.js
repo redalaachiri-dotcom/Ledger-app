@@ -472,14 +472,16 @@ function flowOf(month, links) {
   for (const k in out.families) out.families[k] = r2(out.families[k]); for (const k in out.cats) out.cats[k] = r2(out.cats[k]);
   out.income = r2(out.salary + out.tradingIncome);
   out.out = r2(out.expenses + Math.max(0, out.families.Savings) + Math.max(0, out.families.Trading));
-  out.result = r2(out.income - out.out); // before the previous month's deficit
+  out.result = r2(out.income + out.borrowed - out.out); // borrowed money pays for the month, it is not income; before the deficit carried in
   out.present = l.length > 0;
   return out;
 }
 function budgetFlow(year) {
   const links = tradeLinks(), nowM = localDate().slice(0, 7), ids = Array.from({ length: 12 }, (_, n) => `${year}-${String(n + 1).padStart(2, '0')}`).filter(m => m <= nowM);
-  let prev = flowOf(monthBefore(ids[0] || `${year}-01`), links);
-  const months = ids.map(m => { const f = flowOf(m, links); f.carry = prev.present ? Math.min(0, prev.result) : 0; f.left = round(f.result + f.carry); prev = f; return f; }).filter(f => f.present);
+  // a deficit is carried month after month until a month absorbs it; the chain starts in Jan 2025
+  const START = '2025-01', end = ids.at(-1) || `${year}-01`; let carry = 0; const chain = new Map();
+  for (let m = START < `${year}-01` ? START : `${year}-01`; m <= end; m = monthAfter(m)) { const f = flowOf(m, links); if (!f.present) { chain.set(m, f); continue; } f.carry = round(carry); f.left = round(f.result + f.carry); carry = Math.min(0, f.left); chain.set(m, f); }
+  const months = ids.map(m => chain.get(m)).filter(f => f && f.present);
   const years = all("SELECT DISTINCT substr(date,1,4) y FROM budget_entries WHERE date >= '2025' ORDER BY y").map(r => Number(r.y)).filter(y => y <= +nowM.slice(0, 4));
   return { year: Number(year), months, targets: TARGETS, years, now: nowM };
 }

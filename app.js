@@ -1435,8 +1435,8 @@ const budgetNav = (fl, sel) => `<div class="card bx-navc"><div class="row bx-yr"
 // one long bar: last month's deficit, each family, then what is left (or the excess, past the income mark)
 function flowBar(f) {
   const segs = [...(f.carry < -0.5 ? [['carry', -f.carry]] : []), ...['Fixed', 'Everyday', 'Lifestyle', 'Savings', 'Trading'].filter(k => f.families[k] > 0.5).map(k => [k, f.families[k]]), f.left >= 0 ? ['left', f.left] : ['over', -f.left]].filter(x => x[1] > 0.5);
-  const tot = segs.reduce((t, x) => t + x[1], 0) || 1, mark = Math.min(1, f.income / tot), inc = Math.max(1, f.income);
-  return `<div class="bx-flow"><div class="bx-bar" role="img" aria-label="${esc(segs.map(([k, v]) => `${FAM[k][0]} ${eur(v)}`).join(', '))}">${segs.map(([k, v]) => `<i class="${k}" style="flex:${v.toFixed(2)} 1 0;--c:var(${FAM[k][1]})" title="${FAM[k][0]}: ${eur(v)}, ${pct(v / inc, 0)} of the income"></i>`).join('')}${f.left < 0 ? `<u style="left:${(mark * 100).toFixed(2)}%" title="Income ${eur(f.income)}"><em>Income</em></u>` : ''}</div>
+  const tot = segs.reduce((t, x) => t + x[1], 0) || 1, mark = Math.min(1, f.income / tot), inc = Math.max(1, f.income), lent = Math.max(0, f.borrowed), mark2 = Math.min(1, (f.income + lent) / tot);
+  return `<div class="bx-flow"><div class="bx-bar" role="img" aria-label="${esc(segs.map(([k, v]) => `${FAM[k][0]} ${eur(v)}`).join(', '))}">${segs.map(([k, v]) => `<i class="${k}" style="flex:${v.toFixed(2)} 1 0;--c:var(${FAM[k][1]})" title="${FAM[k][0]}: ${eur(v)}, ${pct(v / inc, 0)} of the income"></i>`).join('')}${f.left < 0 || lent > 0.5 ? `<u style="left:${(mark * 100).toFixed(2)}%" title="Income ${eur(f.income)}"><em>Income</em></u>` : ''}${lent > 0.5 && mark2 < 0.999 ? `<u class="lent" style="left:${(mark2 * 100).toFixed(2)}%" title="Income + borrowed ${eur(f.income + lent)}"><em>+ borrowed</em></u>` : ''}</div>
     <div class="bx-lg">${segs.map(([k, v]) => `<span class="${k}"><i style="--c:var(${FAM[k][1]})"></i>${FAM[k][0]}${['carry', 'left', 'over'].includes(k) ? ` <b>${eur(v)}</b>` : ''}</span>`).join('')}</div></div>`;
 }
 
@@ -1450,7 +1450,7 @@ async function budgetYearPage() {
   const rows = TARGET_FAMS.map(([name, keys, hint]) => { const v = ms.reduce((t, m) => t + famVal(m, keys), 0), tgt = ms.reduce((t, m) => t + m.income * T[name], 0); return { name, keys, hint, v, tgt, g: gapOf(name, v, tgt) }; });
   const top = Math.max(1, ...rows.map(r => Math.max(r.v, r.tgt)));
   view.innerHTML = `
-    <div class="head"><h1>Budget</h1><span class="note">Targets are shares of each month’s income. Borrowed money and capital back from trading are not income.</span>${budgetToggle()}</div>
+    <div class="head"><h1>Budget</h1><span class="note">Targets are shares of each month’s income. Borrowed money is not income, but it counts in what is left.</span>${budgetToggle()}</div>
     ${budgetNav(fl, null)}
     ${!ms.length ? '<div class="card bx-macro"><div class="empty">No transactions</div></div>' : `<div class="card bx-macro"><div class="card-head"><h2>Against the targets</h2><span class="muted tiny">${span} · income ${eur(inc)}</span></div>
       ${rows.map(r => `<div class="bx-mr" style="--c:var(${FAM[r.keys[0]][1]})"><span class="bx-fn"><i></i>${r.name} · ${pct(T[r.name], 0)}<small class="muted">${r.hint}</small></span>
@@ -1503,12 +1503,12 @@ routes.budget = async function budget() {
         <b>${eur(v)}</b><span class="bx-pc">${f.income > 0 ? pct(v / f.income, 0) : '–'}<small class="muted"> / ${pct(T[name], 0)}</small></span>
         <span class="bx-gap ${g.bad ? 'bad' : 'ok'}">${g.txt}</span></summary>
         <div class="bx-fb">${famBody(name)}</div></details>`; }).join('')}</div>`;
-  const nc = f ? [[f.borrowed, 'borrowed'], [f.tradingCapital, 'capital back from trading'], [f.internal / 2, 'internal trading swap']].filter(([v]) => v > 0.5).map(([v, t]) => `${t} ${eur(v)}`) : [];
+  const nc = f ? [[f.borrowed, 'borrowed (counted to pay the month)'], [f.tradingCapital, 'capital back from trading'], [f.internal / 2, 'internal trading swap']].filter(([v]) => v > 0.5).map(([v, t]) => `${t} ${eur(v)}`) : [];
   const hero = !f ? `<div class="card bx-hero"><div class="empty">No transactions in ${title}</div></div>` : `<div class="card bx-hero">
     <div class="bx-kps">
       <div class="bx-kp"><div class="eyebrow">Income · ${title}</div><div class="hero-num pos">${eur(f.income)}</div>
         <p class="bx-sub">${f.tradingIncome > 0.5 ? `Salary ${eur(f.salary)} · trading income ${eur(f.tradingIncome)}` : 'Salary only'}</p>
-        ${nc.length ? `<p class="bx-nc" title="Money that came in but is not income">Not counted: ${nc.join(' · ')}</p>` : ''}</div>
+        ${nc.length ? `<p class="bx-nc" title="Money that came in but is not income: not used for the targets">Not income: ${nc.join(' · ')}</p>` : ''}</div>
       <div class="bx-kp"><div class="eyebrow">Expenses</div><div class="hero-num">${eur(f.expenses)}</div>
         <p class="bx-sub">${f.amex > 0.5 ? `Amex purchases included: ${eur(f.amex)}` : 'No Amex purchase'}</p></div>
     </div>${flowBar(f)}</div>`;

@@ -1316,6 +1316,9 @@ body.zoom-on { overflow: hidden; }
   .bx-tbl th, .bx-tbl td { padding: 9px 7px; font-size: 12px; } .bx-fb { padding-left: 0; }
 }
 
+.bx-bar u.lent { background: var(--warn); } .bx-bar u.lent em { color: var(--warn); bottom: auto; top: calc(100% + 3px); }
+.bx-flow:has(u.lent) .bx-lg { margin-top: 26px; }
+
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
 .su { max-width: 460px; margin: 24px auto; display: grid; gap: 18px; } .su .form { display: grid; gap: 18px; } .su input { width: 100%; } .su input, .su button { font-size: 16px; }
