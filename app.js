@@ -558,21 +558,26 @@ function canIOpen(el, pos, eq, rt) {
   const lastQty = i => [...i.positions].sort((a, b) => b.open_date.localeCompare(a.open_date))[0]?.qty || 1;
   canOpen.id = pos.instruments.find(i => i.id === canOpen.id)?.id || (pos.instruments.find(i => i.positions.length) || pos.instruments[0])?.id;
   el.innerHTML = `<form class="co"><label class="field wide">Instrument<select name="i">${pos.instruments.map(i => `<option value="${esc(i.id)}" ${i.id === canOpen.id ? 'selected' : ''}>${esc(i.id)} · ${i.side === 'sell' ? 'sell' : 'buy'}</option>`).join('')}</select></label>
-    <label class="field">Positions<input name="q" inputmode="decimal" value="${esc(canOpen.q)}"></label><label class="field">Entry price<input name="e" inputmode="decimal" value="${esc(canOpen.e)}"></label></form><div id="co-out"></div>`;
+    <label class="field">Positions<span class="co-step"><button type="button" class="icon" data-d="-0.5" aria-label="0.5 less">−</button><input name="q" inputmode="decimal" value="${esc(canOpen.q)}"><button type="button" class="icon" data-d="0.5" aria-label="0.5 more">+</button></span></label><label class="field co-live"><span>Entry price <em>live</em></span><input name="e" inputmode="decimal" value="${esc(canOpen.e)}" title="Empty = the current price"></label></form><div id="co-out"></div>`;
   const f = el.querySelector('form'), out = el.querySelector('#co-out'), inst = () => pos.instruments.find(i => i.id === f.i.value);
   const calc = () => {
     const i = inst(); canOpen.id = i.id; canOpen.q = f.q.value; canOpen.e = f.e.value; f.q.placeholder = num(lastQty(i)); f.e.placeholder = i.price ? px(i.price) : '';
     const q = f.q.value.trim() ? Number(clean(f.q.value)) : lastQty(i), e = f.e.value.trim() ? Number(clean(f.e.value)) : i.price;
     if (!(q > 0) || !(e > 0)) { out.innerHTML = '<p class="muted tiny">Enter a number of positions and a price.</p>'; return; }
     const r = openImpact(i, q, e, buffer), free = rt - used - r.margin, share = rt > 0 ? (used + r.margin) / rt : 1;
+    // margin-call price if this position is added and only this instrument moves
+    const dq = (i.side === 'sell' ? -1 : 1) * q, mc = mcPrice({ ...i, positions: [1], netQty: (i.netQty || 0) + dq, margin: (i.margin || 0) + r.margin, pnl: (i.pnl || 0) + (i.price - e) * dq * i.perPoint }, { instruments: pos.instruments.map(x => x.id === i.id ? { ...x, margin: (x.margin || 0) + r.margin, pnl: (x.pnl || 0) + (i.price - e) * dq * i.perPoint } : x) }, eq);
+    const keep = buffer > 0 && r.buffer != null ? r.buffer / buffer : null, gauge = keep == null ? '' : `<div class="co-g ${keep < 0.2 ? 'bad' : keep < 0.5 ? 'warn' : 'ok'}" title="Stress buffer left after this trade, out of today's ${eur(buffer)}"><span style="width:${(Math.max(0, Math.min(1, keep)) * 100).toFixed(1)}%"></span></div>`;
     const [tone, word, why] = free < 0 ? ['no', 'No', 'Not enough free margin'] : r.buffer == null ? ['wait', 'Check', 'No stress price, so the stress test is not known'] : r.buffer < 0 ? ['no', 'No', 'Margin call in the stress test']
       : share > 0.5 ? ['wait', 'Careful', 'More than half of the real-time equity used as margin'] : ['yes', 'Yes', 'Survives the stress test'];
     out.innerHTML = `<div class="co-v ${tone}"><b>${word}</b><span>${why}</span></div><div class="np-out"><div><span>Margin needed</span><b>${eur(r.margin)}</b></div><div><span>Free margin after</span><b class="${free < 0 ? 'neg' : ''}">${eur(free)}</b></div>
-      ${r.buffer == null ? '' : `<div><span>Stress buffer after</span><b class="${cls(r.buffer)}">${signed(r.buffer)}</b></div><div><span>Positions still possible</span><b>${num(Math.floor(r.left * 10) / 10, 1)}</b></div>`}</div>
-      <button type="button" class="ghost small" id="co-add">Open the entry form</button>`;
+      ${r.buffer == null ? '' : `<div class="co-sb"><span>Stress buffer after</span><b class="${cls(r.buffer)}">${signed(r.buffer)}${keep != null ? ` <small class="muted">${pct(Math.max(0, keep), 0)} left</small>` : ''}</b>${gauge}</div><div title="This trade plus what the stress buffer still allows"><span>Max size for this trade</span><b>${num(Math.floor((q + Math.max(0, r.left)) * 10) / 10, 1)} positions</b></div>`}
+      <div title="If this position is added and only ${esc(i.id)} moves"><span>Margin call at</span><b>${mcText(i, mc)}</b></div></div>
+      <button type="button" class="co-go" id="co-add">Log this trade</button>`;
     out.querySelector('#co-add').onclick = () => newPosition(pos, rt, used, buffer, { instrument: i.id, qty: q, price: Math.round(e * 100) / 100 });
   };
-  f.oninput = calc; f.i.onchange = () => { f.e.value = ''; f.q.value = ''; calc(); }; f.onsubmit = e => e.preventDefault(); calc();
+  f.oninput = calc; f.i.onchange = () => { f.e.value = ''; f.q.value = ''; calc(); };
+  f.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const now = f.q.value.trim() ? Number(clean(f.q.value)) : Number(clean(f.q.placeholder)) || 0; f.q.value = num(Math.max(0.5, Math.round((now + Number(b.dataset.d)) * 2) / 2)); calc(); }); f.onsubmit = e => e.preventDefault(); calc();
 }
 // tiny SVG line with a soft fill; colour follows the direction over the window
 function spark(values, w = 180, h = 46, color) {
