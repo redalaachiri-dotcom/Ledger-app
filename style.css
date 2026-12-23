@@ -1331,6 +1331,15 @@ body.zoom-on { overflow: hidden; }
 
 .bx-under.kept, .bx-lg .carry.kept i { background: repeating-linear-gradient(135deg, var(--pos-fill) 0 3px, rgba(47,191,113,.35) 3px 7px); } .bx-lg .carry.kept b { color: var(--pos); }
 
+/* month bar: % inside each piece, glow on hover */
+.bx-bar i { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; container-type: inline-size; transition: transform .16s ease, box-shadow .16s ease, filter .16s ease; cursor: default; }
+.bx-bar i span { font-style: normal; font-size: 12.5px; font-weight: 600; color: rgba(3,21,38,.82); white-space: nowrap; pointer-events: none; }
+.bx-bar i.over span, .bx-bar i.carry span { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+@container (max-width: 34px) { .bx-bar i span { display: none; } }
+.bx-bar i:hover { transform: scale(1.04, 1.22); z-index: 2; border-radius: 9px !important; filter: brightness(1.12);
+  box-shadow: 0 0 0 1.5px rgba(255,255,255,.9), 0 0 10px 1px var(--c), 0 0 22px 3px color-mix(in srgb, var(--c) 55%, transparent); }
+@media (hover: none) { .bx-bar i:hover { transform: none; box-shadow: none; filter: none; } }
+
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
 .su { max-width: 460px; margin: 24px auto; display: grid; gap: 18px; } .su .form { display: grid; gap: 18px; } .su input { width: 100%; } .su input, .su button { font-size: 16px; }
