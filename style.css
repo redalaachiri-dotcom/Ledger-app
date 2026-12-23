@@ -1113,7 +1113,7 @@ tbody tr:hover td { background: rgba(77,163,255,.06); }
 /* ==== layout: tiles ==== */
 @media (min-width: 1281px) {
   .split:has(#hero) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: auto; gap: 18px;
-    grid-template-areas: "head head head head" "hero hero eq open" "hero hero streak open" "rp rp res mkt" "acct acct hrs hrs"; }
+    grid-template-areas: "head head head head" "hero hero eq open" "hero hero eq open" "rp rp res mkt" "acct acct hrs hrs"; }
   .split:has(#hero) > .main, .split:has(#hero) > .rail { display: contents; }
   .split:has(#hero) > .main > * + * { margin-top: 0; }
   .split:has(#hero) > .main > .head { grid-area: head; margin-bottom: 4px; }
@@ -1125,7 +1125,6 @@ tbody tr:hover td { background: rgba(77,163,255,.06); }
   .split:has(#hero) > .rail > section:has(#can-open) { grid-area: open; }
   .split:has(#hero) > .rail > section:has(#mlist) { grid-area: mkt; }
   .split:has(#hero) > .rail > section:has(#next) { grid-area: hrs; }
-  .split:has(#hero) #streak { grid-area: streak; }
   /* every block is a tile of the same family */
   .split:has(#hero) > .main > section:not(#hero), .split:has(#hero) > .rail > section { margin: 0 !important; padding: 20px 22px; border-radius: 22px; border: 1px solid rgba(126,190,255,.14); background: linear-gradient(160deg, rgba(40,110,170,.2), rgba(8,40,70,.28)); min-width: 0; }
   .split:has(#hero) #hero .f2 { grid-template-columns: minmax(0, 1fr); gap: 14px; }

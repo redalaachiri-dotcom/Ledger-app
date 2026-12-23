@@ -805,7 +805,6 @@ routes[''] = async function dashboard() {
     <section><div class="card-head"><div class="seg" id="views" style="margin-left:-9px">${Object.entries(VIEWS).map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('')}</div><div class="row"><div class="legend" id="rp-lg"></div><div id="eqr">${rangeButtons('eqrange', d.cycle, eqRange)}</div></div></div><div id="rp"></div></section>
     <section><h2>Account</h2><div class="acct" id="acct"></div></section></div>
     <aside class="rail"><section id="eq-now"></section><section><div class="card-head"><h2>Results</h2><a class="more" href="#/trading/journal">Journal</a></div><div id="steps" title="Realised P/L per month"></div><div class="stats" id="pls"></div></section>
-      <section id="streak"></section>
       <section><div class="card-head"><h2>Markets</h2><a class="more" href="#/trading/positions/markets">Charts</a></div><div class="mkt" id="mlist"></div></section>
       <section><div class="card-head"><h2 title="Paris time. Light dots: day; dark dots: night.">Market hours</h2><button class="link-btn" id="ev-refresh" title="Download this week's economic calendar">Refresh</button></div><div id="next"></div></section>
       <section><h2>Can I open?</h2><div id="can-open"></div></section></aside></div>`;
@@ -856,10 +855,6 @@ routes[''] = async function dashboard() {
       { name: 'Real P/L', color: 'var(--neg-fill)', baseline: true, noFill: true, values: real, peak: 'quiet', marks: dd.max < 0 ? [{ time: dd.maxD, value: dd.maxV, cls: 'trough', html: `Max drawdown ${signed(dd.max)}<small>${fdate(dd.maxD)}</small>` }] : [] },
       { name: 'Realised P/L', color: 'var(--ink-2)', values: realised, dash: true }] });
   };
-  // ---- sessions since last Monday: one numbered pill each, filled when the day closed with a gain
-  { const lastMon = shift(monday, -7), ses = d.series.filter(r => r.date >= lastMon && (r.n > 0 || r.pl !== 0)), won = ses.filter(r => r.pl > 0).length; let run = 0; for (const r of [...ses].reverse()) { if (r.pl > 0) run++; else break; }
-    $('#streak').innerHTML = !ses.length ? '' : `<h2>Sessions</h2><p class="sk-t">${won === ses.length && won > 1 ? `You won all <b>${won}</b> sessions since last week.` : `You won <b>${won}</b> of <b>${ses.length}</b> session${ses.length === 1 ? '' : 's'} since last week${run > 1 ? `, the last ${run} in a row` : ''}.`}</p>
-      <div class="sk">${ses.map(r => `<span class="${r.pl > 0 ? 'won' : r.pl < 0 ? 'lost' : ''}${r.date === d.today ? ' now' : ''}" title="${fdate(r.date)} · ${signed(r.pl, 2)}">${+r.date.slice(8)}</span>`).join('')}</div>`; }
   const draw = () => { drawHero(); drawCurve(); }; draw(); routes[''].redraw = draw;
   const pick = (id, fn) => { $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); fn(b); }; };
   pick('#range', b => { dashRange = b.textContent; drawHero(); if (dashView === 'real') drawCurve(); });
