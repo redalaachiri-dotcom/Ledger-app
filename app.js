@@ -95,6 +95,16 @@ function attachTip(chart, el, times, html) {
   });
   el.addEventListener('mouseleave', hideTip);
 }
+// values at the crosshair, in pills along the top of the chart, centred on the line
+function pillTip(chart, el, times, html) {
+  const idx = new Map(times.map((t, i) => [t, i])), box = el.firstChild || el, pills = document.createElement('div'); pills.className = 'lc-pills'; pills.hidden = true; box.appendChild(pills);
+  chart.subscribeCrosshairMove(p => {
+    const i = p.time && p.point && p.point.x >= 0 ? idx.get(timeKey(p.time)) : null; if (i == null) { pills.hidden = true; return; }
+    pills.innerHTML = html(i); pills.hidden = false; const w = pills.offsetWidth, max = box.clientWidth - (chart.priceScale('right').width() || 0) - w - 4;
+    pills.style.left = `${Math.max(4, Math.min(max, p.point.x - w / 2))}px`;
+  });
+  el.addEventListener('mouseleave', () => { pills.hidden = true; });
+}
 function addNavigator(chart, el, times, values) {
   const n = times.length; if (n < 3) return;
   const ts = chart.timeScale(), nav = document.createElement('div'); nav.className = 'lwc-nav';
@@ -236,7 +246,7 @@ function lineChart(el, { x, series, height = 300, fmt = v => eur(v), days, range
     for (const m of s.marks || []) addMark(chart, ls, el, m.time, m.value, m.html, m.cls || '');
     for (const l of s.levels || []) ls.createPriceLine({ price: l.price, color: css(l.color), lineWidth: 1, lineStyle: LWC.LineStyle.Dashed, axisLabelVisible: true, title: l.title });
   });
-  attachTip(chart, el, x, i => `<div class="t">${title(x[i])}</div>` + series.map(s => tipLine(s.color, s.name, s.values[i] == null ? '–' : fmt(s.values[i]))).join(''));
+  pillTip(chart, el, x, i => `<span class="lp-d">${title(x[i])}</span>` + series.map(s => s.values[i] == null ? '' : `<span title="${esc(s.name)}"><i style="background:${s.color}"></i>${fmt(s.values[i])}</span>`).join(''));
   if (gap) addGap(chart, made[gap[0]], made[gap[1]], el, x, series[gap[0]].values, series[gap[1]].values, gap[2], gap[3]);
   if (nav) addNavigator(chart, el, x, (series.find(s => !s.dash) || series[0]).values);
   if (range) showRange(chart, x, range); else showDays(chart, x, days);
@@ -1274,7 +1284,7 @@ async function fillQuick(focus) {
 }
 
 // P/L calendar: one month, Monday first, a week total on the right; click a day to see its trades and pick it in the forms
-let calMonth = null, calDay = null;
+let calMonth = null, calDay = null, calRange = null; // calRange: [from, to] picked by dragging over the days
 function renderCalendar(days) {
   const byDay = Object.fromEntries(days.map(d => [d.key, d]));
   calMonth ||= today().slice(0, 7);
@@ -1285,8 +1295,9 @@ function renderCalendar(days) {
   const total = inMonth.reduce((a, r) => a + r.pl, 0), ses = inMonth.filter(r => r.trades > 0 || r.pl !== 0);
   const maxAbs = Math.max(1, ...ses.map(r => Math.abs(r.pl)));
   const cell = n => { const k = iso(n), r = byDay[k], a = r && r.pl ? 0.12 + Math.min(1, Math.abs(r.pl) / maxAbs) * 0.5 : 0;
-    return `<button class="cal-day${k === today() ? ' today' : ''}${k === calDay ? ' sel' : ''}" data-d="${k}" ${a ? `style="background:${r.pl > 0 ? `rgba(39,188,203,${(a * 0.75).toFixed(2)})` : `rgba(217,96,58,${(a * 0.9).toFixed(2)})`}"` : ''}
-      title="${fdate(k)}${r ? ` · ${signed(r.pl, 2)} · ${r.trades} trades` : ''}"><span class="n">${n}</span>${r && (r.pl || r.trades) ? `<b>${signed(r.pl)}</b><small>${r.trades} tr</small>` : ''}</button>`; };
+    const inR = calRange && k >= calRange[0] && k <= calRange[1];
+    return `<button class="cal-day${k === today() ? ' today' : ''}${k === calDay && !calRange ? ' sel' : ''}${inR ? ' rng' : ''}${r && (r.dep || r.wd) ? ' mv' : ''}" data-d="${k}" ${a ? `style="background:${r.pl > 0 ? `rgba(39,188,203,${(a * 0.75).toFixed(2)})` : `rgba(217,96,58,${(a * 0.9).toFixed(2)})`}"` : ''}
+      title="${fdate(k)}${r ? ` · ${signed(r.pl, 2)} · ${r.trades} trades` : ''}${r?.dep ? ` · deposit ${eur(r.dep)}` : ''}${r?.wd ? ` · withdrawal ${eur(r.wd)}` : ''}"><span class="n">${n}</span>${r && (r.pl || r.trades) ? `<b>${signed(r.pl)}</b><small>${r.trades} tr</small>` : ''}</button>`; };
   const cells = [...Array(lead).fill(null), ...Array.from({ length: nDays }, (_, i) => i + 1)];
   while (cells.length % 7) cells.push(null);
   let rows = '';
@@ -1297,12 +1308,30 @@ function renderCalendar(days) {
   $('#cal').innerHTML = `<div class="card-head"><div><h2 title="${ses.length} sessions, ${ses.filter(r => r.pl > 0).length} winning days">${MONTHS[m - 1]} ${y} <span class="${cls(total)}" style="margin-left:12px">${signed(total)}</span></h2></div>
       <div class="row"><button class="ghost" data-nav="-1">‹</button><button class="ghost" data-nav="0">Today</button><button class="ghost" data-nav="1">›</button></div></div>
     <div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Week'].map(h => `<div class="cal-h">${h}</div>`).join('')}${rows}</div>
+    <div class="cal-sum" id="cal-sum" hidden></div><p class="muted tiny cal-hint">Drag over days${PHONE.matches ? ' (hold, then slide)' : ''} to add them up. A dot: deposit or withdrawal.</p>
     <div id="cal-trades"></div>`;
+  calSum(days);
   $('#cal').querySelectorAll('[data-nav]').forEach(b => b.onclick = () => {
-    const step = +b.dataset.nav; if (!step) calMonth = today().slice(0, 7); else { const t = new Date(y, m - 1 + step, 1); calMonth = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`; }
+    calRange = null; const step = +b.dataset.nav; if (!step) calMonth = today().slice(0, 7); else { const t = new Date(y, m - 1 + step, 1); calMonth = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`; }
     renderCalendar(days); });
-  $('#cal').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { calDay = b.dataset.d; renderCalendar(days); });
+  // a click shows the day; a drag (on a phone: hold, then slide) picks a range of days
+  const grid = $('#cal .cal'); let start = null, moved = false, hold = null, armed = false;
+  const dayAt = (x, y) => document.elementFromPoint(x, y)?.closest('[data-d]')?.dataset.d;
+  const mark = (a, b) => { calRange = a <= b ? [a, b] : [b, a]; grid.querySelectorAll('[data-d]').forEach(c => { const k = c.dataset.d; c.classList.toggle('rng', k >= calRange[0] && k <= calRange[1]); c.classList.remove('sel'); }); calSum(days); };
+  grid.onpointerdown = e => { const d = e.target.closest('[data-d]')?.dataset.d; if (!d || e.button > 0) return; start = d; moved = false; armed = e.pointerType === 'mouse'; clearTimeout(hold);
+    if (!armed) hold = setTimeout(() => { armed = true; navigator.vibrate?.(10); mark(start, start); moved = true; }, 350); };
+  grid.onpointermove = e => { if (!start) return; if (!armed) { clearTimeout(hold); start = null; return; } const d = dayAt(e.clientX, e.clientY); if (d && (d !== start || moved)) { moved = true; mark(start, d); } };
+  grid.addEventListener('touchmove', e => { if (armed && start) e.preventDefault(); }, { passive: false });
+  const end = () => { clearTimeout(hold); if (start && !moved) { calRange = null; calDay = start; start = null; return renderCalendar(days); } start = null; armed = false; };
+  grid.onpointerup = end; grid.onpointercancel = () => { clearTimeout(hold); start = null; armed = false; }; grid.oncontextmenu = e => { if (armed) e.preventDefault(); };
   if (calDay && calDay.startsWith(calMonth)) showCalDay(calDay);
+}
+// the pill under the calendar: what the picked days add up to
+function calSum(days) {
+  const box = $('#cal-sum'); if (!box) return; if (!calRange) { box.hidden = true; return; }
+  const l = days.filter(d => d.key >= calRange[0] && d.key <= calRange[1]), pl = l.reduce((a, d) => a + d.pl, 0), n = l.filter(d => d.trades > 0 || d.pl).length, tr = l.reduce((a, d) => a + d.trades, 0);
+  box.hidden = false; box.innerHTML = `<span class="muted">${calRange[0] === calRange[1] ? fdate(calRange[0]) : `${sdate(calRange[0])} – ${sdate(calRange[1])}`} · ${n} session${n === 1 ? '' : 's'}, ${tr} trade${tr === 1 ? '' : 's'}</span><b class="${cls(pl)}">${signed(pl, 2)}</b><button class="icon" title="Clear" aria-label="Clear the selection">✕</button>`;
+  box.querySelector('button').onclick = () => { calRange = null; renderCalendar(days); };
 }
 async function showCalDay(k) {
   for (const f of ['#f-trade', '#f-day']) { const i = $(f + ' [name=date]'); if (i && i.value !== k) { i.value = k; i.dispatchEvent(new Event('change')); } }
@@ -1500,6 +1529,16 @@ routes.budget = async function budget() {
       <div><span>${mo.net < 0 ? 'Overspent' : 'Kept'}</span><b class="${cls(mo.net)}">${rate == null ? '–' : pct(Math.abs(rate), 0)}</b><small class="muted">of income${P ? `, target ${pct(P.savings_rate, 0)}` : ''}</small></div>
       <div ${couple ? `title="${eur(saved - couple)} savings, ${eur(couple)} couple savings"` : ''}><span>${saved < 0 ? 'From savings' : 'Into savings'}</span><b>${eur(Math.abs(saved))}</b><small class="muted">${saved > 0 && mo.income > 0 ? `${pct(saved / mo.income, 0)} of income` : '&nbsp;'}</small></div></div>
     <svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="bd-fg"><stop offset="0" stop-color="var(--s1)"/><stop offset="1" stop-color="var(--lime)"/></linearGradient></defs><path d="${edge(-1)} ${edge(1)}" fill="url(#bd-fg)" opacity=".85"/></svg></div>`;
+  // the biggest categories of the month as bubbles: area = share of the expenses (the amounts are in Categories)
+  const bubbles = (() => { const l = mo.cats.filter(c => c.group !== 'Adjustment' && c.total > 0).sort((a, b) => b.total - a.total), tot = l.reduce((a, c) => a + c.total, 0); if (l.length < 2 || !tot) return '';
+    const top = l.slice(0, 3), rest = tot - top.reduce((a, c) => a + c.total, 0), parts = [...top.map(c => ({ name: cat(c.category), v: c.total })), ...(rest / tot >= 0.02 ? [{ name: 'Other', v: rest }] : [])];
+    const col = ['var(--s3)', 'var(--s1)', 'var(--lime)', 'var(--s2)'], R0 = 74, rad = p => Math.max(16, R0 * Math.sqrt(p.v / parts[0].v));
+    const out = []; for (const p of parts) { const r = rad(p); if (!out.length) { out.push({ ...p, r, x: 0, y: 0 }); continue; } let best = null; // around the biggest, where it overlaps the others least
+      for (let e = 0; e <= 2 * r && !(best && best.hit <= 0); e += 4) for (let a = 0; a < 360; a += 5) { const t = (a - 20) * Math.PI / 180, d = out[0].r + r - 12 + e, x = Math.cos(t) * d, y = Math.sin(t) * d * 0.8, hit = out.slice(1).reduce((m, o) => Math.max(m, o.r + r + 3 - Math.hypot(o.x - x, o.y - y)), 0); if (!best || hit < best.hit - 0.5) best = { x, y, hit }; if (best.hit <= 0) break; } out.push({ ...p, r, x: best.x, y: best.y }); }
+    const x0 = Math.min(...out.map(p => p.x - p.r)) - 3, y0 = Math.min(...out.map(p => p.y - p.r)) - 3, w = Math.max(...out.map(p => p.x + p.r)) + 3 - x0, h = Math.max(...out.map(p => p.y + p.r)) + 3 - y0;
+    return `<div class="bd-bub" role="img" aria-label="${esc(out.map(p => `${p.name} ${pct(p.v / tot, 0)}`).join(', '))}"><svg viewBox="${x0.toFixed(0)} ${y0.toFixed(0)} ${w.toFixed(0)} ${h.toFixed(0)}">${out.map((p, k) => { const big = p.r >= 40;
+      return `<g><title>${esc(p.name)}: ${pct(p.v / tot, 0)} of the expenses</title><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.r.toFixed(1)}" fill="${col[k]}" stroke="var(--surface)" stroke-width="3"/>${big ? `<text x="${p.x.toFixed(1)}" y="${(p.y + 2).toFixed(1)}" class="bb-v" style="font-size:${Math.min(30, p.r * 0.5).toFixed(0)}px">${pct(p.v / tot, 0)}</text><text x="${p.x.toFixed(1)}" y="${(p.y + 16 + p.r * 0.12).toFixed(1)}" class="bb-n">${esc(p.name)}</text>` : `<text x="${p.x.toFixed(1)}" y="${(p.y + 4).toFixed(1)}" class="bb-v" style="font-size:12px">${pct(p.v / tot, 0)}</text>`}</g>`; }).join('')}</svg>
+      <div class="nw-lg">${out.filter(p => p.r < 40).map(p => `<div><i style="background:${col[out.indexOf(p)]}"></i><span>${esc(p.name)}</span></div>`).join('')}</div></div>`; })();
   const group = (name, l) => l.length ? name === 'Adjustment' ? `<div class="bd-adj">${l.map(catRow).join('')}</div>` : `<div class="bd-gh" style="--gc:var(${GROUP_COL[name]})"><span><i></i>${name}</span></div>${l.map(catRow).join('')}` : '';
   const lastAcc = localStorage.getItem('bdAccount') || meta.accounts[0], addDate = budgetMonthSel === nowM ? today() : budgetMonthSel + '-01';
   const share = mo.joint.full ? `<span title="${mo.joint.half ? '50/50 until Oct 2026' : 'Each one’s part of all the joint deposits up to the end of this month'}. You count ${eur(mo.joint.mine)} of the ${eur(mo.joint.full)} paid.">Joint Revolut in ${title}: you ${pct(mo.joint.share, 1)}, Partner ${pct(1 - mo.joint.share, 1)}</span>` : 'Your share of every expense';
@@ -1521,7 +1560,7 @@ routes.budget = async function budget() {
           <form class="bd-planf" id="bd-planf" hidden></form></div>
         <div class="bd-chart">${story ? `<p class="bd-story">${story}</p>` : ""}<div class="bd-ctop"><div class="legend" id="bd-lg"></div><div class="seg sm"><button type="button" data-ch="curve">Curve</button><button type="button" data-ch="cal">Calendar</button></div></div><div id="bd-pace"></div></div></div>
       <div class="card"><h2>Where the money went</h2>
-        ${funnel}
+        ${funnel}${bubbles}
         ${mo.transfers.length ? `<dl class="bd-flow">${mo.transfers.filter(t => !isSave(t)).map(t => `<div class="bd-mv"><dt>${MOVE[t.category][t.total > 0 ? 0 : 1]}</dt><dd>${signed(-t.total)}</dd></div>`).join('')}<div class="sum"><dt>Change in cash</dt><dd>${signed(mo.cash)}</dd></div></dl>` : ''}</div>
     </div>
     ${meta.toSort ? `<details class="card bd-sort" id="bd-sort" ${budgetOpen.sort ? 'open' : ''}><summary><b>To sort</b> <span class="muted">${meta.toSort} payment${meta.toSort > 1 ? 's' : ''} without a label: check the category once</span></summary><div id="bd-sortl"></div></details>` : ''}
@@ -2033,7 +2072,7 @@ routes.markets = async function markets() {
 
 // Analysis › Performance: the two returns, monthly results, drawdown, unrealised loss, P/L by instrument.
 // One range for the two returns; the other charts have their own buttons.
-const perfRanges = { dd: 'Since restart', z: 'Since restart', inst: 'Since restart' };
+const perfRanges = { dd: 'Since restart', z: 'Since restart', inst: 'Since restart', wd: 'Since restart' };
 // Money-weighted monthly rate r: start × (1+r)^T + Σ deposits and withdrawals × (1+r)^(months left) = end value
 const monthsBetween = (x, y) => (Date.parse(y) - Date.parse(x)) / 864e5 / 30.4375;
 function moneyWeighted({ start, t0, flows, end, endV }) {
@@ -2096,7 +2135,10 @@ routes.performance = async function performance() {
       <div class="card">${head('Drawdown', 'pr-dd', '<p class="muted tiny" id="pf-dd-sum" style="margin:0 0 6px">Real P/L below its previous peak</p>')}<div id="pf-dd"></div></div>
       <div class="card">${head('Unrealised loss', 'pr-z', `<p class="muted tiny" style="margin:0 0 6px">Share of equity · alerts at ${pct(d.alertWarn, 0)} and ${pct(d.alertCrit, 0)}</p>`)}<div id="pf-z"></div></div>
     </div>
-    <div class="card" style="margin-top:30px">${head('P/L by instrument', 'pr-inst')}<div id="pf-inst"></div></div>`;
+    <div class="grid g2" style="margin-top:30px">
+      <div class="card">${head('P/L by weekday', 'pr-wd', '<p class="muted tiny" style="margin:0 0 6px">Realised P/L of each day of the week · hatched: losses</p>')}<div id="pf-wd"></div></div>
+      <div class="card">${head('Instruments', 'pr-inst', '<p class="muted tiny" style="margin:0 0 6px">Closed positions, best first</p>')}<div id="pf-inst"></div></div>
+    </div>`;
 
   const drawMonths = () => { if (d.months.some(r => r.real == null)) { $('#pf-m').innerHTML = '<div class="empty">Restart Ledger to see the monthly results</div>'; return; }
     const l = d.months.filter(r => r.month.startsWith(monthYear));
@@ -2127,9 +2169,16 @@ routes.performance = async function performance() {
     lineChart($('#pf-z'), { x: s.map(r => r.date), height: 240, fmt: v => pct(v, 0), series: [{ name: 'Unrealised / equity', color: 'var(--s2)', values: s.map(r => r.zShare),
       levels: [{ price: d.alertWarn, color: 'var(--warn)', title: 'Warn' }, { price: d.alertCrit, color: 'var(--neg-fill)', title: 'Critical' }] }] }); };
   const drawInst = async () => { const p = await dataFor(perfRanges.inst), li = p.instruments, max = Math.max(1, ...li.map(i => Math.abs(i.pl)));
-    $('#pf-inst').innerHTML = (li.length ? li.map(i => `<div class="cat-bar" title="${i.n} positions, ${pct(i.wins / i.n, 0)} winners"><span>${esc(i.instrument)}</span>
-      <div class="track"><span style="width:${Math.abs(i.pl) / max * 100}%;${i.pl < 0 ? 'background:var(--neg-fill)' : ''}"></span></div>
-      <span class="r num ${cls(i.pl)}" style="text-align:right">${signed(i.pl)}</span></div>`).join('') : '<div class="empty">No closed positions in this range</div>'); };
+    $('#pf-inst').innerHTML = (li.length ? `<div class="in-list">${li.map((i, n) => `<div class="in-row" title="${esc(i.instrument)}: ${signed(i.pl, 2)}"><span class="in-n">${n + 1}</span><div class="in-t"><b>${esc(i.instrument)}</b><div><span class="in-tag" style="--w:${(i.wins / i.n * 100).toFixed(0)}%">${pct(i.wins / i.n, 0)} won</span><span class="muted tiny">${i.n} position${i.n === 1 ? '' : 's'}</span></div></div><span class="in-v ${cls(i.pl)}" style="--k:${(0.12 + Math.abs(i.pl) / max * 0.4).toFixed(2)}">${i.pl < 0 ? '−' : '+'}${shortNum(Math.abs(i.pl))}</span></div>`).join('')}</div>` : '<div class="empty">No closed positions in this range</div>'); };
+  // P/L by weekday: one pill per day, gains filled from the top, losses hatched under; the best day labelled
+  const drawWd = async () => { const r = rangeOf(perfRanges.wd, restart), rows = ov.series.filter(x => x.date >= r.from && x.date <= r.to && x.pl);
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(name => ({ name, up: 0, down: 0, n: 0 }));
+    for (const x of rows) { const d = days[(new Date(x.date + 'T12:00:00').getDay() + 6) % 7]; d.n++; if (x.pl > 0) d.up += x.pl; else d.down += x.pl; }
+    const shown = days.filter((d, k) => k < 5 || d.n); if (!rows.length) { $('#pf-wd').innerHTML = '<div class="empty">No trading day in this range</div>'; return; }
+    const top = Math.max(1, ...shown.map(d => Math.max(d.up, -d.down))), net = d => d.up + d.down, best = shown.reduce((a, d) => net(d) > net(a) ? d : a), worst = shown.reduce((a, d) => net(d) < net(a) ? d : a);
+    $('#pf-wd').innerHTML = `<div class="wd">${shown.map(d => `<div class="wd-c${d === best && net(d) > 0 ? ' best' : ''}" title="${d.name}: ${signed(net(d), 2)} · gains ${eur(d.up)}, losses ${eur(-d.down)} · ${d.n} day${d.n === 1 ? '' : 's'}">
+      <div class="wd-up"><i style="height:${(d.up / top * 100).toFixed(1)}%"></i></div><div class="wd-dn"><i style="height:${(-d.down / top * 100).toFixed(1)}%"></i></div>
+      ${(d === best && net(d) > 0) || (d === worst && net(d) < 0) ? `<b class="wd-v ${cls(net(d))}">${signed(net(d))}</b>` : ''}<span>${d.name}</span></div>`).join('')}</div>`; };
   // the whole history. Equity = net transfers + realised P/L, so the transfers are the difference between the two
   const allCharts = {}, zoomAll = k => { if (allRange[k] === 'All') allCharts[k].timeScale().fitContent(); else showRange(allCharts[k], ov.series.map(r => r.date), rangeOf(allRange[k], restart)); }; // each chart has its own zoom
   const drawAll = () => {
@@ -2176,7 +2225,7 @@ routes.performance = async function performance() {
     if (goalRange !== 'Since restart') zoomGoal();
   };
   $('#pf-goal').onclick = e => { const b = e.target.closest('.seg button'); if (!b) return; goalRange = b.textContent; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); zoomGoal(); };
-  const drawers = { dd: drawDD, z: drawZ, inst: drawInst };
+  const drawers = { dd: drawDD, z: drawZ, inst: drawInst, wd: drawWd };
   for (const [k, fn] of Object.entries(drawers)) $('#pr-' + k).onclick = async e => {
     if (e.target.tagName !== 'BUTTON') return;
     perfRanges[k] = e.target.textContent;
