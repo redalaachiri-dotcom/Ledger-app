@@ -430,6 +430,59 @@ function budgetYear(year) {
     const income = round(-total(x.filter(e => kindOf(e.category) === 'income'))), expenses = round(total(x.filter(e => kindOf(e.category) === 'expense'))); return { month: m, income, expenses, net: round(income - expenses) }; });
   return { year: Number(year), months, plan: planFor(avgIncome(months)), years: all('SELECT DISTINCT substr(date,1,4) y FROM budget_entries ORDER BY y').map(r => Number(r.y)) };
 }
+// ---- Budget flow, month by month: what came in, where it went, and how it compares with the targets.
+// Income = salary + the profit part of trading withdrawals. Borrowed money and capital taken back from trading are not income.
+// A trading deposit and a withdrawal of the same amount on the same day is an internal swap (profit reinvested): left out.
+const FAMILY_OF = { Fixed: 'Fixed', Everyday: 'Everyday', Adjustment: 'Everyday', Leisure: 'Lifestyle', Occasional: 'Lifestyle' };
+const familyOf = c => c === 'PS' || c === 'CS' ? 'Savings' : c === 'Investment' ? 'Trading' : FAMILY_OF[groupOf(c)];
+const TARGETS = { Fixed: 0.40, Everyday: 0.20, Lifestyle: 0.15, Saving: 0.25 }; // Saving = personal savings + trading deposits
+const tradeRows = () => all('SELECT date, COALESCE(deposit, 0) dep, COALESCE(capital_withdrawal, 0) cw, COALESCE(profit_withdrawal, 0) pw FROM day_inputs WHERE COALESCE(deposit, 0) <> 0 OR COALESCE(capital_withdrawal, 0) <> 0 OR COALESCE(profit_withdrawal, 0) <> 0');
+const isSwap = r => r.dep > 0 && Math.abs(r.dep - r.cw - r.pw) < 0.01;
+const near = (a, b, d) => Math.abs(Date.parse(a) - Date.parse(b)) <= d * 864e5;
+// per budget line of trading: internal (swap) or, for a withdrawal, the profit share
+function tradeLinks() {
+  const rows = tradeRows(), swaps = rows.filter(isSwap), outs = rows.filter(r => !isSwap(r) && r.cw + r.pw > 0), links = new Map();
+  const l = all("SELECT id, date, amount, category FROM budget_entries WHERE category IN ('Investment', 'IncomeTrading') ORDER BY date, id"), used = new Set();
+  for (const e of l) {
+    if (used.has(e.id)) continue;
+    const twin = l.find(x => x.id !== e.id && !used.has(x.id) && x.category !== e.category && Math.abs(x.amount + e.amount) < 0.01 && near(x.date, e.date, 3) && Math.sign(e.category === 'Investment' ? e.amount : -e.amount) > 0);
+    const swap = swaps.find(r => near(r.date, e.date, 3) && Math.abs(r.dep - Math.abs(e.amount)) <= 1);
+    if (twin && swap) { used.add(e.id); used.add(twin.id); links.set(e.id, { internal: true }); links.set(twin.id, { internal: true }); }
+  }
+  for (const e of l) if (!links.has(e.id) && e.category === 'IncomeTrading' && e.amount < 0) {
+    const r = outs.find(r => near(r.date, e.date, 7) && Math.abs(r.cw + r.pw - (-e.amount)) <= 0.01 * -e.amount);
+    links.set(e.id, { profit: r ? r.pw / (r.cw + r.pw) : 1 });
+  }
+  return links;
+}
+function flowOf(month, links) {
+  const l = budgetEntries(month), r2 = round, out = { month, salary: 0, tradingIncome: 0, tradingCapital: 0, borrowed: 0, internal: 0, amex: 0, expenses: 0,
+    families: { Fixed: 0, Everyday: 0, Lifestyle: 0, Savings: 0, Trading: 0 }, cats: {} };
+  for (const e of l) {
+    const k = links.get(e.id);
+    if (k?.internal) { out.internal += Math.abs(e.amount); continue; }
+    if (e.category === 'Income') out.salary -= e.amount;
+    else if (e.category === 'IncomeTrading') { const p = k ? k.profit : 1; out.tradingIncome -= e.amount * p; out.tradingCapital -= e.amount * (1 - p); }
+    else if (e.category === 'Borrowed') out.borrowed -= e.amount;
+    else { const f = familyOf(e.category); out.families[f] += e.amount; out.cats[e.category] = (out.cats[e.category] || 0) + e.amount;
+      if (kindOf(e.category) === 'expense') { out.expenses += e.amount; if (e.account === 'Amex') out.amex += e.amount; } }
+  }
+  out.families.Trading -= out.tradingCapital; // capital taken back lowers what went to trading
+  for (const k of ['salary', 'tradingIncome', 'tradingCapital', 'borrowed', 'internal', 'amex', 'expenses']) out[k] = r2(out[k]);
+  for (const k in out.families) out.families[k] = r2(out.families[k]); for (const k in out.cats) out.cats[k] = r2(out.cats[k]);
+  out.income = r2(out.salary + out.tradingIncome);
+  out.out = r2(out.expenses + Math.max(0, out.families.Savings) + Math.max(0, out.families.Trading));
+  out.result = r2(out.income - out.out); // before the previous month's deficit
+  out.present = l.length > 0;
+  return out;
+}
+function budgetFlow(year) {
+  const links = tradeLinks(), nowM = localDate().slice(0, 7), ids = Array.from({ length: 12 }, (_, n) => `${year}-${String(n + 1).padStart(2, '0')}`).filter(m => m <= nowM);
+  let prev = flowOf(monthBefore(ids[0] || `${year}-01`), links);
+  const months = ids.map(m => { const f = flowOf(m, links); f.carry = prev.present ? Math.min(0, prev.result) : 0; f.left = round(f.result + f.carry); prev = f; return f; }).filter(f => f.present);
+  const years = all("SELECT DISTINCT substr(date,1,4) y FROM budget_entries WHERE date >= '2025' ORDER BY y").map(r => Number(r.y)).filter(y => y <= +nowM.slice(0, 4));
+  return { year: Number(year), months, targets: TARGETS, years, now: nowM };
+}
 // category budgets (monthly amounts); a year without its own uses the last year set, else the median of the last 12 complete months
 db.exec('CREATE TABLE IF NOT EXISTS budget_targets(year INTEGER NOT NULL, category TEXT NOT NULL, monthly REAL NOT NULL, PRIMARY KEY (year, category))');
 const median = l => { if (!l.length) return 0; const a = [...l].sort((x, y) => x - y), n = a.length >> 1; return a.length % 2 ? a[n] : (a[n - 1] + a[n]) / 2; };
@@ -642,10 +695,11 @@ function wealth() {
 // Mouvements d'argent : dépôts / retraits du compte de trading, versements sur le compte joint, dépôts de tiers
 function movements(limit, account) {
   const out = [];
-  for (const r of all('SELECT date, deposit, capital_withdrawal, profit_withdrawal FROM day_inputs WHERE COALESCE(deposit, 0) <> 0 OR COALESCE(capital_withdrawal, 0) <> 0 OR COALESCE(profit_withdrawal, 0) <> 0')) {
-    if (r.deposit) out.push({ date: r.date, account: 'Trading', type: r.deposit > 0 ? 'Deposit' : 'Withdrawal', amount: r.deposit });
-    if (r.capital_withdrawal) out.push({ date: r.date, account: 'Trading', type: 'Capital withdrawal', amount: -r.capital_withdrawal });
-    if (r.profit_withdrawal) out.push({ date: r.date, account: 'Trading', type: 'Profit withdrawal', amount: -r.profit_withdrawal });
+  for (const r of tradeRows()) {
+    if (isSwap(r)) continue; // profit withdrawn and put back the same day: an internal swap
+    if (r.dep) out.push({ date: r.date, account: 'Trading', type: r.dep > 0 ? 'Deposit' : 'Withdrawal', amount: r.dep });
+    if (r.cw) out.push({ date: r.date, account: 'Trading', type: 'Capital withdrawal', amount: -r.cw });
+    if (r.pw) out.push({ date: r.date, account: 'Trading', type: 'Profit withdrawal · trading income', amount: -r.pw });
   }
   for (const r of all('SELECT date, person, amount FROM joint_deposits')) out.push({ date: r.date, account: 'Joint account', type: r.person === 'me' ? 'Deposit (me)' : 'Deposit (Partner)', amount: r.amount });
   for (const r of all('SELECT date, amount FROM third_party_deposits')) out.push({ date: r.date, account: 'Third party', type: 'Deposit', amount: r.amount });
@@ -766,6 +820,7 @@ const routes = [
   }],
   ['GET', /^\/api\/budget\/month\/(\d{4}-\d{2})$/, (_, __, m) => { need(isDate(m[1] + '-01'), 'invalid month'); return budgetMonth(m[1]); }],
   ['GET', /^\/api\/budget\/year\/(\d{4})$/, (_, __, m) => budgetYear(m[1])],
+  ['GET', /^\/api\/budget\/flow\/(\d{4})$/, (_, __, m) => budgetFlow(Number(m[1]))],
   ['POST', /^\/api\/budget$/, async req => {
     const r = run("INSERT INTO budget_entries(date, account, amount, category, label, source) VALUES (?,?,?,?,?,'manual')", ...readEntry(await body(req)));
     refreshRegul();

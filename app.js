@@ -1417,119 +1417,67 @@ const entryFields = (meta, e) => `
   <label class="field">Label<input name="label" autocomplete="off" placeholder="optional" value="${esc(e.label || '')}"></label>`;
 const readEntryForm = f => { const b = formData(f), a = Math.abs(Number(clean(b.amount))); return { date: b.date, account: b.account, category: b.category, label: b.label.trim(), amount: b.kind === 'inc' ? -a : a }; };
 
-// ---- Year view: budget against actual, by month and by category
+// ---- Budget: what came in, where it went (by family), against the targets (shares of each month's income)
+const FAM = { carry: ['Last month’s deficit', '--neg-fill'], Fixed: ['Fixed', '--s1'], Everyday: ['Everyday', '--s3'], Lifestyle: ['Lifestyle', '--s2'], Savings: ['Personal saving', '--sv'], Trading: ['Trading deposits', '--tr'], left: ['Left', '--pos-fill'], over: ['Excess', '--neg-fill'] };
+const FAM_GROUPS = { Fixed: ['Fixed'], Everyday: ['Everyday', 'Adjustment'], Lifestyle: ['Leisure', 'Occasional'] };
+const TARGET_FAMS = [['Fixed', ['Fixed'], 'Rent, bills, subscriptions, loans'], ['Everyday', ['Everyday'], 'Groceries, eating out, transport, health'], ['Lifestyle', ['Lifestyle'], 'Going out, shopping, travel, family, taxes'], ['Saving', ['Savings', 'Trading'], 'Personal saving and trading deposits']];
+const famVal = (m, keys) => keys.reduce((t, k) => t + m.families[k], 0);
+// spending above its target is bad; saving below its target is bad
+const gapOf = (name, v, target) => { const d = v - target, sv = name === 'Saving', bad = sv ? d < -0.5 : d > 0.5;
+  return { d, bad, txt: sv ? (d >= 0 ? `${eur(d)} ahead` : `${eur(-d)} short`) : (d > 0 ? `${eur(d)} over` : `${eur(-d)} under`) }; };
 const budgetToggle = () => `<div class="seg" role="group" aria-label="View"><button data-view="month" class="${budgetView === 'month' ? 'on' : ''}">Month</button><button data-view="year" class="${budgetView === 'year' ? 'on' : ''}">Year</button></div>`;
 const bindToggle = () => view.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { if (b.dataset.view === budgetView) return; budgetView = b.dataset.view; if (budgetView === 'month' && budgetYearSel && budgetYearSel !== +budgetMonthSel.slice(0, 4)) budgetYearSel = null; render(); });
+// the year and its months: a dot says if the month ended with money left (green) or an excess (red)
+const budgetNav = (fl, sel) => `<div class="card bx-navc"><div class="row bx-yr"><button class="ghost small" data-y="-1" aria-label="Previous year" ${fl.years.includes(fl.year - 1) ? '' : 'disabled'}>‹</button><h2>${fl.year}</h2><button class="ghost small" data-y="1" aria-label="Next year" ${fl.years.includes(fl.year + 1) ? '' : 'disabled'}>›</button></div>
+  <div class="bx-strip">${Array.from({ length: 12 }, (_, n) => { const m = `${fl.year}-${String(n + 1).padStart(2, '0')}`, f = fl.months.find(x => x.month === m);
+    return f ? `<button class="bx-m ${f.left >= 0 ? 'up' : 'dn'}${m === sel ? ' sel' : ''}" data-m="${m}" aria-pressed="${m === sel}" title="${fmonth(m)}: ${f.left >= 0 ? `${eur(f.left)} left` : `${eur(-f.left)} excess`}"><span>${MONTHS[n]}</span><i></i></button>`
+      : `<button class="bx-m none" disabled><span>${MONTHS[n]}</span><i></i></button>`; }).join('')}</div></div>`;
+// one long bar: last month's deficit, each family, then what is left (or the excess, past the income mark)
+function flowBar(f) {
+  const segs = [...(f.carry < -0.5 ? [['carry', -f.carry]] : []), ...['Fixed', 'Everyday', 'Lifestyle', 'Savings', 'Trading'].filter(k => f.families[k] > 0.5).map(k => [k, f.families[k]]), f.left >= 0 ? ['left', f.left] : ['over', -f.left]].filter(x => x[1] > 0.5);
+  const tot = segs.reduce((t, x) => t + x[1], 0) || 1, mark = Math.min(1, f.income / tot), inc = Math.max(1, f.income);
+  return `<div class="bx-flow"><div class="bx-bar" role="img" aria-label="${esc(segs.map(([k, v]) => `${FAM[k][0]} ${eur(v)}`).join(', '))}">${segs.map(([k, v]) => `<i class="${k}" style="flex:${v.toFixed(2)} 1 0;--c:var(${FAM[k][1]})" title="${FAM[k][0]}: ${eur(v)}, ${pct(v / inc, 0)} of the income"></i>`).join('')}${f.left < 0 ? `<u style="left:${(mark * 100).toFixed(2)}%" title="Income ${eur(f.income)}"><em>Income</em></u>` : ''}</div>
+    <div class="bx-lg">${segs.map(([k, v]) => `<span class="${k}"><i style="--c:var(${FAM[k][1]})"></i>${FAM[k][0]}${['carry', 'left', 'over'].includes(k) ? ` <b>${eur(v)}</b>` : ''}</span>`).join('')}</div></div>`;
+}
 
+// ---- Year view: the year to date against the targets, then month by month
 async function budgetYearPage() {
   budgetMonthSel = budgetMonthSel || today().slice(0, 7);
-  const year = budgetYearSel || +budgetMonthSel.slice(0, 4), g = await api('budget/grid/' + year);
+  const year = budgetYearSel || +budgetMonthSel.slice(0, 4), fl = await api('budget/flow/' + year);
   if (current !== 'budget' || budgetView !== 'year') return;
-  const reload = async () => { const y = scrollY; await render(); scrollTo(0, y); };
-  const n = g.months.filter(m => m.present).length, catSum = g.cats.reduce((a, c) => a + c.target, 0), monthly = g.plan ? g.plan.monthly : catSum;
-  const spent = g.months.reduce((a, m) => a + (m.total || 0), 0), budget = monthly * n, over = spent - budget;
-  const vari = v => `<span class="${v > 0.5 ? 'neg' : 'muted'}">${Math.abs(v) < 0.5 ? '=' : signed(v)}</span>`;
-  // colour only above the budget, stronger with the size of the overrun
-  const tint = (v, t) => { if (v == null || v <= t * 1.02 || v - t < 1) return ''; return ` style="background:color-mix(in srgb, var(--crit) ${Math.round(16 + 44 * Math.min(1, t > 0 ? (v / t - 1) : 1))}%, transparent)"`; };
-  const cell = (v, t, m, c) => v == null ? '<td class="r muted">–</td>' : `<td class="r"${tint(v, t)}>${c == null ? (v ? eur(v) : '') : v ? `<button data-go="${m}" data-c="${esc(c)}" title="${esc(cat(c))}, ${fmonth(m)}: ${eur(v, 2)} for a budget of ${eur(t)}">${eur(v).replace('€', '')}</button>` : ''}</td>`;
-  const row = c => `<tr><th scope="row">${esc(cat(c.category))}</th>${c.values.map((v, i) => cell(v, c.target, g.months[i].month, c.category)).join('')}<td class="r tot"><b>${eur(c.total)}</b></td><td class="r bd-tg" data-t="${esc(c.category)}">${eur(c.target * n)}</td><td class="r">${vari(c.total - c.target * n)}</td></tr>`;
-  const block = (name, l) => { if (!l.length) return ''; if (name === 'Adjustment') return l.map(row).join(''); const t = l.reduce((a, c) => a + c.target, 0), s = l.reduce((a, c) => a + c.total, 0);
-    return `<tr class="bd-sub-t"><th scope="row">${name}</th>${g.months.map((m, i) => `<td class="r">${m.present ? eur(l.reduce((a, c) => a + (c.values[i] || 0), 0)).replace('€', '') : '–'}</td>`).join('')}<td class="r tot">${eur(s)}</td><td class="r">${eur(t * n)}</td><td class="r">${vari(s - t * n)}</td></tr>${l.map(row).join('')}`; };
-  // bars above the month columns, with the monthly budget as a line
-  const H = 96, top = Math.max(monthly * 1.15, ...g.months.map(m => m.total || 0), 1), y = monthly / top * H;
-  const bars = g.months.map(m => `<td class="bd-vb">${m.present ? `<button data-go="${m.month}" title="${fmonth(m.month)}: ${eur(m.total)} spent for a budget of ${eur(monthly)}" style="height:${H}px"><span style="height:${Math.max(2, Math.max(0, m.total) / top * H).toFixed(1)}px;background:var(--${m.total > monthly * 1.02 ? 'crit' : 's1'})"></span></button>` : `<div style="height:${H}px"></div>`}<i style="bottom:${y.toFixed(1)}px"></i></td>`).join('');
-  const diff = g.cats.map(c => ({ c: c.category, d: c.total - c.target * n })).filter(x => Math.abs(x.d) >= 1).sort((a, b) => b.d - a.d), max = Math.max(1, ...diff.map(x => Math.abs(x.d)));
-  const gap = g.plan ? catSum - g.plan.monthly : 0;
-
+  const T = fl.targets, ms = fl.months, inc = ms.reduce((t, m) => t + m.income, 0), last = ms.at(-1)?.month;
+  const span = ms.length ? `${MONTHS[+ms[0].month.slice(5) - 1]} to ${MONTHS[+last.slice(5) - 1]} ${year}${year === +fl.now.slice(0, 4) ? ', to date' : ''}` : '';
+  const rows = TARGET_FAMS.map(([name, keys, hint]) => { const v = ms.reduce((t, m) => t + famVal(m, keys), 0), tgt = ms.reduce((t, m) => t + m.income * T[name], 0); return { name, keys, hint, v, tgt, g: gapOf(name, v, tgt) }; });
+  const top = Math.max(1, ...rows.map(r => Math.max(r.v, r.tgt)));
   view.innerHTML = `
-    <div class="head"><h1>Budget</h1>${budgetToggle()}</div>
-    <div class="bd-main" style="margin-top:0">
-      <div class="card bd-hero">
-        <div class="bd-left"><div class="row"><button class="ghost small" data-y="-1" aria-label="Previous year" ${g.years.includes(year - 1) ? '' : 'disabled'}>‹</button><h2 style="margin:0">${year}</h2><button class="ghost small" data-y="1" aria-label="Next year" ${g.years.includes(year + 1) ? '' : 'disabled'}>›</button></div>
-          <div class="eyebrow" style="margin-top:14px">${over > 0 ? 'Over budget' : 'Under budget'}</div>
-          <div class="hero-num ${over > 0 ? 'neg' : 'pos'}">${eur(Math.abs(over))}</div>
-          <p class="bd-sub">${eur(spent)} spent for ${eur(budget)} planned${n < 12 ? ` over ${n} month${n > 1 ? 's' : ''}` : ''}</p>
-          <p class="muted tiny" style="margin:0">${eur(spent / Math.max(1, n))} a month on average, for a budget of ${eur(monthly)}${g.plan ? '' : ' (sum of the categories, no plan for ' + year + ')'}</p></div>
-        <div class="bd-chart"><div class="legend"><span><i style="background:var(--s1)"></i>Spent since January</span><span><i style="background:var(--warn)"></i>Budget</span></div><div id="bd-cum"></div></div></div>
-      <div class="card"><div class="card-head"><h2>Where it went over or under</h2></div>
-        ${diff.length ? diff.map(x => `<div class="bd-dv"><span class="bd-cn">${esc(cat(x.c))}</span><span class="bd-dvb"><i style="${x.d > 0 ? 'left:50%' : 'right:50%'};width:${(Math.abs(x.d) / max * 50).toFixed(1)}%;background:var(--${x.d > 0 ? 'crit' : 's1'})"></i></span><span class="r">${vari(x.d)}</span></div>`).join('') : '<div class="empty">Everything on budget</div>'}</div>
-    </div>
-    <div class="card flush" style="margin-top:30px"><div class="card-head" style="padding:16px 18px 0;margin:0"><h2>Expenses by month</h2><span class="muted tiny" id="bd-tgn">${g.saved ? `Category budgets set for ${g.saved}` : 'Category budgets suggested: your median month'}</span><button class="ghost small" id="bd-tge">Edit category budgets</button></div>
-      <div class="bd-scroll"><table class="bd-grid">
-        <thead><tr class="bd-bars"><th><span class="muted">Budget line: ${eur(monthly)}</span></th>${bars}<td colspan="3"></td></tr>
-          <tr><th></th>${g.months.map((m, i) => `<th class="r">${MONTHS[i]}</th>`).join('')}<th class="r">Total</th><th class="r" id="bd-bh">Budget</th><th class="r">Variance</th></tr></thead>
-        <tbody>${CAT_GROUPS.map(n => block(n, g.cats.filter(c => c.group === n))).join('')}</tbody>
-        <tfoot><tr><th scope="row">Total</th>${g.months.map(m => cell(m.present ? m.total : null, monthly, m.month, null).replace('€', '')).join('')}<td class="r tot">${eur(spent)}</td><td class="r">${eur(budget)}</td><td class="r">${vari(over)}</td></tr></tfoot></table></div>
-      <p class="muted tiny bd-gn" id="bd-gn">Red: above the category's monthly budget. Click an amount to see its transactions.${Math.abs(gap) >= 1 ? ` The category budgets add up to ${eur(catSum)} a month, <b class="${gap > 0 ? 'neg' : 'pos'}">${eur(Math.abs(gap))} ${gap > 0 ? 'above' : 'below'}</b> your ${eur(g.plan.monthly)} plan, which the total row uses.` : ''}</p></div>`;
-
-  const draw = () => { let s = 0, b = 0; lineChart($('#bd-cum'), { x: g.months.map(m => m.end), height: 270, nav: false, series: [
-    { name: 'Budget', color: 'var(--warn)', dash: true, values: g.months.map(m => m.counted ? (b += monthly) : null) },
-    { name: 'Spent', color: 'var(--s1)', values: g.months.map(m => m.present ? (s += m.total) : null) }] }); };
-  draw(); routes.budget.redraw = draw; bindToggle();
-
-  view.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { budgetYearSel = year + +b.dataset.y; reload(); });
-  view.querySelectorAll('[data-go]').forEach(b => b.onclick = async () => { budgetView = 'month'; budgetMonthSel = b.dataset.go; budgetYearSel = null; budgetFilter = { cat: b.dataset.c || '', q: '' }; await render(); if (b.dataset.c) $('.bd-tools')?.scrollIntoView({ block: 'center' }); else scrollTo(0, 0); });
-  $('#bd-tge').onclick = () => {
-    const cells = [...view.querySelectorAll('.bd-tg')], btn = $('#bd-tge'); $('#bd-bh').textContent = 'Per month';
-    cells.forEach(td => { td.innerHTML = `<input inputmode="decimal" aria-label="${esc(cat(td.dataset.t))} monthly budget" value="${+g.cats.find(c => c.category === td.dataset.t).target.toFixed(2)}">`; });
-    btn.outerHTML = '<span class="row"><button class="small" id="bd-tgs">Save</button><button class="ghost small" id="bd-tgc">Cancel</button></span>';
-    const read = () => Object.fromEntries(cells.map(td => [td.dataset.t, Number(clean(td.firstChild.value) || 0)]));
-    const show = () => { const t = Object.values(read()).reduce((a, v) => a + v, 0), d = g.plan ? t - g.plan.monthly : 0; $('#bd-tgn').innerHTML = Number.isNaN(t) ? 'Invalid amount' : `Total <b>${eur(t)}</b> a month${g.plan ? (Math.abs(d) < 1 ? ', equal to your plan' : `, <b class="${d > 0 ? 'neg' : 'pos'}">${eur(Math.abs(d))} ${d > 0 ? 'above' : 'below'}</b> your ${eur(g.plan.monthly)} plan`) : ''}`; };
-    const save = async () => { try { await api('budget/targets/' + year, { method: 'PUT', body: read() }); toast('Category budgets saved'); await reload(); } catch (e) { toast(e.message); } };
-    cells.forEach(td => { td.firstChild.oninput = show; td.firstChild.onkeydown = e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') reload(); }; });
-    $('#bd-tgs').onclick = save; $('#bd-tgc').onclick = reload; show(); cells[0]?.firstChild.focus({ preventScroll: true }); cells[0]?.firstChild.select();
-  };
+    <div class="head"><h1>Budget</h1><span class="note">Targets are shares of each month’s income. Borrowed money and capital back from trading are not income.</span>${budgetToggle()}</div>
+    ${budgetNav(fl, null)}
+    ${!ms.length ? '<div class="card bx-macro"><div class="empty">No transactions</div></div>' : `<div class="card bx-macro"><div class="card-head"><h2>Against the targets</h2><span class="muted tiny">${span} · income ${eur(inc)}</span></div>
+      ${rows.map(r => `<div class="bx-mr" style="--c:var(${FAM[r.keys[0]][1]})"><span class="bx-fn"><i></i>${r.name} · ${pct(T[r.name], 0)}<small class="muted">${r.hint}</small></span>
+        <span class="bx-cum" title="${eur(r.v)} for a target of ${eur(r.tgt)}"><i class="${r.g.bad ? 'bad' : ''}" style="width:${(Math.max(0, r.v) / top * 100).toFixed(1)}%"></i><u style="left:${(r.tgt / top * 100).toFixed(1)}%"></u></span>
+        <b>${eur(r.v)}</b><span class="bx-gap ${r.g.bad ? 'bad' : 'ok'}">${r.g.txt}</span></div>`).join('')}
+      <p class="muted tiny bx-note">White mark = target. Saving = personal saving + trading deposits, less what was taken back.</p></div>
+    <div class="card flush bx-mt"><div class="card-head"><h2>Month by month</h2><span class="muted tiny">Gap to each target · click a month</span></div>
+      <div class="scroll-box"><table class="bx-tbl"><thead><tr><th>Month</th><th class="r">Income</th>${TARGET_FAMS.map(([n]) => `<th class="r">${n}</th>`).join('')}<th class="r">Left</th></tr></thead>
+      <tbody>${ms.map(m => `<tr data-go="${m.month}" tabindex="0"><td>${MONTHS[+m.month.slice(5) - 1]}</td><td class="r">${eur(m.income)}</td>${TARGET_FAMS.map(([n, keys]) => { const v = famVal(m, keys), g = gapOf(n, v, m.income * T[n]);
+        return `<td class="r ${g.bad ? 'neg' : 'pos'}" title="${n}: ${eur(v)} for a target of ${eur(m.income * T[n])}">${Math.abs(g.d) < 0.5 ? '=' : signed(g.d)}</td>`; }).join('')}<td class="r ${m.left < 0 ? 'neg' : 'pos'}" title="${m.carry < -0.5 ? `After last month’s deficit of ${eur(-m.carry)}` : ''}">${signed(m.left)}</td></tr>`).join('')}</tbody></table></div></div>`}`;
+  bindToggle();
+  view.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { budgetYearSel = year + +b.dataset.y; render(); });
+  const go = m => { budgetView = 'month'; budgetMonthSel = m; budgetYearSel = null; budgetFilter = { cat: '', q: '' }; render().then(() => scrollTo(0, 0)); };
+  view.querySelectorAll('[data-m]').forEach(b => b.onclick = () => go(b.dataset.m));
+  view.querySelectorAll('tr[data-go]').forEach(r => { r.onclick = () => go(r.dataset.go); r.onkeydown = e => { if (e.key === 'Enter') go(r.dataset.go); }; });
 }
 
 routes.budget = async function budget() {
   if (budgetView === 'year') return budgetYearPage();
   budgetMonthSel = budgetMonthSel || today().slice(0, 7);
-  const year = budgetYearSel || +budgetMonthSel.slice(0, 4);
-  const [meta, mo, yr, gr] = await Promise.all([api('budget/meta'), api('budget/month/' + budgetMonthSel), api('budget/year/' + year), api('budget/grid/' + budgetMonthSel.slice(0, 4))]);
+  const my = +budgetMonthSel.slice(0, 4), year = budgetYearSel || my;
+  const [meta, mo, flM] = await Promise.all([api('budget/meta'), api('budget/month/' + budgetMonthSel), api('budget/flow/' + my)]);
+  const fl = year === my ? flM : await api('budget/flow/' + year);
   if (current !== 'budget' || budgetView !== 'month') return;
   const reload = async () => { const y = scrollY; await render(); scrollTo(0, y); };
-  const nowM = today().slice(0, 7), P = mo.plan, title = fmonth(budgetMonthSel), sum = k => yr.months.reduce((a, m) => a + m[k], 0);
-
-  // ---- year strip: one tile per month, colour = kept (green) or overspent (red)
-  const top = Math.max(1, ...yr.months.map(m => Math.abs(m.net)));
-  const strip = Array.from({ length: 12 }, (_, n) => {
-    const m = `${year}-${String(n + 1).padStart(2, '0')}`, r = yr.months.find(x => x.month === m);
-    if (!r) return `<button class="bd-tile none" disabled><span>${MONTHS[n]}</span><b>–</b></button>`;
-    const k = Math.round(14 + 46 * Math.min(1, Math.abs(r.net) / top));
-    return `<button class="bd-tile ${m === budgetMonthSel ? 'sel' : ''}" data-m="${m}" aria-pressed="${m === budgetMonthSel}" style="background:color-mix(in srgb, var(${r.net >= 0 ? '--good' : '--crit'}) ${k}%, var(--surface-2))" title="${fmonth(m)}: income ${eur(r.income)} − expenses ${eur(r.expenses)}"><span>${MONTHS[n]}</span><b>${signed(r.net)}</b></button>`;
-  }).join('');
-
-  // ---- month: what is left of the budget
-  const left = P ? P.monthly - mo.expenses : null, daysLeft = mo.days - mo.day + 1, perDay = left == null ? null : left / daysLeft;
-  const usual = mo.pace[mo.day - 1]?.avg, vsUsual = usual ? mo.expenses - usual : null;
-  // one sentence: against the usual level, and the category that explains most of it
-  const gaps = mo.cats.filter(c => c.group !== 'Adjustment').map(c => ({ c, d: c.total - ((mo.isNow ? c.avgToDate : c.avg) || 0) })).sort((a, b) => b.d - a.d);
-  const more = vsUsual > 0, main = more ? gaps[0] : gaps.at(-1), against = more ? gaps.at(-1) : gaps[0], cn = g => `<b>${esc(cat(g.c.category))}</b>`, then = mo.isNow ? ' by this date' : '';
-  const story = !usual ? '' : Math.abs(vsUsual) < 10 ? `You spent about as much as usual${then}.`
-    : `You spent <b class="${more ? 'neg' : 'pos'}">${eur(Math.abs(vsUsual))} ${more ? 'more' : 'less'}</b> than usual${then}${main && main.d * vsUsual > 0 ? `, mostly on ${cn(main)}` : ''}${against && against.d * vsUsual < 0 && Math.abs(against.d) >= 50 ? `, but ${more ? 'less' : 'more'} on ${cn(against)}` : ''}.`;
-  // quick insights: a few short facts, each with its icon (the € gaps per category are in Categories, here the % of the usual)
-  const IC = { up: 'M7 17L17 7M9 7h8v8', down: 'M7 7l10 10M17 9v8H9', eq: 'M5 9h14M5 15h14', bill: 'M7 3h10v18l-2.5-1.6L12 21l-2.5-1.6L7 21zM10 8h4M10 12h4', big: 'M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z' };
-  const ins = [], refOf = g => mo.isNow ? g.c.avgToDate : g.c.avg;
-  if (usual) ins.push(Math.abs(vsUsual) < 10 ? ['eq', `About as much as usual${then}`, ''] : [more ? 'up' : 'down', `<b>${eur(Math.abs(vsUsual))} ${more ? 'more' : 'less'}</b> than usual${then}`, more ? 'neg' : 'pos']);
-  gaps.filter(g => g.d >= 20 && refOf(g) > 0).slice(0, 2).forEach(g => ins.push(['up', `<b>${esc(cat(g.c.category))}</b> +${pct(g.d / refOf(g), 0)} vs usual`, 'neg']));
-  gaps.filter(g => g.d <= -20 && refOf(g) > 0).reverse().slice(0, 2).forEach(g => ins.push(['down', `<b>${esc(cat(g.c.category))}</b> −${pct(-g.d / refOf(g), 0)} vs usual`, 'pos']));
-  const due = mo.isNow ? mo.expected : [], dueSum = due.reduce((t, b) => t + b.mine, 0);
-  if (due.length) ins.push(['bill', `<b>${due.length} bill${due.length > 1 ? 's' : ''}</b> still expected · ${eur(dueSum)}`, '', due.map(b => `${b.label || cat(b.category)}: ${eur(b.mine, 2)}`).join(', ')]);
-  const bigE = mo.entries.filter(e => e.kind === 'expense' && !meta.groups.Fixed.includes(e.category) && e.category !== 'Adjustment').sort((x, y) => y.amount - x.amount)[0];
-  if (bigE) ins.push(['big', `Biggest: <b>${esc(bigE.label || cat(bigE.category))}</b> ${eur(bigE.amount)} on ${sdate(bigE.date)}`, '']);
-  const insHtml = ins.length ? `<div class="bd-ins">${ins.slice(0, 6).map(([k, t, c, tip]) => `<div class="bd-in ${c}"${tip ? ` title="${esc(tip)}"` : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg><span>${t}</span></div>`).join('')}</div>` : '';
-  const heroSub = !P ? 'No income yet this month'
-    : !mo.isNow ? (left >= 0 ? 'Finished under budget' : 'Finished over budget')
-    : perDay > 0 ? `<b>${eur(perDay)}</b> a day for ${daysLeft} day${daysLeft > 1 ? 's' : ''}`
-    : `Nothing left for the last ${daysLeft} day${daysLeft > 1 ? 's' : ''}`;
-  // shown when the cash, once the Amex bill is paid, is below what the budget still allows
-  const L = mo.limit, limit = !L || left == null || left <= 0 || L.left >= left ? '' : `<p class="bd-limit"><b>${eur(L.cash)} in cash</b>${L.amex ? ' (Amex not included)' : ''}</p>`;
-  // projection: everyday spending goes on at the same pace; fixed costs only count the bills still expected
-  const flex = mo.cats.filter(c => !['Fixed', 'Adjustment'].includes(c.group)).reduce((a, c) => a + c.total, 0), bills = mo.expected.filter(b => meta.groups.Fixed.includes(b.category)).reduce((a, b) => a + b.mine, 0);
-  const proj = mo.isNow && P && mo.day >= 5 && mo.day < mo.days && flex > 0 ? mo.expenses + flex / mo.day * (mo.days - mo.day) + bills : null, gap = proj == null ? 0 : proj - P.monthly;
-  const projHtml = proj == null ? '' : `<p class="bd-proj" title="Spent so far ${eur(mo.expenses)}, plus ${eur(flex / mo.day)} a day without fixed costs for ${mo.days - mo.day} days${bills ? `, plus ${eur(bills)} of bills still expected` : ''}">At this pace: <b>${eur(proj)}</b> on ${sdate(mo.pace.at(-1).date)}, <b class="${gap > 0 ? 'neg' : 'pos'}">${eur(Math.abs(gap))} ${gap > 0 ? 'over' : 'under'}</b></p>`;
-  const rate = mo.income > 0 ? mo.net / mo.income : null;
-  const MOVE = { PS: ['Put into savings', 'Taken from savings'], CS: ['Put into couple savings', 'Taken from couple savings'], Investment: ['Sent to trading', 'Back from trading'], Borrowed: ['Loan repaid', 'Borrowed'] };
+  const nowM = today().slice(0, 7), title = fmonth(budgetMonthSel), f = flM.months.find(x => x.month === budgetMonthSel) || null, T = flM.targets;
+  const markDay = () => {};
 
   // ---- categories against their usual level (3 previous months; same day of the month for the current one)
   const scale = Math.max(1, ...mo.cats.map(c => Math.max(c.total, c.avg || 0)));
@@ -1543,97 +1491,42 @@ routes.budget = async function budget() {
       <span class="bd-cn">${esc(cat(c.category))}</span>${segs}
       <b>${eur(c.total)}</b><span class="bd-d ${d > 0.5 ? 'up' : ''}">${d == null ? '' : Math.abs(d) < 0.5 ? '=' : signed(d)}</span><span class="bd-st ${st ? st[0] : ''}">${st ? st[1] : ''}</span></button>`;
   };
-  // rings: each group against the sum of its category budgets (the ones of the Year view)
-  // rings: each group against its share of the month's income (lifestyle = leisure + occasional)
-  const rings = !P ? [] : [['Fixed', ['Fixed']], ['Everyday', ['Everyday']], ['Lifestyle', ['Leisure', 'Occasional']]].map(([n, gs]) => ({ n: `${n} · ${pct(P.shares[n], 0)}`, spent: mo.cats.filter(c => gs.includes(c.group)).reduce((a, c) => a + c.total, 0), target: P.groups[n], none: false }));
-  const ringBox = `<div class="bd-rings">${rings.map(g => { const over = g.none ? 0 : g.spent - g.target, f = g.none ? 0 : g.target > 0 ? g.spent / g.target : g.spent > 0 ? 1 : 0;
-    return `<div title="${g.n}: ${eur(g.spent)}${g.none ? ', no regular budget' : ` of ${eur(g.target)}`}">${tickGauge(f, over > 20 ? 'neg' : 'accent', g.none ? '–' : pct(f, 0))}<span>${g.n}</span><small class="${over > 20 ? 'neg' : 'muted'}">${over > 20 ? `${eur(over)} over` : g.none ? eur(g.spent) : `${eur(Math.max(0, g.target - g.spent))} left`}</small></div>`; }).join('')}</div>`;
-
-  // ---- funnel: income, what is left after the expenses, what went to savings
-  const isSave = t => t.category === 'PS' || t.category === 'CS', saved = mo.transfers.filter(isSave).reduce((a, t) => a + t.total, 0), couple = mo.transfers.find(t => t.category === 'CS')?.total;
-  const steps = [mo.income, mo.net, saved], fTop = Math.max(1, ...steps), H = steps.map(v => Math.max(v > 0 ? 1.5 : 0.5, Math.max(0, v) / fTop * 46));
-  const edge = k => { const y = H.map(h => 50 + k * h); return k < 0 ? `M0 ${y[0]} H70 C110 ${y[0]} 110 ${y[1]} 150 ${y[1]} H170 C210 ${y[1]} 210 ${y[2]} 250 ${y[2]} H300` : `L300 ${y[2]} H250 C210 ${y[2]} 210 ${y[1]} 170 ${y[1]} H150 C110 ${y[1]} 110 ${y[0]} 70 ${y[0]} H0 Z`; };
-  const funnel = `<div class="bd-fun"><div class="bd-fh"><div><span>Income</span><b>${eur(mo.income)}</b><small class="muted">&nbsp;</small></div>
-      <div><span>${mo.net < 0 ? 'Overspent' : 'Kept'}</span><b class="${cls(mo.net)}">${rate == null ? '–' : pct(Math.abs(rate), 0)}</b><small class="muted">of income${P ? `, target ${pct(P.savings_rate, 0)}` : ''}</small></div>
-      <div ${couple ? `title="${eur(saved - couple)} savings, ${eur(couple)} couple savings"` : ''}><span>${saved < 0 ? 'From savings' : 'Into savings'}</span><b>${eur(Math.abs(saved))}</b><small class="muted">${saved > 0 && mo.income > 0 ? `${pct(saved / mo.income, 0)} of income` : '&nbsp;'}</small></div></div>
-    <svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="bd-fg"><stop offset="0" stop-color="var(--s1)"/><stop offset="1" stop-color="var(--lime)"/></linearGradient></defs><path d="${edge(-1)} ${edge(1)}" fill="url(#bd-fg)" opacity=".85"/></svg></div>`;
-  // the biggest categories of the month as bubbles: area = share of the expenses (the amounts are in Categories)
-  const bubbles = (() => { const l = mo.cats.filter(c => c.group !== 'Adjustment' && c.total > 0).sort((a, b) => b.total - a.total), tot = l.reduce((a, c) => a + c.total, 0); if (l.length < 2 || !tot) return '';
-    const top = l.slice(0, 3), rest = tot - top.reduce((a, c) => a + c.total, 0), parts = [...top.map(c => ({ name: cat(c.category), v: c.total })), ...(rest / tot >= 0.02 ? [{ name: 'Other', v: rest }] : [])];
-    const col = ['var(--s3)', 'var(--s1)', 'var(--lime)', 'var(--s2)'], R0 = 74, rad = p => Math.max(16, R0 * Math.sqrt(p.v / parts[0].v));
-    const out = []; for (const p of parts) { const r = rad(p); if (!out.length) { out.push({ ...p, r, x: 0, y: 0 }); continue; } let best = null; // around the biggest, where it overlaps the others least
-      for (let e = 0; e <= 2 * r && !(best && best.hit <= 0); e += 4) for (let a = 0; a < 360; a += 5) { const t = (a - 20) * Math.PI / 180, d = out[0].r + r - 12 + e, x = Math.cos(t) * d, y = Math.sin(t) * d * 0.8, hit = out.slice(1).reduce((m, o) => Math.max(m, o.r + r + 3 - Math.hypot(o.x - x, o.y - y)), 0); if (!best || hit < best.hit - 0.5) best = { x, y, hit }; if (best.hit <= 0) break; } out.push({ ...p, r, x: best.x, y: best.y }); }
-    const x0 = Math.min(...out.map(p => p.x - p.r)) - 3, y0 = Math.min(...out.map(p => p.y - p.r)) - 3, w = Math.max(...out.map(p => p.x + p.r)) + 3 - x0, h = Math.max(...out.map(p => p.y + p.r)) + 3 - y0;
-    return `<div class="bd-bub" role="img" aria-label="${esc(out.map(p => `${p.name} ${pct(p.v / tot, 0)}`).join(', '))}"><svg viewBox="${x0.toFixed(0)} ${y0.toFixed(0)} ${w.toFixed(0)} ${h.toFixed(0)}">${out.map((p, k) => { const big = p.r >= 40;
-      return `<g><title>${esc(p.name)}: ${pct(p.v / tot, 0)} of the expenses</title><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.r.toFixed(1)}" fill="${col[k]}" stroke="var(--surface)" stroke-width="3"/>${big ? `<text x="${p.x.toFixed(1)}" y="${(p.y + 2).toFixed(1)}" class="bb-v" style="font-size:${Math.min(30, p.r * 0.5).toFixed(0)}px">${pct(p.v / tot, 0)}</text><text x="${p.x.toFixed(1)}" y="${(p.y + 16 + p.r * 0.12).toFixed(1)}" class="bb-n">${esc(p.name)}</text>` : `<text x="${p.x.toFixed(1)}" y="${(p.y + 4).toFixed(1)}" class="bb-v" style="font-size:12px">${pct(p.v / tot, 0)}</text>`}</g>`; }).join('')}</svg>
-      <div class="nw-lg">${out.filter(p => p.r < 40).map(p => `<div><i style="background:${col[out.indexOf(p)]}"></i><span>${esc(p.name)}</span></div>`).join('')}</div></div>`; })();
-  // this week so far against the same days of last week (expenses only, your share)
-  const weekBox = async () => { const box = $('#bd-wk'); if (!box || !mo.isNow) return; const t = today(), wd = (new Date(t + 'T12:00:00').getDay() + 6) % 7, back = n => { const d = new Date(t + 'T12:00:00'); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-    const mon = back(wd), lMon = back(wd + 7), lEnd = back(7); let l = mo.entries; if (lMon < budgetMonthSel + '-01') { try { l = [...l, ...(await api('budget/month/' + lMon.slice(0, 7))).entries]; } catch { return; } }
-    const sum = (a, b) => l.filter(e => e.kind === 'expense' && e.date >= a && e.date <= b).reduce((s, e) => s + e.amount, 0), a = sum(mon, t), b = sum(lMon, lEnd), top = Math.max(a, b, 1), diff = a - b;
-    if (!$('#bd-wk')) return;
-    box.innerHTML = `<div class="bd-wk"><p>${Math.abs(diff) < 5 ? 'About the same as last week' : `<b class="${diff > 0 ? 'neg' : 'pos'}">${eur(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'}</b> than last week`}, ${wd ? `Monday to ${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][wd]}` : 'on Monday'}.</p>
-      <div class="bd-wb now" style="--w:${Math.max(18, a / top * 100).toFixed(1)}%"><b>${eur(a)}</b><span>this week</span></div><div class="bd-wb" style="--w:${Math.max(18, b / top * 100).toFixed(1)}%"><b>${eur(b)}</b><span>last week</span></div></div>`; };
-  const group = (name, l) => l.length ? name === 'Adjustment' ? `<div class="bd-adj">${l.map(catRow).join('')}</div>` : `<div class="bd-gh" style="--gc:var(${GROUP_COL[name]})"><span><i></i>${name}</span></div>${l.map(catRow).join('')}` : '';
+  // ---- families against their target: share of this month's income; open one to see its categories
+  const famBody = name => name === 'Saving'
+    ? [['PS', 'Personal saving', f.families.Savings, 'taken out'], ['Investment', 'Trading deposits', f.families.Trading, 'taken back']].map(([c, n, v, back]) => `<button class="bd-cat bx-sv" data-cat="${c}"><span class="bd-cn">${n}</span><span></span><b class="${v < -0.5 ? 'neg' : ''}">${v < -0.5 ? `${eur(-v)} ${back}` : eur(v)}</b></button>`).join('')
+    : mo.cats.filter(c => FAM_GROUPS[name].includes(c.group)).map(catRow).join('') || '<div class="empty">Nothing this month</div>';
+  const famCard = !f ? '' : `<div class="card bx-fams"><div class="card-head" title="Open a family to see its categories; click a category to see its transactions."><h2>Where it went</h2><span class="muted tiny">Share of the income · target</span></div>
+    ${TARGET_FAMS.map(([name, keys, hint]) => { const v = famVal(f, keys), tgt = f.income * T[name], g = gapOf(name, v, tgt), fill = tgt > 0 ? Math.max(0, v) / tgt : 0;
+      return `<details class="bx-fam" data-fam="${name}" style="--c:var(${FAM[keys[0]][1]})" ${budgetOpen['f' + name] ? 'open' : ''}><summary>
+        <span class="bx-fn"><i></i>${name}<small class="muted">${hint}</small></span>
+        <span class="bx-tb" title="Target: ${pct(T[name], 0)} of the income, ${eur(tgt)}"><i class="${g.bad ? 'bad' : ''}" style="width:${Math.min(100, fill / 1.5 * 100).toFixed(1)}%"></i><u style="left:${(100 / 1.5).toFixed(2)}%"></u></span>
+        <b>${eur(v)}</b><span class="bx-pc">${f.income > 0 ? pct(v / f.income, 0) : '–'}<small class="muted"> / ${pct(T[name], 0)}</small></span>
+        <span class="bx-gap ${g.bad ? 'bad' : 'ok'}">${g.txt}</span></summary>
+        <div class="bx-fb">${famBody(name)}</div></details>`; }).join('')}</div>`;
+  const nc = f ? [[f.borrowed, 'borrowed'], [f.tradingCapital, 'capital back from trading'], [f.internal / 2, 'internal trading swap']].filter(([v]) => v > 0.5).map(([v, t]) => `${t} ${eur(v)}`) : [];
+  const hero = !f ? `<div class="card bx-hero"><div class="empty">No transactions in ${title}</div></div>` : `<div class="card bx-hero">
+    <div class="bx-kps">
+      <div class="bx-kp"><div class="eyebrow">Income · ${title}</div><div class="hero-num pos">${eur(f.income)}</div>
+        <p class="bx-sub">${f.tradingIncome > 0.5 ? `Salary ${eur(f.salary)} · trading income ${eur(f.tradingIncome)}` : 'Salary only'}</p>
+        ${nc.length ? `<p class="bx-nc" title="Money that came in but is not income">Not counted: ${nc.join(' · ')}</p>` : ''}</div>
+      <div class="bx-kp"><div class="eyebrow">Expenses</div><div class="hero-num">${eur(f.expenses)}</div>
+        <p class="bx-sub">${f.amex > 0.5 ? `Amex purchases included: ${eur(f.amex)}` : 'No Amex purchase'}</p></div>
+    </div>${flowBar(f)}</div>`;
   const lastAcc = localStorage.getItem('bdAccount') || meta.accounts[0], addDate = budgetMonthSel === nowM ? today() : budgetMonthSel + '-01';
   const share = mo.joint.full ? `<span title="${mo.joint.half ? '50/50 until Oct 2026' : 'Each one’s part of all the joint deposits up to the end of this month'}. You count ${eur(mo.joint.mine)} of the ${eur(mo.joint.full)} paid.">Joint Revolut in ${title}: you ${pct(mo.joint.share, 1)}, Partner ${pct(1 - mo.joint.share, 1)}</span>` : 'Your share of every expense';
-
   view.innerHTML = `
     <div class="head"><h1>Budget</h1><span class="note">${share}</span>${budgetToggle()}</div>
-    <div class="card bd-year">
-      <div class="card-head"><div class="row"><button class="ghost small" data-y="-1" aria-label="Previous year" ${yr.years.includes(year - 1) ? '' : 'disabled'}>‹</button><h2>${year}</h2><button class="ghost small" data-y="1" aria-label="Next year" ${yr.years.includes(year + 1) ? '' : 'disabled'}>›</button></div>
-        <span class="muted">Income ${eur(sum('income'))} − expenses ${eur(sum('expenses'))} = <b class="${cls(sum('net'))}">${signed(sum('net'))}</b>${sum('income') > 0 ? ` (${pct(sum('net') / sum('income'), 0).replace("-", "−")}${yr.plan ? `, target ${pct(yr.plan.savings_rate, 0)}` : ''})` : ''}</span></div>
-      <div class="bd-strip">${strip}</div></div>
-    <div class="bd-main">
-      <div class="card bd-hero">
-        <div class="bd-left">
-          <div class="eyebrow">${!P ? 'Spent' : left < 0 ? 'Over budget' : mo.isNow ? 'Left to spend' : 'Left at the end'} · ${title}</div>
-          <div class="hero-num ${left != null && left < 0 ? 'neg' : ''}">${eur(left == null ? mo.expenses : Math.abs(left))}</div>
-          <p class="bd-sub">${heroSub}</p>${projHtml}${limit}
-          <div id="bd-wk"></div>
-          ${P ? (() => { const top = Math.max(mo.expenses, P.monthly, 1), h = v => Math.max(3, Math.abs(v) / top * 100), hs = [h(mo.expenses), h(P.monthly), h(left)], y = k => (100 - hs[k]).toFixed(1);
-            return `<div class="bd-st3" title="${eur(mo.expenses)} spent of ${eur(P.monthly)}"><div class="bars"><i class="sp" style="height:${hs[0].toFixed(1)}%"></i><i class="bu" style="height:${hs[1].toFixed(1)}%"></i><i class="${left < 0 ? 'ov' : 'lf'}" style="height:${hs[2].toFixed(1)}%"></i>
-              <svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 ${y(0)} C110 ${y(0)} 150 ${y(1)} 200 ${((+y(1) + +y(2)) / 2).toFixed(1)} S260 ${y(2)} 300 ${y(2)}"/></svg></div>
-              <div class="lbl"><span><small>Spent</small><b>${eur(mo.expenses)}</b></span><span><small>Budget</small><b>${eur(P.monthly)}</b></span><span><small>${left < 0 ? 'Over' : 'Left'}</small><b class="muted" title="The big number above">above</b></span></div></div>`; })() : ''}
-          <div class="muted tiny bd-of"${P ? ` title="${eur(mo.expenses)} spent of ${eur(P.monthly)}"` : ''}><span title="Fixed 40%, everyday 20%, lifestyle 15% of the month's income; the other 25% is the saving">Budget: 75% of this month's income</span></div>
-          <form class="bd-planf" id="bd-planf" hidden></form></div>
-        <div class="bd-chart">${insHtml}<div class="bd-ctop"><div class="legend" id="bd-lg"></div><div class="seg sm"><button type="button" data-ch="curve">Curve</button><button type="button" data-ch="cal">Calendar</button></div></div><div id="bd-pace"></div></div></div>
-      <div class="card"><h2>Where the money went</h2>
-        ${funnel}${bubbles}
-        ${mo.transfers.length ? `<dl class="bd-flow">${mo.transfers.filter(t => !isSave(t)).map(t => `<div class="bd-mv"><dt>${MOVE[t.category][t.total > 0 ? 0 : 1]}</dt><dd>${signed(-t.total)}</dd></div>`).join('')}<div class="sum"><dt>Change in cash</dt><dd>${signed(mo.cash)}</dd></div></dl>` : ''}</div>
-    </div>
+    ${budgetNav(fl, budgetMonthSel)}
+    ${hero}
     ${meta.toSort ? `<details class="card bd-sort" id="bd-sort" ${budgetOpen.sort ? 'open' : ''}><summary><b>To sort</b> <span class="muted">${meta.toSort} payment${meta.toSort > 1 ? 's' : ''} without a label: check the category once</span></summary><div id="bd-sortl"></div></details>` : ''}
     <div class="bd-low">
-      <div class="card"><div class="card-head" title="Click a category to see its transactions. Ten segments = your usual spending at this date (3 previous months). Gauges: each group against its share of this month's income."><h2>Categories</h2><span class="muted tiny">${mo.isNow ? 'vs usual at this date' : 'vs 3-month average'}</span></div>
-        ${mo.cats.length ? ringBox + CAT_GROUPS.map(n => group(n, mo.cats.filter(c => c.group === n))).join('') : '<div class="empty">No expenses</div>'}</div>
+      ${famCard || '<div></div>'}
       <div class="card flush"><form class="bd-add" id="bd-add" title="Joint Revolut: enter the full amount, only your share is counted">${entryFields(meta, { date: addDate, account: lastAcc, category: 'Groceries' })}<button>Add</button></form>
         <div class="bd-tools"><h2>${title}</h2><input id="bd-q" type="search" placeholder="Search label, account, amount" aria-label="Search transactions" value="${esc(budgetFilter.q)}"><span id="bd-n" class="muted tiny"></span></div>
         <div id="bd-list"></div></div>
     </div>`;
-
-  const curve = () => lineChart($('#bd-pace'), { x: mo.pace.map(p => p.date), height: 190, nav: false, series: [
-    { name: 'Average', color: 'var(--ink-2)', dash: true, values: mo.pace.map(p => p.avg) },
-    { name: 'Spent', color: 'var(--s1)', values: mo.pace.map(p => p.spent), levels: P ? [{ price: P.monthly, color: 'var(--warn)', title: 'Budget' }] : [] }] });
-  // calendar: what was spent each day, without the fixed costs (rent or loans would hide every other day)
-  const calendar = () => {
-    const days = mo.pace.map(p => { const l = mo.entries.filter(e => e.date === p.date && e.kind === 'expense'), sum = f => l.filter(f).reduce((a, e) => a + e.amount, 0), fixed = e => meta.groups.Fixed.includes(e.category), adj = e => e.category === 'Adjustment';
-      return { d: p.date, v: sum(e => !fixed(e) && !adj(e)), f: sum(fixed), n: mo.entries.filter(e => e.date === p.date).length }; });
-    const pos = days.map(x => x.v).filter(v => v > 0).sort((a, b) => a - b), top = Math.max(1, Math.min(pos.at(-1) || 1, 3 * (pos[pos.length >> 1] || 1))), // full colour from 3 times a usual day, so one big purchase does not fade the others
-       lead = (new Date(mo.pace[0].date + 'T12:00').getDay() + 6) % 7;
-    $('#bd-pace').innerHTML = `<div class="bd-cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(w => `<span class="bd-wd">${w}</span>`).join('')}${'<span></span>'.repeat(lead)}${days.map(x => { const r = Math.round(x.v);
-      return `<button type="button" data-cday="${x.d}" class="${x.d === today() ? 'now' : ''}" ${x.n ? '' : 'disabled'} title="${fdate(x.d)}: ${eur(x.v, 2)}${x.f ? `, plus ${eur(x.f, 2)} of fixed costs` : ''}" style="${r > 0 ? `background:color-mix(in srgb, var(--s1) ${Math.round(6 + 79 * Math.min(1, x.v / top))}%, var(--surface-2))` : ''}"><small>${+x.d.slice(8)}</small>${r ? `<b class="${r < 0 ? 'pos' : ''}">${r < 0 ? '+' : ''}${eur(Math.abs(r))}</b>` : ''}</button>`; }).join('')}</div>`;
-    view.querySelectorAll('[data-cday]').forEach(b => b.onclick = () => { budgetFilter.day = budgetFilter.day === b.dataset.cday ? '' : b.dataset.cday; list(); });
-    markDay();
-  };
-  const markDay = () => view.querySelectorAll('[data-cday]').forEach(b => { const on = b.dataset.cday === budgetFilter.day; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  const draw = () => {
-    const cal = budgetChart === 'cal';
-    view.querySelectorAll('[data-ch]').forEach(b => b.classList.toggle('on', b.dataset.ch === budgetChart));
-    $('#bd-lg').innerHTML = cal ? '<span>Spent per day, without fixed costs</span>' : `<span><i style="background:var(--s1)"></i>${title}</span>${usual ? '<span><i style="background:var(--ink-2)"></i>Average of the 3 months before</span>' : ''}`;
-    if (cal) calendar(); else { $('#bd-pace').innerHTML = ''; curve(); }
-  };
-  view.querySelectorAll('[data-ch]').forEach(b => b.onclick = () => { budgetChart = b.dataset.ch; localStorage.setItem('bdChart', budgetChart); if (budgetChart === 'curve' && budgetFilter.day) { budgetFilter.day = ''; list(); } draw(); });
-  draw(); routes.budget.redraw = draw; bindToggle();
+  bindToggle();
+  view.querySelectorAll('.bx-fam').forEach(d => d.ontoggle = () => { budgetOpen['f' + d.dataset.fam] = d.open; });
 
   // ---- transactions, by day
   const list = () => {
@@ -1684,15 +1577,6 @@ routes.budget = async function budget() {
     box.querySelectorAll('button').forEach(b => b.onclick = async () => { const r = b.parentElement; b.disabled = true; try { const { n } = await api('budget/review', { method: 'POST', body: { grp: r.dataset.g, category: r.querySelector('select').value } }); toast(`${n} transaction${n > 1 ? 's' : ''} in ${cat(r.querySelector('select').value)}`); await reload(); } catch (e) { b.disabled = false; toast(e.message); } });
   };
   if (so) { so.ontoggle = () => { budgetOpen.sort = so.open; if (so.open && !$('#bd-sortl').firstChild) showSort(); }; if (so.open) await showSort(); }
-  weekBox();
-  if ($('#bd-plan')) $('#bd-plan').onclick = () => {
-    const f = $('#bd-planf'), y = budgetMonthSel.slice(0, 4); f.hidden = !f.hidden; if (f.hidden) return;
-    f.innerHTML = `<label class="field">${y} income (€)<input name="income" inputmode="decimal" required value="${P?.income ?? ''}"></label><label class="field">Savings target (%)<input name="rate" inputmode="decimal" required value="${P ? +(P.savings_rate * 100).toFixed(2) : 25}"></label><p class="muted tiny"></p><button>Save</button>`;
-    const read = () => ({ income: Number(clean(f.elements.income.value)), savings_rate: Number(clean(f.elements.rate.value)) / 100 });
-    const show = () => { const v = read(); f.querySelector('p').textContent = v.income > 0 && v.savings_rate >= 0 && v.savings_rate < 1 ? `Budget: ${eur(v.income * (1 - v.savings_rate) / 12)} a month` : ''; };
-    show(); f.oninput = show; f.elements.income.focus();
-    f.onsubmit = async e => { e.preventDefault(); try { await api('budget/plan/' + y, { method: 'PUT', body: read() }); toast('Plan saved'); await reload(); } catch (err) { toast(err.message); } };
-  };
 };
 
 // ============================================================ net worth
