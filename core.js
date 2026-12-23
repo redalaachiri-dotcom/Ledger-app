@@ -676,6 +676,15 @@ function netWorthDaily() {
   Object.assign(out.at(-1), { trading: now.trading, savings: now.savings, cash: now.cash, debt: now.debt, total: now.total });
   return out;
 }
+// what moved between two dates (Net worth, click on a day or a month): budget entries at your share, trading account moves
+function wealthMoves(from, to) {
+  need(isDate(from) && isDate(to) && from <= to, 'invalid dates');
+  const share = jointShares();
+  const entries = all("SELECT date, account, amount, category, label FROM budget_entries WHERE source <> 'regul' AND date >= ? AND date <= ? ORDER BY date, id", from, to)
+    .map(e => ({ date: e.date, account: e.account, category: e.category, label: e.label || '', mine: round(e.amount * (isJoint(e.account) ? share(e.date.slice(0, 7)) : 1)) }));
+  const trades = tradeRows().filter(t => t.date >= from && t.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+  return { from, to, entries, trades };
+}
 // Goals (Net worth): savings goals and, per debt, the monthly payment and yearly rate typed by the user. Kept in settings as JSON.
 const goals = () => { const g = safeJson(get("SELECT value FROM settings WHERE key = 'goals'")?.value || '') || {}; return { savings: g.savings || [], loans: g.loans || {} }; };
 // last payment whose label names the debt (Budget, category Loans)
@@ -872,6 +881,7 @@ const routes = [
   ['GET', /^\/api\/alerts$/, () => alerts()],
   ['GET', /^\/api\/wealth$/, () => wealth()],
   ['GET', /^\/api\/wealth\/daily$/, () => netWorthDaily()],
+  ['GET', /^\/api\/wealth\/moves$/, (_, q) => wealthMoves(q.get('from'), q.get('to'))],
   ['PUT', /^\/api\/goals$/, async req => saveGoals(await body(req))],
   ['PUT', /^\/api\/amex$/, async req => {
     const a = (await body(req)).account || ''; need(!a || all('SELECT account FROM balance_items WHERE snapshot_id = ?', lastStatement()?.id ?? -1).some(i => i.account === a), 'unknown account');

@@ -1602,7 +1602,7 @@ routes.budget = async function budget() {
 const NW_SERIES = { total: ['Net worth', 'var(--s1)'], trading: ['Trading', 'var(--s1)'], savings: ['Savings', 'var(--s3)'], cash: ['Cash', 'var(--s2)'], debt: ['Debts', 'var(--s8)'], all: ['All', 'var(--s1)'] };
 const NW_RANGES = { month: { '6M': 7, '1Y': 13, All: Infinity }, day: { '30D': 31, '3M': 92, '1Y': 366, All: Infinity } };
 let nwSeries = 'total', nwStep = 'month';
-const nwRange = { month: '1Y', day: '3M' };
+const nwRange = { month: '1Y', day: '3M' }, nwHide = new Set();
 const nwOpen = new Set();
 // "FLOA (6000-2054,85)": the first number is the amount borrowed, kept to show the progress
 // the amount borrowed at the start is kept in the name: "Loan (6000)"
@@ -1692,7 +1692,7 @@ routes.patrimoine = async function patrimoine() {
     </div>
     <div class="nw-main">
       <div class="card"><div class="card-head"><h2>Over time</h2><div class="row"><div class="seg sm" id="nw-p"><button data-p="month" class="${nwStep === 'month' ? 'on' : ''}">Monthly</button><button data-p="day" class="${nwStep === 'day' ? 'on' : ''}">Daily</button></div><div class="seg sm" id="nw-s">${Object.entries(NW_SERIES).map(([k, [l]]) => `<button data-s="${k}" class="${k === nwSeries ? 'on' : ''}">${l}</button>`).join('')}</div><div class="seg sm" id="nw-r"></div></div></div>
-        <div id="nw-chart"></div><div class="nw-key" id="nw-key" hidden></div><div class="nw-tiles" id="nw-tiles"></div><p class="muted tiny" id="nw-note" hidden>Between two bank statements, cash is estimated from your transactions.</p></div>
+        <div id="nw-chart"></div><div class="nw-key" id="nw-key" hidden></div><div class="nw-strip" id="nw-tiles"></div><div class="nw-day" id="nw-day" hidden></div><p class="muted tiny" id="nw-note" hidden>Between two bank statements, cash is estimated from your transactions.</p></div>
       <div class="card nw-al"><h2>Recent movements</h2><div class="nw-mv">${recent.map(m => `<div><span class="muted">${sdate(m.date)}</span><span>${esc(m.account === 'Trading' ? m.type : m.account)}${/Partner/.test(m.type) ? ' · Partner' : /\(me\)/.test(m.type) ? ' · me' : ''}</span><b class="${cls(m.amount)}">${signed(m.amount)}</b></div>`).join('') || '<div class="empty">No movement</div>'}</div></div>
     </div>
     <div class="card" style="margin-top:30px"><div class="card-head"><h2>Accounts</h2><span class="muted tiny">Entered on ${fdate(lastBal?.date)}${live?.items.some(i => i.moved) ? ', updated with your transactions since' : ''}</span><button class="ghost small" id="bal-edit" ${lastBal ? '' : 'hidden'}>Update balances</button></div>
@@ -1786,23 +1786,67 @@ routes.patrimoine = async function patrimoine() {
     if (day && !daily) { try { daily = await api('wealth/daily'); } catch (e) { toast(e.message); return; } if (current !== 'patrimoine' || nwStep !== step || !$('#nw-chart')) return; }
     const k = nwSeries, all = day ? daily : hist.map(r => ({ ...r, date: monthEnd(r.month) })), rows = all.slice(-NW_RANGES[step][nwRange[step]]), vals = rows.map(r => r[k] ?? null), [name, color] = NW_SERIES[k];
     $('#nw-r').innerHTML = Object.keys(NW_RANGES[step]).map(r => `<button data-r="${r}" class="${r === nwRange[step] ? 'on' : ''}">${r}</button>`).join('');
-    $('#nw-note').hidden = !day || !['total', 'cash', 'all'].includes(k); $('#nw-key').hidden = k !== 'all';
-    if (k === 'all') { stackChart($('#nw-chart'), rows, !day); nwTiles(all, 'total', day); return; }
-    wealthChart($('#nw-chart'), { x: rows.map(r => r.date), values: vals, name, color: ['total', 'trading'].includes(k) ? 'var(--accent)' : color, months: !day });
-    nwTiles(all, k, day);
+    $('#nw-note').hidden = !day || !['total', 'cash', 'all'].includes(k); $('#nw-key').hidden = k !== 'all'; $('#nw-day').hidden = true;
+    const before = all[all.length - rows.length - 1] || null;
+    if (k === 'all') { nwDecor(stackChart($('#nw-chart'), rows, !day), rows, before, 'total', day); return; }
+    const chart = wealthChart($('#nw-chart'), { x: rows.map(r => r.date), values: vals, name, color: ['total', 'trading'].includes(k) ? 'var(--accent)' : color, months: !day });
+    nwDecor(chart, rows, before, k, day);
   };
-  // one tile per month or day: green = better, red = worse (for debts, less is better)
-  const nwTiles = (all, k, day) => { const name = NW_SERIES[k][0];
-    const t = all.map((r, i) => ({ r, d: i && r[k] != null && all[i - 1][k] != null ? r[k] - all[i - 1][k] : null })).slice(-12), max = Math.max(1, ...t.map(x => Math.abs(x.d || 0)));
-    $('#nw-tiles').innerHTML = t.map(({ r, d }) => { const good = k === 'debt' ? d < 0 : d > 0, flat = d == null || Math.abs(d) < 1, when = day ? fdate(r.date) : fmonth(r.month); return `<div title="${name}, change ${day ? 'on' : 'in'} ${when}" ${flat ? '' : `style="background:color-mix(in srgb, ${good ? 'var(--s1)' : 'var(--crit)'} ${Math.round(14 + 46 * Math.sqrt(Math.abs(d) / max))}%, transparent)"`}><span>${day ? when.replace(/ \d{4}$/, '') : when.slice(0, 3)}</span><b>${d == null ? '–' : flat ? '=' : signed(d)}</b></div>`; }).join('');
+  // under the chart, one tile per point, right below it: green = better, red = worse (for debts, less is better); text when wide enough.
+  // Behind the chart, each month is lightly green or red as the figure rose or fell. A click on a point or a tile shows what moved.
+  const nwDecor = (chart, rows, before, k, day) => {
+    const strip = $('#nw-tiles'), el = $('#nw-chart'); if (!strip) return; strip.innerHTML = ''; strip.onclick = null;
+    if (!chart || !rows.length) return;
+    const box = el.firstChild, ts = chart.timeScale(), good = d => k === 'debt' ? d < 0 : d > 0, val = r => r?.[k] ?? null;
+    const deltas = rows.map((r, i) => { const p = i ? rows[i - 1] : before; return val(r) != null && val(p) != null ? val(r) - val(p) : null; });
+    const months = []; rows.forEach((r, i) => { const m = r.date.slice(0, 7); if (months.at(-1)?.m === m) months.at(-1).b = i; else months.push({ m, a: i, b: i }); });
+    months.forEach((g, j) => { const end = val(rows[g.b]), start = j ? val(rows[months[j - 1].b]) : val(before); g.d = end != null && start != null ? end - start : null; });
+    const band = document.createElement('div'); band.className = 'nw-band'; box.prepend(band);
+    const place = () => {
+      if (!box.isConnected || !liveCharts.has(chart)) return;
+      const X = i => ts.timeToCoordinate(rows[i].date), xs = rows.map((_, i) => X(i)), seen = xs.map((x, i) => [x, i]).filter(([x]) => x != null);
+      const gap = seen.length > 1 ? (seen.at(-1)[0] - seen[0][0]) / (seen.at(-1)[1] - seen[0][1]) : 60, plot = box.clientWidth - (chart.priceScale('right').width() || 0);
+      band.style.height = (box.clientHeight - (ts.height() || 0)) + 'px';
+      band.innerHTML = months.map(g => { if (g.d == null || Math.abs(g.d) < 1 || xs[g.a] == null) return ''; const l = Math.max(0, xs[g.a] - gap / 2), r = Math.min(plot, xs[g.b] + gap / 2); return r > l ? `<i class="${good(g.d) ? 'up' : 'down'}" style="left:${l.toFixed(1)}px;width:${(r - l).toFixed(1)}px"></i>` : ''; }).join('');
+      const vis = seen.filter(([x]) => x > -gap && x < plot + gap), max = Math.max(1, ...vis.map(([, i]) => Math.abs(deltas[i] || 0))), wide = gap >= 46;
+      strip.classList.toggle('thin', !wide);
+      strip.innerHTML = vis.map(([x, i]) => { const r = rows[i], d = deltas[i], flat = d == null || Math.abs(d) < 1, when = day ? fdate(r.date) : fmonth(r.date.slice(0, 7)), mo = MON[+r.date.slice(5, 7) - 1];
+        return `<button type="button" data-i="${i}" title="${esc(NW_SERIES[k][0])}, ${when}: ${d == null ? '–' : signed(d)}" style="left:${(x - gap / 2 + 1).toFixed(1)}px;width:${Math.max(2, gap - 2).toFixed(1)}px${flat ? '' : `;background:color-mix(in srgb, ${good(d) ? 'var(--s1)' : 'var(--crit)'} ${Math.round(14 + 46 * Math.sqrt(Math.abs(d) / max))}%, transparent)`}">${wide ? `<b>${d == null ? '–' : flat ? '=' : signed(d)}</b>` : ''}</button>`; }).join('');
+    };
+    place(); requestAnimationFrame(place); setTimeout(place, 320);
+    ts.subscribeVisibleLogicalRangeChange(place); ts.subscribeSizeChange(place);
+    strip.onclick = e => { const b = e.target.closest('[data-i]'); if (b) nwDay(rows, +b.dataset.i, before, day); };
+    chart.subscribeClick(p => { if (p.time == null) return; const i = rows.findIndex(r => r.date === timeKey(p.time)); if (i >= 0) nwDay(rows, i, before, day); });
+  };
+  // what moved on that day (or in that month): each part's change, the trading P/L, then the transactions, biggest first
+  const nwDay = async (rows, i, before, day) => {
+    const r = rows[i], p = i ? rows[i - 1] : before, out = $('#nw-day'); if (!out) return;
+    const from = day ? r.date : r.date.slice(0, 7) + '-01', when = day ? fdate(r.date) : fmonth(r.date.slice(0, 7));
+    out.hidden = false; out.innerHTML = `<div class="nd-h"><b>${when}</b></div><div class="empty">Loading…</div>`;
+    let mv; try { mv = await api(`wealth/moves?from=${from}&to=${r.date}`); } catch (e) { out.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    if (out.hidden) return;
+    const d = key => p && r[key] != null && p[key] != null ? r[key] - p[key] : null, net = mv.trades.reduce((a, t) => a + t.dep - t.cw - t.pw, 0), pl = d('trading') != null ? d('trading') - net : null;
+    const parts = ['trading', 'savings', 'cash', 'debt'].map(key => [key, d(key)]).filter(([, v]) => v != null && Math.abs(v) >= 1);
+    const list = [...mv.trades.flatMap(t => [['Deposit to trading', t.dep], ['Capital withdrawn', -t.cw], ['Profit withdrawn', -t.pw]].filter(([, v]) => v).map(([n, v]) => ({ date: t.date, name: n, sub: 'Trading account', v }))),
+      ...mv.entries.map(e => ({ date: e.date, name: e.label || cat(e.category), sub: `${e.label ? cat(e.category) + ' · ' : ''}${e.account}${e.account === 'Amex' ? ', paid at month end' : ''}`, v: -e.mine }))].sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+    const top = day ? 40 : 12, tot = total => total == null ? '' : `<span class="nd-t">Net worth <b class="${total >= 0 ? 'pos' : 'neg'}">${signed(total)}</b></span>`;
+    out.innerHTML = `<div class="nd-h"><b>${when}</b>${tot(d('total'))}<button type="button" class="ghost small" data-x aria-label="Close">×</button></div>
+      <div class="nd-p">${parts.map(([key, v]) => `<span><i style="--c:${NW_SERIES[key][1]}"></i>${NW_SERIES[key][0]} <b class="${(key === 'debt' ? v < 0 : v > 0) ? 'pos' : 'neg'}">${signed(v)}</b></span>`).join('')}${pl != null && Math.abs(pl) >= 1 ? `<span class="nd-pl">Trading P/L <b class="${pl > 0 ? 'pos' : 'neg'}">${signed(pl)}</b></span>` : ''}</div>
+      <div class="nd-l">${list.slice(0, top).map(x => `<div><span>${esc(x.name)}<small class="muted">${day ? '' : sdate(x.date) + ' · '}${esc(x.sub)}</small></span><b class="${x.v > 0 ? 'pos' : ''}">${signed(x.v, 2)}</b></div>`).join('') || '<div class="empty">No transaction</div>'}</div>
+      ${list.length > top ? `<p class="muted tiny">The ${top} biggest of ${list.length} moves</p>` : ''}`;
+    out.querySelector('[data-x]').onclick = () => { out.hidden = true; };
+    out.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
   // All: trading, then savings, then cash stacked on top (the top edge is the net worth); debts, not stacked, as a dotted line
-  // by month: one stacked bar per month; by day: stacked areas
+  // by month: one stacked bar per month; by day: stacked areas. A click on the legend hides or shows a layer.
   const stackChart = (el, rows, bars) => {
-    const P = ['trading', 'savings', 'cash'], sum = (r, n) => P.slice(0, n).reduce((a, p) => a + Math.max(0, r[p] ?? 0), 0);
+    const ALL = ['trading', 'savings', 'cash'], P = ALL.filter(p => !nwHide.has(p)), sum = (r, n) => P.slice(0, n).reduce((a, p) => a + Math.max(0, r[p] ?? 0), 0);
     const parts = P.map((p, n) => ({ name: NW_SERIES[p][0], color: NW_SERIES[p][1], ...(bars ? { bar: true } : { area: true, fill: 0.94, edge: '#061a2e', zero: true }), noLast: true, values: rows.map(r => Math.round(sum(r, n + 1) * 100) / 100), raw: rows.map(r => r[p] ?? null) })).reverse();
-    lineChart(el, { x: rows.map(r => r.date), height: 335, nav: false, range: { from: rows[0].date, to: rows.at(-1).date }, series: [...parts, { name: 'Debts', color: NW_SERIES.debt[1], dotted: true, noLast: true, values: rows.map(r => r.debt ?? null) }] });
-    $('#nw-key').innerHTML = [...P.map(p => [NW_SERIES[p][0], NW_SERIES[p][1], '']), ['Debts (not stacked)', NW_SERIES.debt[1], 'dl']].map(([n, c, d]) => `<span class="${d}"><i style="--c:${c}"></i>${n}</span>`).join('') + `<span class="muted">${bars ? 'Top of each bar' : 'Top edge'} = net worth</span>`;
+    const debt = nwHide.has('debt') ? [] : [{ name: 'Debts', color: NW_SERIES.debt[1], dotted: true, noLast: true, values: rows.map(r => r.debt ?? null) }];
+    const key = $('#nw-key');
+    key.innerHTML = [...ALL.map(p => [p, NW_SERIES[p][0], '']), ['debt', 'Debts (not stacked)', 'dl']].map(([k, n, d]) => `<button type="button" data-h="${k}" class="${d}${nwHide.has(k) ? ' off' : ''}" aria-pressed="${!nwHide.has(k)}" title="${nwHide.has(k) ? 'Show' : 'Hide'} ${n.replace(/ \(.*/, '')}"><i style="--c:${NW_SERIES[k][1]}"></i>${n}</button>`).join('') + `<span class="muted">${P.length === ALL.length ? `${bars ? 'Top of each bar' : 'Top edge'} = net worth` : 'Click a name to hide or show it'}</span>`;
+    key.onclick = e => { const b = e.target.closest('[data-h]'); if (!b) return; const k = b.dataset.h; nwHide.has(k) ? nwHide.delete(k) : nwHide.add(k); draw(); };
+    return lineChart(el, { x: rows.map(r => r.date), height: 335, nav: false, range: { from: rows[0].date, to: rows.at(-1).date }, series: [...parts, ...debt] });
   };
   draw(); routes.patrimoine.redraw = draw;
   const pick = (id, key, set) => { $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; set(b.dataset[key]); $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); draw(); }; };
