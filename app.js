@@ -1183,6 +1183,9 @@ async function openLog(focus = 'amount') {
   logDate = logDate || today();
   await fillLog(focus);
 }
+// one day back or forward in the Log, never past today
+function stepLog(n) { const d = new Date(logDate + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); const k = d.toISOString().slice(0, 10); if (k > today()) return; logDate = k; fillLog(); }
+document.addEventListener('keydown', e => { const dr = document.getElementById('logdrawer'); if (!dr || dr.hidden || PHONE.matches || e.altKey || e.ctrlKey || e.metaKey || !['ArrowLeft', 'ArrowRight'].includes(e.key) || e.target.closest?.('input, select, textarea, [contenteditable]')) return; e.preventDefault(); stepLog(e.key === 'ArrowLeft' ? -1 : 1); });
 function closeLog() { const d = document.getElementById('logdrawer'); if (d) d.hidden = true; document.body.classList.remove('drawer-open'); }
 async function fillLog(focus) {
   if (PHONE.matches) return fillQuick(focus);
@@ -1191,7 +1194,7 @@ async function fillLog(focus) {
   const cur = day.current || {}, bud = mo.entries.filter(e => e.date === k), tot = tr.reduce((a, t) => a + t.amount, 0);
   box.innerHTML = `
     <div class="drawer-head"><div><div class="eyebrow">Log</div><h2>${k === today() ? 'Today' : fdate(k)}</h2></div>
-      <input type="date" id="lg-date" value="${k}" max="${today()}"><button class="icon close" title="Close (Esc)" onclick="closeLog()">✕</button></div>
+      <div class="lg-nav"><button type="button" class="icon" data-step="-1" title="Previous day (←)">‹</button><input type="date" id="lg-date" value="${k}" max="${today()}"><button type="button" class="icon" data-step="1" title="Next day (→)" ${k >= today() ? 'disabled' : ''}>›</button></div><button class="icon close" title="Close (Esc)" onclick="closeLog()">✕</button></div>
     <section><h3>Trading</h3>
       <form class="form" id="lg-trade">
         <label class="field">P/L (€)<input name="amount" inputmode="decimal" required size="8" placeholder="e.g. 12.50"></label>
@@ -1217,6 +1220,7 @@ async function fillLog(focus) {
       <div class="lg-list">${bud.map(e => `<div><span>${esc(cat(e.category))}<small class="muted"> · ${esc(e.account)}${e.label ? ' · ' + esc(e.label) : ''}${e.full != null ? ' · mine ' + eur(Math.abs(e.amount), 2) : ''}</small></span><b class="num ${e.amount < 0 ? 'pos' : ''}">${e.amount < 0 ? '+' : ''}${eur(Math.abs(e.full ?? e.amount), 2)}</b>${e.source === 'regul' ? '<span class="muted tiny">auto</span>' : `<button class="icon" title="Delete" data-db="${e.id}">✕</button>`}</div>`).join('') || '<div class="muted tiny">No transaction this day</div>'}</div></section>`;
   const q = s => box.querySelector(s), after = async (msg, f) => { toast(msg); kpiAt = 0; await fillLog(f); render(); };
   q('#lg-date').onchange = e => { if (e.target.value) { logDate = e.target.value; fillLog(); } };
+  box.querySelectorAll('.lg-nav [data-step]').forEach(b => b.onclick = () => stepLog(+b.dataset.step));
   q('#lg-trade').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); b.amount = clean(b.amount); b.date = k; try { await api('trades', { method: 'POST', body: b }); await after('Trade added', 'amount'); } catch (err) { toast(err.message); } };
   q('#lg-day').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); for (const x of ['unrealised_loss', 'deposit', 'capital_withdrawal', 'profit_withdrawal']) b[x] = clean(b[x]); b.date = k; try { await api('day-inputs/' + k, { method: 'PUT', body: b }); await after('Day saved', null); } catch (err) { toast(err.message); } };
   q('#lg-bud').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); let a = Math.abs(Number(clean(b.amount))); if (b.kind === 'inc') a = -a; b.amount = a; b.date = k; try { await api('budget', { method: 'POST', body: b }); await after('Transaction added', 'budget'); } catch (err) { toast(err.message); } };
