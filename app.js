@@ -1184,6 +1184,7 @@ async function openLog(focus = 'amount') {
   await fillLog(focus);
 }
 // one day back or forward in the Log, never past today
+const logLabel = k => k === today() ? 'Today' : k === dayBefore(today()) ? 'Yesterday' : new Date(k + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(k.slice(0, 4) !== today().slice(0, 4) && { year: 'numeric' }) });
 function stepLog(n) { const d = new Date(logDate + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); const k = d.toISOString().slice(0, 10); if (k > today()) return; logDate = k; fillLog(); }
 document.addEventListener('keydown', e => { const dr = document.getElementById('logdrawer'); if (!dr || dr.hidden || PHONE.matches || e.altKey || e.ctrlKey || e.metaKey || !['ArrowLeft', 'ArrowRight'].includes(e.key) || e.target.closest?.('input, select, textarea, [contenteditable]')) return; e.preventDefault(); stepLog(e.key === 'ArrowLeft' ? -1 : 1); });
 function closeLog() { const d = document.getElementById('logdrawer'); if (d) d.hidden = true; document.body.classList.remove('drawer-open'); }
@@ -1193,8 +1194,8 @@ async function fillLog(focus) {
   const [day, tr, meta, mo] = await Promise.all([api('day-inputs/' + k), api(`trades?from=${k}&to=${k}`), api('budget/meta'), api('budget/month/' + k.slice(0, 7))]);
   const cur = day.current || {}, bud = mo.entries.filter(e => e.date === k), tot = tr.reduce((a, t) => a + t.amount, 0);
   box.innerHTML = `
-    <div class="drawer-head"><div><div class="eyebrow">Log</div><h2>${k === today() ? 'Today' : fdate(k)}</h2></div>
-      <div class="lg-nav"><button type="button" class="icon" data-step="-1" title="Previous day (←)">‹</button><input type="date" id="lg-date" value="${k}" max="${today()}"><button type="button" class="icon" data-step="1" title="Next day (→)" ${k >= today() ? 'disabled' : ''}>›</button></div><button class="icon close" title="Close (Esc)" onclick="closeLog()">✕</button></div>
+    <div class="drawer-head"><div><div class="eyebrow">Log</div><div class="lg-nav"><button type="button" class="icon" data-step="-1" title="Previous day (←)">‹</button><h2 title="${fdate(k)}">${logLabel(k)}</h2><button type="button" class="icon" data-step="1" title="Next day (→)" ${k >= today() ? 'disabled' : ''}>›</button></div></div>
+      <span class="lg-cal"><button type="button" class="icon" id="lg-pick" title="Pick a date"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></button><input type="date" id="lg-date" value="${k}" max="${today()}" tabindex="-1" aria-label="Date"></span><button class="icon close" title="Close (Esc)" onclick="closeLog()">✕</button></div>
     <section><h3>Trading</h3>
       <form class="form" id="lg-trade">
         <label class="field">P/L (€)<input name="amount" inputmode="decimal" required size="8" placeholder="e.g. 12.50"></label>
@@ -1221,6 +1222,7 @@ async function fillLog(focus) {
   const q = s => box.querySelector(s), after = async (msg, f) => { toast(msg); kpiAt = 0; await fillLog(f); render(); };
   q('#lg-date').onchange = e => { if (e.target.value) { logDate = e.target.value; fillLog(); } };
   box.querySelectorAll('.lg-nav [data-step]').forEach(b => b.onclick = () => stepLog(+b.dataset.step));
+  q('#lg-pick').onclick = () => { const i = q('#lg-date'); try { i.showPicker(); } catch { i.focus(); i.click(); } };
   q('#lg-trade').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); b.amount = clean(b.amount); b.date = k; try { await api('trades', { method: 'POST', body: b }); await after('Trade added', 'amount'); } catch (err) { toast(err.message); } };
   q('#lg-day').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); for (const x of ['unrealised_loss', 'deposit', 'capital_withdrawal', 'profit_withdrawal']) b[x] = clean(b[x]); b.date = k; try { await api('day-inputs/' + k, { method: 'PUT', body: b }); await after('Day saved', null); } catch (err) { toast(err.message); } };
   q('#lg-bud').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); let a = Math.abs(Number(clean(b.amount))); if (b.kind === 'inc') a = -a; b.amount = a; b.date = k; try { await api('budget', { method: 'POST', body: b }); await after('Transaction added', 'budget'); } catch (err) { toast(err.message); } };
@@ -1249,7 +1251,7 @@ async function fillQuick(focus) {
     const y = box.scrollTop, T = quick.tab, value = Number(quick.amount.replace(',', '.')) || 0, trade = T === 'trade', minus = trade ? quick.plus : false, shown = `${trade ? (minus ? '−' : '+') : quick.plus ? '+' : ''}€${quick.amount || '0'}`;
     const list = trade ? tr.map(t => [t.instrument || '–', '', signed(t.amount, 2), cls(t.amount), t.source === 'manual' && 'dt', t.id]) : bud.map(e => [cat(e.category), [e.account, e.label].filter(Boolean).join(' · '), (e.amount < 0 ? '+' : '') + eur(Math.abs(e.full ?? e.amount), 2), e.amount < 0 ? 'pos' : '', e.source !== 'regul' && 'db', e.id]);
     box.innerHTML = `<div class="qk">
-      <div class="qk-h">${chip('day', today(), 'Today', k === today())}${chip('day', yest, 'Yesterday', k === yest)}<label class="qk-c qk-d${k !== today() && k !== yest ? ' on' : ''}">${k !== today() && k !== yest ? sdate(k) : 'Other'}<input type="date" id="qk-date" value="${k}" max="${today()}" aria-label="Date"></label><button type="button" class="icon close" aria-label="Close">✕</button></div>
+      <div class="qk-h"><button type="button" class="qk-c qk-ar" data-step="-1" aria-label="Previous day">‹</button><label class="qk-c qk-d on">${logLabel(k)}<input type="date" id="qk-date" value="${k}" max="${today()}" aria-label="Pick a date"></label><button type="button" class="qk-c qk-ar" data-step="1" aria-label="Next day" ${k >= today() ? 'disabled' : ''}>›</button><button type="button" class="icon close" aria-label="Close">✕</button></div>
       <div class="qk-t">${[['expense', 'Expense'], ['trade', 'Trade'], ['day', 'Day']].map(([v, t]) => `<button type="button" data-tab="${v}" class="${v === T ? 'on' : ''}">${t}</button>`).join('')}</div>
       ${T === 'day' ? `<form class="form" id="qk-day">
         <label class="field">Unrealised loss (€)<input name="unrealised_loss" inputmode="decimal" value="${cur.unrealised_loss ?? ''}" placeholder="${day.carriedUnrealised}"></label>
@@ -1286,6 +1288,7 @@ async function fillQuick(focus) {
   box.onclick = async e => {
     const b = e.target.closest('button'); if (!b || b.disabled || quick.busy) return; const d = b.dataset;
     if (b.classList.contains('close')) return closeLog();
+    if (d.step) return stepLog(+d.step);
     if (d.k) return press(d.k); if (d.cat) return setCat(d.cat);
     if (d.acc) { quick.account = d.acc; quick.picked = true; return draw(); }
     if (d.ins !== undefined) { quick.instrument = d.ins; return draw(); }

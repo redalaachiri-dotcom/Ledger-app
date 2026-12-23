@@ -1399,9 +1399,14 @@ body.zoom-on { overflow: hidden; }
 .fl b.pos { color: var(--pos); } .fl b.neg { color: var(--neg); }
 .f1 small + .seg { margin-top: 8px; }
 
-/* Log drawer: step through the days */
-.lg-nav { display: flex; align-items: center; gap: 4px; margin-left: auto; }
-.lg-nav .icon { width: 34px; height: 34px; font-size: 22px; line-height: 1; } .lg-nav .icon:disabled { opacity: .3; cursor: default; }
+/* Log drawer: ‹ day › on one line, calendar to jump */
+.lg-nav { display: flex; align-items: center; gap: 2px; margin-left: -10px; }
+.lg-nav h2 { white-space: nowrap; margin: 0 !important; min-width: 0; }
+.lg-nav .icon { width: 34px; height: 34px; font-size: 24px; line-height: 1; color: var(--ink-2); } .lg-nav .icon:disabled { opacity: .25; cursor: default; }
+.lg-cal { position: relative; } .lg-cal .icon { color: var(--ink-2); }
+.lg-cal input { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+.qk .qk-ar { width: 44px; padding: 0; font-size: 22px; } .qk .qk-ar:disabled { opacity: .3; }
+.qk .qk-h .qk-d { flex: 0 1 auto; min-width: 0; }
 
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
