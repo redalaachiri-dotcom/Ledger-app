@@ -811,7 +811,7 @@ routes[''] = async function dashboard() {
 
   // ---- equity now: real-time inside the arc, equity under it; beside the page, or above the hero when there is no rail
   $('#eq-now').innerHTML = `<div class="eq-arc">${equityArc(k)}<div><b class="big">${eur(k.realtime)}</b><span class="label">Real-time equity</span></div></div>
-    <div class="stats"><div><span class="label">Equity</span><b>${eur(k.equity)}</b></div><div><span class="label">Capital</span><b>${eur(k.capital)}</b></div></div>`;
+    <div class="stats"><div><span class="label">Capital</span><b>${eur(k.capital)}</b></div><div title="Real-time equity − capital"><span class="label">Profit</span><b class="${k.realtime - k.capital < 0 ? 'neg' : 'pos'}">${signed(k.realtime - k.capital)}</b></div></div>`;
   $('#eq-now').title = `Equity − unrealised loss (${eur(k.unrealised)}) = real-time equity`;
   const narrow = matchMedia('(max-width: 1240px)'), box0 = $('#eq-now'), rail = view.querySelector('.rail'), seat = () => { if (!box0.isConnected) return narrow.removeEventListener('change', seat); if (narrow.matches) $('#hero').before(box0); else rail.prepend(box0); };
   narrow.addEventListener('change', seat); seat();
