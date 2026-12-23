@@ -604,7 +604,7 @@ function bloom(el, rays, { ox = 0.5, oy = 0.5, rx = 0.42, ry = 0.42, bend = 0, s
   if (!el || !rays.length) return;
   const cv = el.querySelector('canvas') || el.appendChild(document.createElement('canvas')); cv.className = 'viz';
   let w = 0, h = 0, on = -1, seg = -1, pts = [];
-  const rim = () => Math.min(w, h) / 2 - 24; // radius of the ring
+  const rim = () => Math.min(w, h) / 2 - 34; // radius of the ring, with room for the month names
   const seed = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
   const draw = () => {
     w = el.clientWidth; h = el.clientHeight; if (!w || !h) return;
@@ -613,7 +613,7 @@ function bloom(el, rays, { ox = 0.5, oy = 0.5, rx = 0.42, ry = 0.42, bend = 0, s
     if (ring) { g.font = '400 11px "Cascadia Mono", Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
       ring.forEach((m, k) => { const pad = Math.min(0.012, (m.a0 - m.a1) / 5), mid = (m.a0 + m.a1) / 2, len = (m.a0 - m.a1) * rim();
         g.beginPath(); g.arc(x0, y0, rim(), -m.a0 + pad, -m.a1 - pad); g.lineWidth = k === seg ? 9 : 6; g.strokeStyle = m.last ? '#f4d77a' : m.tone === 'down' ? '#e5484d' : '#2fbf71'; g.globalAlpha = k === seg || m.last ? 1 : 0.75; g.stroke(); g.globalAlpha = 1;
-        g.fillStyle = k === seg || m.last ? '#eaf4ff' : '#8fb3d1'; if (len > 8) g.fillText(len > 27 ? m.label : m.label[0], x0 + Math.cos(mid) * (rim() + (len > 27 ? 21 : 15)), y0 - Math.sin(mid) * (rim() + 14)); }); }
+        g.fillStyle = k === seg || m.last ? '#eaf4ff' : '#8fb3d1'; if (len > 27) g.fillText(m.label, x0 + Math.cos(mid) * (rim() + 21), y0 - Math.sin(mid) * (rim() + 14)); }); }
     const glow = g.createRadialGradient(x0, y0, 0, x0, y0, Math.min(w, h) * 0.3); glow.addColorStop(0, 'rgba(77,163,255,.4)'); glow.addColorStop(1, 'rgba(77,163,255,0)'); g.fillStyle = glow; g.fillRect(0, 0, w, h);
     rays.forEach((q, k) => {
       const at = (r, a = q.a) => [x0 + Math.cos(a) * r * R[0], y0 - Math.sin(a) * r * R[1]], [x, y] = at(q.r), hot = k === on || q.last, rgb = q.tone === 'down' ? '240,113,74' : '53,219,232';
@@ -778,7 +778,7 @@ function targetLine(series, restart) {
 }
 
 let dashView = 'real', dashRange = 'Since restart', curveRange = 'Since restart', eqRange = 'Since restart';
-const RT_MODES = { monthly: 'Month', yearly: 'Year', total: 'Total' };
+const RT_MODES = { monthly: 'Month', yearly: 'Year', total: 'Total' }, RT_NAMES = { monthly: 'Avg return per month', yearly: 'Avg return per year', total: 'Total return' }, RT_SHORT = { monthly: '/ month', yearly: '/ year', total: 'total' };
 let acctOpen = null; // line of the account gauge shown in full
 let rtMode = RT_MODES[localStorage.getItem('rtMode')] ? localStorage.getItem('rtMode') : 'total';
 routes[''] = async function dashboard() {
@@ -825,9 +825,9 @@ routes[''] = async function dashboard() {
     const kept = rt && h && h.gain > 0 ? rt.gain / h.gain : null, off = dd.now < -0.5;
     $('#hero').innerHTML = `<span class="tag ${off ? 'bad' : 'on'}" title="Highest real P/L: ${signed(dd.pk)} on ${fdate(dd.pkD)}">${off ? `${signed(dd.now)} from peak` : 'At peak'}</span>
       <div class="top"><div class="bloom" id="bloom"></div><div class="fig"><div class="fh" title="Over ${ses.length} sessions. In the drawing, a ray is a session and a dot is a trade; the longer the ray, the higher the real P/L.">${yearButtons('range', d.cycle, dashRange).replace('class="seg"', 'class="seg sm"')}</div>
-        <div class="f2"><div class="f1">${levelGauge((real - lo) / (hi - lo), real < 0 ? 'neg' : 'accent', 'Between the lowest and the highest point of the period')}<div><b class="big ${cls(real)}">${signed(real)}</b><small>Real P/L<u title="Change since Monday ${fdate(monday)}">${signed(wk)} this week</u></small></div></div>
-          <div class="f1">${levelGauge(kept, 'ink-2', 'Part of the closed gains left after the unrealised loss')}<div><b class="big" title="Money-weighted return">${rate(rt)}</b><div class="seg sm" id="rt-mode">${Object.entries(RT_MODES).map(([m, t]) => `<button data-m="${m}" class="${m === rtMode ? 'on' : ''}">${t}</button>`).join('')}</div></div></div></div>
-        <div class="fl"><span title="Without the unrealised loss: realised P/L and its money-weighted return">Closed trades only<br><b>${signed(rs.realised.at(-1) ?? 0)}</b> · ${rate(h)}</span>
+        <div class="f2"><div class="f1"><div><b class="big ${cls(real)}">${signed(real)}</b><small>Real P/L<u class="${cls(wk)}" title="Change since Monday ${fdate(monday)}">${signed(wk)} this week</u></small></div></div>
+          <div class="f1"><div><b class="big" title="Money-weighted return${kept != null ? `. ${pct(kept, 0)} of the closed gains are left after the unrealised loss` : ''}">${rate(rt)}</b><small>${RT_NAMES[rtMode]}</small><div class="seg sm" id="rt-mode">${Object.entries(RT_MODES).map(([m, t]) => `<button data-m="${m}" class="${m === rtMode ? 'on' : ''}">${t}</button>`).join('')}</div></div></div></div>
+        <div class="fl"><span title="Without the unrealised loss: realised P/L of the period (closed trades) and its money-weighted return">Realised P/L<br><b class="${cls(rs.realised.at(-1) ?? 0)}">${signed(rs.realised.at(-1) ?? 0)}</b> · ${rate(h)} <span class="muted">${RT_SHORT[rtMode]}</span></span>
           <button class="wave" onclick="openLive()" title="Full screen for a trading session. The wave is the P/L of the last ${last.length} sessions."><svg viewBox="0 0 ${Math.max(1, last.length) * 3} 24" preserveAspectRatio="none" aria-hidden="true">${last.map((s, i) => { const v = Math.max(1, Math.sqrt(Math.abs(s.r.pl) / mx) * 11); return `<line x1="${i * 3 + 1}" x2="${i * 3 + 1}" y1="${12 - v}" y2="${12 + v}" stroke="var(--${s.r.pl < 0 ? 'neg' : 's1'})"/>`; }).join('')}</svg>LIVE</button></div></div></div>`;
     $('#rt-mode').onclick = e => { const b = e.target.closest('button'); if (!b) return; rtMode = b.dataset.m; localStorage.setItem('rtMode', rtMode); drawHero(); };
     // the fan turns clockwise with time, from the lower left, over the top, to the lower right; the ring gives the months
