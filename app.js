@@ -1796,14 +1796,75 @@ function loanList(owed, date, before, payments, typed) {
 // month by month from the last statement. The extra starts next month, goes to the highest rate first, then moves to the next debt; finished instalments are not reused.
 function payoff(loans, date, extra) {
   const first = +date.slice(8) < 10 ? date.slice(0, 7) : addMonths(date.slice(0, 7), 1), from = addMonths(today().slice(0, 7), 1);
-  const st = loans.map(l => ({ ...l, left: l.remaining, end: null, interest: 0 })), order = [...st].sort((a, b) => b.rate - a.rate || a.left - b.left);
+  const st = loans.map(l => ({ ...l, left: l.remaining, end: null, interest: 0 })), order = [...st].sort((a, b) => b.rate - a.rate || a.left - b.left); st.total = {}; // what is left of all the debts at the end of each month
   for (let n = 0; n < 600 && st.some(l => l.left > 0); n++) {
     const m = addMonths(first, n); let pool = m >= from ? extra : 0;
     for (const l of st) if (l.left > 0) { const i = l.left * l.rate; l.interest += i; l.left = Math.max(0, l.left + i - l.pay); }
     for (const l of order) if (l.left > 0 && pool > 0) { const x = Math.min(pool, l.left); l.left -= x; pool -= x; }
     for (const l of st) if (l.left < 0.005 && !l.end) { l.left = 0; l.end = m; }
+    st.total[m] = st.reduce((a, l) => a + l.left, 0);
   }
   return st;
+}
+
+// Net worth › Debts: someone pushes a rock up a mountain. Rock = what is left to repay, way up = share already repaid, one flag per debt at the point reached when it ends.
+// full: everything borrowed (debts paid off since the first statement included), left: what remains, st: result of payoff()
+function climbScene(el, full, left, st) {
+  const W = el.clientWidth; if (!W || !(full > 0)) return;
+  const ph = W < 480, H = ph ? 380 : 430, done = Math.min(1, Math.max(0, 1 - left / full)), f = a => a.map(v => v.toFixed(1)).join(' ');
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647; // always the same mountain
+  const A = [ph ? 104 : 170, H - 84], B = [W - (ph ? 44 : 70), ph ? 146 : 118], dx = B[0] - A[0], dy = B[1] - A[1], len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len, on = t => [A[0] + dx * t, A[1] + dy * t];
+  const S = ph ? 41 : 61, rho = 0.7 + 0.3 * Math.sqrt(left / full), R = S * rho, P = on(done), q = (u, v) => [P[0] + (u * ux + v * uy) * S, P[1] + (u * uy - v * ux) * S]; // u along the slope, v away from it, the climber's size does not change
+  // ---- sky and mountain
+  let s = `<defs><radialGradient id="cl-sky" cx="38%" cy="42%" r="75%"><stop stop-color="#3b7fb8"/><stop offset=".45" stop-color="#0f3a63"/><stop offset="1" stop-color="#04182b"/></radialGradient><linearGradient id="cl-mt" x2=".5" y2="1"><stop stop-color="#1d4a74"/><stop offset=".35" stop-color="#0c2a48"/><stop offset="1" stop-color="#031526"/></linearGradient><radialGradient id="cl-ro" cx="32%" cy="26%" r="85%"><stop stop-color="#b9d6ee"/><stop offset=".3" stop-color="#5d8db5"/><stop offset=".65" stop-color="#1f4a72"/><stop offset="1" stop-color="#061a2e"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#cl-sky)"/>`;
+  for (let k = 0; k < 34; k++) s += `<circle cx="${(rnd() * W).toFixed(1)}" cy="${(rnd() * H * 0.5).toFixed(1)}" r="${(0.5 + rnd() * 0.8).toFixed(1)}" fill="#cfe6fb" opacity="${(0.15 + rnd() * 0.4).toFixed(2)}"/>`;
+  s += `<path d="M0 ${H * 0.72}L${W * 0.12} ${H * 0.6}L${W * 0.22} ${H * 0.66}L${W * 0.38} ${H * 0.5}L${W * 0.5} ${H * 0.58}L${W} ${H * 0.3}V${H}H0Z" fill="#0d3154" opacity=".55"/>`;
+  const ridge = []; for (let k = -26; k <= 46; k++) { const [x, y] = on(k / 46); ridge.push([x, y + (rnd() - 0.35) * 5]); } ridge.push([W + 10, ridge.at(-1)[1] + 34]);
+  s += `<path d="M${ridge.map(f).join('L')}V${H + 200}H${ridge[0][0].toFixed(1)}Z" fill="url(#cl-mt)"/>`;
+  for (let k = 0; k < (ph ? 46 : 90); k++) { const [x, y0] = on(rnd() * 1.25 - 0.25), d = 8 + rnd() * rnd() * H * 0.7, l = 14 + rnd() * 46, a = [l * ux + rnd() * 6, l * uy + rnd() * 8], b = [l * 0.4, rnd() * 10 - l * 0.05], c = rnd() > 0.45 ? '#6fa6d2' : '#020e1a', w = 0.7 + rnd() * 1.2;
+    if (y0 + d < H + 10) s += `<path d="M${f([x, y0 + d])}l${f(a)}l${f(b)}" fill="none" stroke="${c}" stroke-opacity="${Math.max(0.04, 0.34 * (1 - d / (H * 0.75)) + 0.05).toFixed(2)}" stroke-width="${w.toFixed(1)}"/>`; }
+  s += `<path class="to" d="M${f(P)}L${f(B)}"/><path class="way" d="M${f(A)}L${f(P)}"/>`;
+  // ---- rock and climber
+  if (left > 0.5) {
+    const C = [P[0] + uy * R, P[1] - ux * R], edge = Array.from({ length: 26 }, (_, k) => { const t = k / 26 * 2 * Math.PI, r = R * (1 + (rnd() - 0.5) * 0.07); return [C[0] + Math.cos(t) * r, C[1] + Math.sin(t) * r]; }), rock = 'M' + edge.map(f).join('L') + 'Z', sh0 = q(0.1, 0);
+    s += `<ellipse cx="${sh0[0]}" cy="${sh0[1]}" rx="${R * 0.8}" ry="${R * 0.12}" fill="#010a14" opacity=".6" transform="rotate(${Math.atan2(uy, ux) * 180 / Math.PI} ${f(sh0)})"/><clipPath id="cl-cp"><path d="${rock}"/></clipPath><path d="${rock}" fill="url(#cl-ro)" stroke="#8fb9dc" stroke-opacity=".35"/><g clip-path="url(#cl-cp)">`;
+    for (let k = 0; k < 34; k++) { const t = rnd() * 6.28, d = Math.sqrt(rnd()) * R, l = R * (0.12 + rnd() * 0.3), a = -0.6 + rnd() * 1.2; s += `<path d="M${f([C[0] + Math.cos(t) * d, C[1] + Math.sin(t) * d])}l${f([Math.cos(a) * l, Math.sin(a) * l])}l${f([l * 0.35, l * (rnd() - 0.3) * 0.8])}" fill="none" stroke="${rnd() > 0.5 ? '#e4f1fc' : '#03111f'}" stroke-opacity="${(0.12 + rnd() * 0.25).toFixed(2)}" stroke-width="${(0.7 + rnd()).toFixed(1)}"/>`; }
+    s += '</g>';
+    // hands on the rock, at a height that follows its size; the body keeps its pose, moved closer when the rock is smaller
+    const hold = v => [-Math.sqrt(Math.max(0, rho * rho - (v - rho) ** 2)), v], h1 = hold(1.36 * rho), h2 = hold(1.6 * rho), mv = h1[0] + 0.93, m = a => [a[0] + mv, a[1]];
+    const bend = (a, b, l1, l2) => { const d = Math.min(l1 + l2 - 0.01, Math.hypot(b[0] - a[0], b[1] - a[1])), t = Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)))); return [a[0] + Math.cos(t) * l1, a[1] + Math.sin(t) * l1]; };
+    // a limb: two circles and the skin between them
+    const limb = (a, ra, b, rb) => { const p1 = q(...a), p2 = q(...b), r1 = ra * S, r2 = rb * S, d = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), t0 = Math.atan2(p2[1] - p1[1], p2[0] - p1[0]), al = Math.acos(Math.max(-1, Math.min(1, (r1 - r2) / d))), o = [];
+      for (let k = 0; k <= 12; k++) { const t = t0 + al + (2 * Math.PI - 2 * al) * k / 12; o.push([p1[0] + Math.cos(t) * r1, p1[1] + Math.sin(t) * r1]); }
+      for (let k = 0; k <= 12; k++) { const t = t0 - al + 2 * al * k / 12; o.push([p2[0] + Math.cos(t) * r2, p2[1] + Math.sin(t) * r2]); } return `<path d="M${o.map(f).join('L')}Z"/>`; };
+    const L = (a, ra, b, rb) => limb(m(a), ra, m(b), rb), hip = [-2, 0.86], sh = [-1.42, 1.36], hd = [-1.17, 1.58], shm = m(sh), e1 = bend(shm, h1, 0.41, 0.39), e2 = bend(shm, h2, 0.36, 0.42), g0 = q(...m([-2.4, 1.6])), g1 = q(...m([-1.4, 0.2]));
+    const part = (fill, ...l) => `<g fill="${fill}">${l.join('')}</g>`, line = (a, b, c, w = 0.03, col = '#03111f', o = 0.5) => `<path d="M${f(q(...m(a)))}Q${f(q(...m(b)))} ${f(q(...m(c)))}" fill="none" stroke="${col}" stroke-opacity="${o}" stroke-width="${(w * S).toFixed(1)}" stroke-linecap="round"/>`, fold = (a, b, c) => line(a, b, c, 0.025, '#7fb0d8', 0.45);
+    s += `<linearGradient id="cl-bo" gradientUnits="userSpaceOnUse" x1="${g0[0]}" y1="${g0[1]}" x2="${g1[0]}" y2="${g1[1]}"><stop stop-color="#c4def3"/><stop offset=".35" stop-color="#5f90b9"/><stop offset=".7" stop-color="#1d476e"/><stop offset="1" stop-color="#0a2540"/></linearGradient>`
+      + part('#0d2c4b', limb(shm, 0.12, e2, 0.085), limb(e2, 0.085, h2, 0.05))
+      + part('#123a5e', L(hip, 0.2, [-2.5, 0.5], 0.115), L([-2.5, 0.5], 0.12, [-2.72, 0.32], 0.1), L([-2.72, 0.32], 0.1, [-3.02, 0.1], 0.045), L([-3.04, 0.07], 0.05, [-2.8, 0.04], 0.04))
+      + part('url(#cl-bo)', L(hip, 0.21, [-1.38, 0.74], 0.13), L([-1.38, 0.74], 0.125, [-1.48, 0.44], 0.105), L([-1.48, 0.44], 0.105, [-1.62, 0.1], 0.05), L([-1.65, 0.07], 0.05, [-1.4, 0.04], 0.04), L(hip, 0.17, [-1.72, 1.12], 0.17), L([-1.74, 1.1], 0.17, [-1.47, 1.33], 0.215), L(sh, 0.11, hd, 0.08))
+      + line([-1.98, 1.02], [-1.72, 1.13], [-1.5, 1.2]) + line([-1.72, 1.3], [-1.6, 1.2], [-1.6, 1.12])
+      + `<path fill="#0b2a49" d="M${[[-2.12, 1.06], [-1.8, 1.08], [-1.62, 0.94], [-1.5, 0.66], [-1.72, 0.56], [-1.88, 0.62], [-1.98, 0.4], [-2.08, 0.54], [-2.24, 0.36], [-2.36, 0.58]].map(a => f(q(...m(a)))).join('L')}Z"/>`
+      + fold([-2.08, 1.02], [-2.1, 0.8], [-2.2, 0.5]) + fold([-1.92, 1.04], [-1.9, 0.85], [-1.95, 0.55]) + fold([-1.76, 1.04], [-1.66, 0.85], [-1.68, 0.64])
+      + part('#0a2239', L(hd, 0.125, [-1.11, 1.62], 0.105)) + line([-1.24, 1.68], [-1.14, 1.75], [-1.04, 1.7], 0.03, '#a9d2f3', 0.7)
+      + part('url(#cl-bo)', limb(m([-1.44, 1.36]), 0.15, e1, 0.095), limb(e1, 0.09, h1, 0.052), limb(h1, 0.06, [h1[0] + 0.03, h1[1] + 0.1], 0.032));
+  }
+  // ---- flags. A label takes the first free place around its flag; none left: the flag alone, its tooltip says the rest
+  const ends = st.filter(l => l.end).sort((a, b) => a.end.localeCompare(b.end)), open = st.filter(l => !l.end), top = left > 0.5 && (1 - done) * len < 2.4 * R ? 2 * R + 28 : ph ? 58 : 64, sub = open.length ? `${open.length === 1 ? open[0].label : `${open.length} debts`}: no date` : ends.length ? fmonth(ends.at(-1).end) : '';
+  const wide = (...t) => Math.max(...t.map(x => x.length)) * (ph ? 6.7 : 7.4), C0 = [P[0] + uy * R, P[1] - ux * R], used = [[0, 0, ph ? 150 : 230, ph ? 72 : 96], [W - 190, H - 62, W, H], [B[0] - 14 - wide('Debt-free ', sub), B[1] - top - 8, B[0] + 24, B[1] - top + 32], ...(left > 0.5 ? [[C0[0] - R * 2.6, C0[1] - R, C0[0] + R, C0[1] + R]] : [])];
+  const texts = [used[0], used[1], used[2]], roof = B[1] - top + 12; // no flag higher than the last one
+  const free = b => b[0] > 4 && b[2] < W - 4 && b[1] > 4 && b[3] < H - 4 && !used.some(u => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1]);
+  const clear = (x, y, h) => !texts.some(u => x > u[0] - 3 && x < u[2] + 3 && y - h - 4 < u[3] && y > u[1]); // a pole never crosses a label
+  for (const l of ends) {
+    const t = Math.min(1, 1 - st.total[l.end] / full), [x, y] = on(t), w = wide(l.label, fmonth(l.end)), near = (t - done) * len < R + 8 && left > 0.5 ? 2 * R + 12 : 0, ground = xx => A[1] + (xx - A[0]) * dy / dx;
+    let best = null;
+    for (const h of [near || 54, 78, 102, 126]) for (const right of [true, false]) { if (best || h < near || y - h < roof || !clear(x, y, h)) continue; const x0 = right ? x + 18 : x - 8 - w, b = [x0, y - h - 8, x0 + w, y - h + 24]; if (free(b) && (!right || b[3] < ground(b[2]) - 2)) best = { h, b, x: right ? x0 : x - 8, a: right ? 'start' : 'end', y: y - h + 5 }; }
+    if (!best) { const b = [x - 4, y + 14, x - 4 + w, y + 48]; if (free(b)) best = { h: 0, b, x: x - 4, a: 'start', y: y + 28 }; }
+    const h = best?.h || [near, 34, 24].find(k => k && clear(x, y, k)) || 16; if (best) { used.push(best.b); texts.push(best.b); } used.push([x - 2, y - h, x + 2, y], [x - 3, y - h, x + 14, y - h + 10]);
+    s += `<g class="fl" data-tip="${esc(`${l.label}: paid off in ${fmonth(l.end)}\n${pct(t, 0)} of the climb`)}"><path class="po" d="M${f([x, y])}v${-h}"/><path class="fa" d="M${f([x, y - h])}l13 5l-13 5z"/>${best ? `<text x="${best.x.toFixed(1)}" y="${best.y.toFixed(1)}" text-anchor="${best.a}"><tspan class="n">${esc(l.label)}</tspan><tspan x="${best.x.toFixed(1)}" dy="15">${fmonth(l.end)}</tspan></text>` : ''}<rect x="${x - 11}" y="${y - h - 6}" width="30" height="${h + 6}"/></g>`;
+  }
+  s += `<g class="fl su"><path class="po" d="M${f(B)}v${-top}"/><path class="fa" d="M${f([B[0], B[1] - top])}l20 7l-20 7z"/><text x="${B[0] - 8}" y="${B[1] - top + 9}" text-anchor="end"><tspan class="n">Debt-free</tspan><tspan class="${open.length ? 'no' : ''}" x="${B[0] - 8}" dy="16">${esc(sub)}</tspan></text></g>`;
+  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${pct(done, 0)} of the debts repaid, ${eur(left)} left">${s}</svg><div class="cl-l"><span>Left to repay</span><b>${eur(left)}</b></div><div class="cl-r"><b>${pct(done, 0)} climbed</b><span>${eur(full - left)} of ${eur(full)} repaid</span></div>`;
 }
 
 routes.patrimoine = async function patrimoine() {
@@ -1835,10 +1896,11 @@ routes.patrimoine = async function patrimoine() {
   const debtRow = i => { const done = i.full && i.full > i.remaining ? 1 - i.remaining / i.full : 0, less = i.before != null ? i.before - i.remaining : 0;
     return `<div class="nw-d" data-name="${esc(i.name)}" data-sign="${Math.sign(i.remaining) || 1}" data-v="${Math.abs(i.remaining)}"><div><span>${esc(i.label)}</span><b class="nw-dv">${eur(Math.abs(i.remaining), 2)}</b></div>${i.remaining > 0 ? `<div class="nw-bar" ${i.full ? '' : 'style="visibility:hidden"'}><i style="width:${(done * 100).toFixed(1)}%"></i></div><div class="muted tiny"><span>${done ? `${pct(done, 0)} of ${eur(i.full)} repaid` : i.full ? 'Nothing repaid yet' : ''}</span><span>${less > 0.5 ? `−${eur(less)} since ${sdate(P.date)}` : ''}</span></div>` : ''}</div>`; };
 
+  const loans = D && w.goals ? loanList(owed, D.date, P?.date, w.loanPayments, w.goals.loans) : [];
   // ---- milestones: from the monthly positions and the debt statements
   const best = k => hist.reduce((a, h) => h[k] != null && h[k] > (a?.[k] ?? -Infinity) ? h : a, null), when = (k, v) => hist.find(h => h[k] != null && h[k] >= v)?.month;
   // a debt is paid off when it leaves the list and the list gets shorter (same count: the debts were only renamed)
-  const paidOff = (() => { const out = []; for (let s = w.debts.length - 1; s > 0; s--) { const was = w.debts[s].items.filter(i => i.remaining > 0), is = w.debts[s - 1].items.filter(i => i.remaining > 0), gone = was.filter(i => !is.some(x => debtOf(x).label === debtOf(i).label)); for (const i of gone.sort((a, b) => a.remaining - b.remaining).slice(0, Math.max(0, was.length - is.length))) out.push({ label: debtOf(i).label, date: w.debts[s - 1].date }); } return out; })();
+  const paidOff = (() => { const out = []; for (let s = w.debts.length - 1; s > 0; s--) { const was = w.debts[s].items.filter(i => i.remaining > 0), is = w.debts[s - 1].items.filter(i => i.remaining > 0), gone = was.filter(i => !is.some(x => debtOf(x).label === debtOf(i).label)); for (const i of gone.sort((a, b) => a.remaining - b.remaining).slice(0, Math.max(0, was.length - is.length))) out.push({ label: debtOf(i).label, date: w.debts[s - 1].date, full: debtOf(i).full || i.remaining }); } return out; })();
   const smallest = owed.length ? owed.reduce((a, i) => i.remaining < a.remaining ? i : a) : null, eqTop = best('trading');
   const ICON = { loan: 'M4 12l5 5L20 6', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', save: 'M5 10h14v9H5zM8 10V7a4 4 0 0 1 8 0v3', peak: 'M3 18l6-7 4 4 8-9', down: 'M4 6l6 6 4-4 6 6M20 14v-4' };
   const badges = [
@@ -1871,8 +1933,8 @@ routes.patrimoine = async function patrimoine() {
         <div class="bank-top"><span>${esc(b.name)}</span>${i.joint ? '<span class="joint">Joint</span>' : ''}${pays ? '<span class="bank-ok" aria-label="Pays the Amex bill">✓</span>' : ''}</div><div class="chip-ic"></div>
         <div class="bank-v" data-acc="${esc(i.account)}" data-joint="${i.joint ? 1 : 0}" data-amt="${i.amount}">${money(i.amount, { sign: false })}</div><div class="bank-n" ${i.moved ? `title="${eur(i.base, 2)} on ${fdate(live.date)}, ${signed(i.moved, 2)} since"` : ''}>${esc(i.account)}${i.moved ? ` · ${signed(i.moved, 2)}` : ''}${pays ? '<span class="bank-pays"> · pays Amex</span>' : ''}</div></div>`; }).join('')}</div><div class="nw-cbar" id="nw-cbar" hidden><i></i></div>${w.amex.bills.length ? `<div class="nw-ax"><span class="nw-axl">Amex</span><div>${w.amex.bills.map(b => `<div><span class="muted tiny">${today() <= b.closes ? `${b.n} purchase${b.n === 1 ? '' : 's'} so far, closes on ${sdate(b.closes)}` : `closed on ${sdate(b.closes)}`}. The bill is in Debts.</span></div>`).join('')}</div><label class="muted tiny">Paid from <select id="ax-acc"><option value="">Choose…</option>${cards.map(i => `<option value="${esc(i.account)}" ${i.account === w.amex.account ? 'selected' : ''}>${esc(i.account)}</option>`).join('')}</select></label></div>` : ''}<div id="bal-form"></div></div>
     <div class="card" style="margin-top:30px"><div class="card-head"><h2>Debts</h2><span class="muted tiny">${D ? `As of ${fdate(D.date)}${repaid > 0.5 ? ` · <b class="pos">${eur(repaid)} repaid</b> since ${sdate(P.date)}` : ''}` : 'Nothing entered'}</span><button class="ghost small" id="debt-edit">Update debts</button></div>
-      <div class="nw-ds"><div><div class="eyebrow">You owe ${eur(owe)}</div><div class="nw-dl">${owed.map(debtRow).join('') + amexRow() || '<div class="empty">No debt</div>'}</div></div>
-        <div>${due.length ? `<div class="eyebrow">Owed to you</div>${due.map(debtRow).join('')}` : ''}<div class="nw-net"><span>Net debt</span><b>${eur(now.debt)}</b></div></div></div><div id="debt-form"></div></div>
+      <div class="nw-dg">${loans.length ? `<div class="nw-cl"><div class="climb" id="climb" title="Amex and money owed to you are left out"></div><div class="gl-x"><label for="cl-in">Pay extra</label><input type="range" id="cl-in" min="0" max="500" step="10" value="${Math.min(500, payExtra)}"><b id="cl-v"></b></div></div>` : ''}<div class="nw-ds"><div><div class="eyebrow">You owe ${eur(owe)}</div><div class="nw-dl">${owed.map(debtRow).join('') + amexRow() || '<div class="empty">No debt</div>'}</div></div>
+        <div>${due.length ? `<div class="eyebrow">Owed to you</div>${due.map(debtRow).join('')}` : ''}<div class="nw-net"><span>Net debt</span><b>${eur(now.debt)}</b></div></div></div></div><div id="debt-form"></div></div>
     <div class="card" style="margin-top:30px"><div class="card-head"><h2>Milestones</h2><span class="muted tiny">${badges.filter(b => b.on).length} of ${badges.length} reached</span></div><div class="bg-l">${badges.map(b => `<div class="bg ${b.on ? 'on' : ''}" title="${esc(b.tip || '')}"><div class="bg-i" style="--p:${b.on ? 100 : Math.max(0, Math.min(99, b.p * 100)).toFixed(0)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${b.icon}"/></svg></div><b>${b.name}</b><span>${b.sub}</span></div>`).join('')}</div></div>
     <div class="card hs" style="margin-top:30px" id="health"></div>
     <div class="card" style="margin-top:30px" id="goals"></div>
@@ -1904,10 +1966,12 @@ routes.patrimoine = async function patrimoine() {
 
   // ---- goals: savings on the left, end of the debts on the right
   const G = w.goals, monthsTo = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
-  const loans = D && G ? loanList(owed, D.date, P?.date, w.loanPayments, G.loans) : [];
   const saveGoals = async (g, msg) => { await api('goals', { method: 'PUT', body: g }); toast(msg); const y = scrollY; await render(); scrollTo(0, y); };
+  const drawClimb = st => { const el = $('#climb'); if (!el) return; const left = owed.reduce((a, i) => a + i.remaining, 0), full = owed.reduce((a, i) => a + Math.max(i.full || 0, i.remaining), 0) + paidOff.reduce((a, i) => a + i.full, 0);
+    climbScene(el, full, left, st); $('#cl-v').textContent = payExtra ? `+${eur(payExtra)}/mo` : '€0/mo'; };
   const drawLoans = () => {
     const a = payoff(loans, D.date, 0), b = payoff(loans, D.date, payExtra), on = payExtra > 0, ends = a.filter(l => l.end), last = r => r.filter((l, i) => a[i].end).map(l => l.end).sort().at(-1), sum = r => r.reduce((t, l, i) => t + (a[i].end ? l.interest : 0), 0);
+    drawClimb(b);
     const e0 = last(a), e1 = last(b), won = e0 ? monthsTo(e1, e0) : 0;
     const less = Math.max(0, sum(a) - sum(b)), start = month, far = e0, len = far ? Math.max(1, monthsTo(start, far)) : 1, x = m => Math.min(1, Math.max(0, monthsTo(start, m)) / len) * 100; // fixed scale: the bars shorten when the extra grows
     $('#gl-sum').innerHTML = !e0 ? '<span class="muted">Add the monthly payments</span>' : `<b title="Last loan paid off. Debts without a payment are left out.">${fmonth(e1)}</b>${won > 0 ? `<span class="nw-pill up">−${won} months</span>` : ''}<span class="${on ? 'pos' : 'muted'}" title="Estimate${on ? ', compared with no extra' : ''}">${on ? `−${eur(less)} interest` : `${eur(sum(a))} interest left`}</span>`;
@@ -1936,7 +2000,8 @@ routes.patrimoine = async function patrimoine() {
     $('#gl-add').onsubmit = async e => { e.preventDefault(); const f = formData(e.target), b = e.target.querySelector('button'); b.disabled = true; try { await saveGoals({ ...G, savings: [...G.savings, { name: f.name, amount: clean(f.amount), date: f.date }] }, 'Goal added'); } catch (err) { b.disabled = false; toast(err.message); } };
     $('#goals').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { const g = G.savings[+b.dataset.del]; if (!confirm(`Delete the goal "${g.name}"?`)) return; try { await saveGoals({ ...G, savings: G.savings.filter(x => x !== g) }, 'Goal deleted'); } catch (err) { toast(err.message); } });
     if (!loans.length) return;
-    const setExtra = v => { payExtra = v; localStorage.setItem('payExtra', v); drawLoans(); };
+    const setExtra = v => { payExtra = v; localStorage.setItem('payExtra', v); for (const id of ['#gl-rg', '#cl-in']) $(id).value = Math.min(500, v); drawLoans(); };
+    $('#cl-in').oninput = e => { $('#gl-in').value = +e.target.value || ''; setExtra(+e.target.value); };
     $('#gl-in').oninput = e => { const v = Number(clean(e.target.value)); if (v >= 0) { $('#gl-rg').value = Math.min(500, v); setExtra(v); } };
     $('#gl-rg').oninput = e => { $('#gl-in').value = +e.target.value || ''; setExtra(+e.target.value); };
     $('#gl-edit').onclick = () => {
@@ -1945,7 +2010,7 @@ routes.patrimoine = async function patrimoine() {
         <p class="muted tiny">Leave a field empty to keep the estimate shown in grey: the payment comes from Budget, the rate from what your payments did not repay between the last two statements.</p>`);
       const f = box.querySelector('form'); f.onsubmit = async e => { e.preventDefault(); const v = formData(f), m = { ...G.loans }; loans.forEach((l, i) => { m[l.label] = { pay: clean(v['p' + i]), rate: clean(v['r' + i]) }; }); try { await saveGoals({ ...G, loans: m }, 'Payments saved'); closePanel(); } catch (err) { toast(err.message); } };
     };
-    drawLoans();
+    onWidth($('#climb'), drawLoans);
   };
   drawGoals();
 
