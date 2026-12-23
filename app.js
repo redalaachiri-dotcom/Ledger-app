@@ -620,7 +620,7 @@ function bloom(el, rays, { ox = 0.5, oy = 0.5, rx = 0.42, ry = 0.42, bend = 0, s
         const s = seed(k * 31 + n + 1), t = seed(k * 17 + n * 3 + 5); let dx, dy;
         if (along) { const f = (n + 1) / q.dots; dx = (1 - f) ** 2 * x0 + 2 * f * (1 - f) * cx + f * f * x; dy = (1 - f) ** 2 * y0 + 2 * f * (1 - f) * cy + f * f * y; }
         else [dx, dy] = at(q.r + (n ? (s - 0.65) * spread : 0), q.a + (n ? (t - 0.5) * spread * 0.5 : 0));
-        g.fillStyle = hot ? (q.last && k !== on ? '#f4d77a' : '#fff') : s > 0.45 ? `rgba(236,236,241,${(0.5 + t * 0.5).toFixed(2)})` : `rgba(${rgb},${(0.55 + t * 0.45).toFixed(2)})`;
+        g.fillStyle = hot ? (q.last && k !== on ? '#f4d77a' : '#fff') : s > 0.45 ? `rgba(234,244,255,${(0.5 + t * 0.5).toFixed(2)})` : `rgba(${rgb},${(0.55 + t * 0.45).toFixed(2)})`;
         g.beginPath(); g.arc(dx, dy, 0.7 + t * 0.8 + (hot ? 0.6 : 0), 0, 7); g.fill();
       }
       pts.push([x, y]);
