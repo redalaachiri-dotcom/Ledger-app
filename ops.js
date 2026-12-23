@@ -3,10 +3,11 @@
 // Le même code sert sur l'iPhone et sur l'ordinateur. La table mobile_ops note ce qui est déjà dans la base : rien n'est compté deux fois.
 'use strict';
 (function (root) {
-  const ALLOWED = [['POST', /^\/api\/trades$/, 'trades'], ['POST', /^\/api\/budget$/, 'budget_entries'], ['POST', /^\/api\/balances$/, 'balance_snapshots'], ['POST', /^\/api\/debts$/, 'debt_snapshots'], ['PUT', /^\/api\/day-inputs\/\d{4}-\d{2}-\d{2}$/, null]];
-  const ROUTE = { trades: '/api/trades/', budget_entries: '/api/budget/' }, DAY = ['deposit', 'capital_withdrawal', 'profit_withdrawal', 'unrealised_loss', 'note'];
+  const CLOSE = /^\/api\/positions\/(\d+)\/close$/;
+  const ALLOWED = [['POST', /^\/api\/trades$/, 'trades'], ['POST', /^\/api\/budget$/, 'budget_entries'], ['POST', /^\/api\/balances$/, 'balance_snapshots'], ['POST', /^\/api\/debts$/, 'debt_snapshots'], ['POST', /^\/api\/positions$/, 'positions'], ['POST', CLOSE, null], ['PUT', /^\/api\/day-inputs\/\d{4}-\d{2}-\d{2}$/, null]];
+  const ROUTE = { trades: '/api/trades/', budget_entries: '/api/budget/', positions: '/api/positions/' }, DAY = ['deposit', 'capital_withdrawal', 'profit_withdrawal', 'unrealised_loss', 'note'];
   const rule = op => ALLOWED.find(([m, re]) => m === op.method && re.test(op.path));
-  const valid = op => !!op && op.v === 1 && /^[\w-]{8,64}$/.test(op.id) && !Number.isNaN(Date.parse(op.at)) && (op.method === 'CANCEL' ? typeof op.target === 'string' : !!rule(op) && !!op.body && typeof op.body === 'object');
+  const valid = op => !!op && op.v === 1 && /^[\w-]{8,64}$/.test(op.id) && !Number.isNaN(Date.parse(op.at)) && (op.method === 'CANCEL' ? typeof op.target === 'string' : !!rule(op) && !!op.body && typeof op.body === 'object' && (!CLOSE.test(op.path) || !!op.base));
   const order = (a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : 1;
   const prepare = core => core.db.exec('CREATE TABLE IF NOT EXISTS mobile_ops(op_id TEXT PRIMARY KEY, tbl TEXT, row_id INTEGER)');
   const mark = (core, id, tbl = null, row = null) => core.db.prepare('INSERT INTO mobile_ops(op_id, tbl, row_id) VALUES (?,?,?)').run(id, tbl, row);
@@ -38,16 +39,27 @@
     items.push(...now.values());
     return { ...op.body, date: cur.date > op.body.date ? cur.date : op.body.date, items };
   }
+  // closing a position: its number can differ between the phone and the computer, so it is found by the entry that opened it, or checked by its details
+  const FACTS = ['instrument', 'qty', 'open_date', 'entry_price'];
+  function positionBase(core, path) { const id = Number(CLOSE.exec(path)?.[1]), p = core.db.prepare('SELECT * FROM positions WHERE id = ?').get(id); return p && { op: ownerOf(core, 'positions', id) || null, ...Object.fromEntries(FACTS.map(k => [k, p[k]])) }; }
+  // the position to close here; null = already closed or removed, undefined = the entry that opened it has not arrived
+  function positionId(core, op) {
+    const from = op.base.op && known(core, op.base.op); if (op.base.op && !from) return undefined;
+    const p = core.db.prepare('SELECT * FROM positions WHERE id = ? AND closed_date IS NULL').get(from ? from.row_id : Number(CLOSE.exec(op.path)[1]));
+    return p && FACTS.every(k => p[k] === op.base[k]) ? p.id : null;
+  }
   // applies one entry through the normal route, in one transaction; typed = just entered here, so the route's own checks apply as they are
   async function step(core, op, typed = false) {
     core.db.exec('BEGIN');
     try {
-      const table = rule(op)[2], plan = table === 'balance_snapshots' && !typed ? balancePlan(core, op) : { body: table === 'debt_snapshots' ? debtBody(core, op) : table ? op.body : dayBody(core, op), at: stamp(op.at) };
+      const table = rule(op)[2], closing = CLOSE.test(op.path), pos = closing && !typed ? positionId(core, op) : 0;
+      if (pos === undefined) { core.db.exec('ROLLBACK'); return { status: 404, text: '{"error":"position not found"}' }; }
+      const plan = pos === null ? null : closing ? { body: op.body } : table === 'balance_snapshots' && !typed ? balancePlan(core, op) : { body: table === 'debt_snapshots' ? debtBody(core, op) : table ? op.body : dayBody(core, op), at: stamp(op.at) };
       if (!plan) { mark(core, op.id); core.db.exec('COMMIT'); return { status: 200, text: '{"ok":true}' }; }
-      const r = await core.call(op.method, op.path, plan.body);
+      const r = await core.call(op.method, pos ? `/api/positions/${pos}/close` : op.path, plan.body);
       if (r.status !== 200) { core.db.exec('ROLLBACK'); return r; }
       const id = table ? JSON.parse(r.text).id : null;
-      if (table) core.db.prepare(`UPDATE ${table} SET created_at = ? WHERE id = ?`).run(plan.at, id);
+      if (table && table !== 'positions') core.db.prepare(`UPDATE ${table} SET created_at = ? WHERE id = ?`).run(plan.at, id);
       if (table === 'budget_entries' || table === 'balance_snapshots') core.refreshRegul();
       if (ROUTE[table]) mark(core, op.id, table, id); else mark(core, op.id); core.db.exec('COMMIT'); return r;
     } catch (e) { try { core.db.exec('ROLLBACK'); } catch {} throw e; }
@@ -65,5 +77,5 @@
     return { applied: n, failed };
   }
   const pending = (core, ops) => { prepare(core); return ops.filter(o => valid(o) && !known(core, o.id)).length; };
-  root.LedgerOps = { valid, prepare, step, replay, pending, ownerOf, dayRow, lastDebts };
+  root.LedgerOps = { valid, prepare, step, replay, pending, ownerOf, dayRow, lastDebts, positionBase };
 })(typeof window === 'undefined' ? module.exports : window);

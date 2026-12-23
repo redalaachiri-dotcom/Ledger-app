@@ -799,12 +799,12 @@ const routes = [
   ['POST', /^\/api\/positions\/(\d+)\/close$/, async (req, _, m) => {
     const b = await body(req); need(isDate(b.date), 'invalid date');
     const p = get('SELECT * FROM positions WHERE id = ? AND closed_date IS NULL', Number(m[1])); need(p, 'position not found or already closed');
-    db.exec('BEGIN');
+    db.exec('SAVEPOINT close_position'); // a savepoint: an iPhone entry is already inside a transaction
     try {
       run('UPDATE positions SET closed_date = ? WHERE id = ?', b.date, p.id);
       if (b.pnl !== '' && b.pnl != null) { need(Number.isFinite(Number(b.pnl)), 'invalid P/L'); run("INSERT INTO trades(date, amount, instrument, source) VALUES (?,?,?,'manual')", b.date, Number(b.pnl), p.instrument); }
-      db.exec('COMMIT');
-    } catch (e) { db.exec('ROLLBACK'); throw e; }
+      db.exec('RELEASE close_position');
+    } catch (e) { db.exec('ROLLBACK TO close_position; RELEASE close_position'); throw e; }
     return { ok: true };
   }],
   // margin of 1 position at the reference price, as Plus500 shows it: sets € per point for margins and P/L

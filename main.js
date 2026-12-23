@@ -38,7 +38,7 @@
       if (t.status !== 200) return reply(t.status, t.text);
       await enqueue(cancel, op); await rebuild(); return reply(200, '{"ok":true}');
     }
-    const op = newOp({ method, path, body }); if (/^\/api\/day-inputs\//.test(path)) op.base = LedgerOps.dayRow(core, path.slice(-10)); if (path === '/api/debts') op.base = LedgerOps.lastDebts(core);
+    const op = newOp({ method, path, body }); if (/^\/api\/day-inputs\//.test(path)) op.base = LedgerOps.dayRow(core, path.slice(-10)); if (path === '/api/debts') op.base = LedgerOps.lastDebts(core); if (/\/close$/.test(path)) op.base = LedgerOps.positionBase(core, path);
     if (!LedgerOps.valid(op)) return refuse('Only on the computer');
     const r = await LedgerOps.step(core, op, true); if (r.status !== 200) return reply(r.status, r.text);
     try { await enqueue(op); } catch { await rebuild(); return reply(500, '{"error":"Not saved: the phone storage is full or blocked"}'); }

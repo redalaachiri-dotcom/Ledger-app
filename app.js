@@ -1192,7 +1192,8 @@ function newPosition(d, rt, used, buffer, preset = {}) {
   f.oninput = calc; fill(); calc(); f.qty.focus();
   f.onsubmit = async e => {
     e.preventDefault(); const b = formData(f); b.qty = clean(b.qty); b.entry_price = clean(b.entry_price) || String(inst()?.price ?? '');
-    try { await api('positions', { method: 'POST', body: b }); toast('Position added'); closePanel(); kpiAt = 0; render(); } catch (err) { toast(err.message); }
+    const add = f.querySelector('button.wide'); add.disabled = true; // two quick taps: one position
+    try { await api('positions', { method: 'POST', body: b }); toast('Position added'); closePanel(); kpiAt = 0; render(); } catch (err) { add.disabled = false; toast(err.message); }
   };
 }
 

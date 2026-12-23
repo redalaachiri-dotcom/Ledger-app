@@ -1608,6 +1608,3 @@ html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adju
 input, select, textarea { font-size: 16px !important; }
 /* Net worth : ce qui se modifie seulement sur l'ordinateur n'est pas proposé ici */
 #gl-new, #gl-edit { display: none !important; } #ax-acc { pointer-events: none; opacity: 1; -webkit-appearance: none; appearance: none; border: 0; background: none; }
-
-/* fermer une position se fait sur l ordinateur : pas de bouton qui refuserait */
-.pos-table button.ph { display: none !important; }
