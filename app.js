@@ -1583,6 +1583,8 @@ let nwSeries = 'total', nwStep = 'month';
 const nwRange = { month: '1Y', day: '3M' };
 const nwOpen = new Set();
 // "FLOA (6000-2054,85)": the first number is the amount borrowed, kept to show the progress
+// the amount borrowed at the start is kept in the name: "Loan (6000)"
+const debtName = (label, full) => { const v = clean(full); if (v !== '' && !(Number(v) >= 0)) throw new Error(`Invalid starting amount for ${label}`); return Number(v) > 0 ? `${label} (${Number(v)})` : label; };
 const debtOf = i => { const m = i.name.match(/^(.*?)\s*\((\d[\d.,]*)/), full = m ? Number(m[2].replace(',', '.')) : null; return { ...i, label: m ? m[1] : i.name, full: full > 0 ? full : null }; };
 const BANKS = [[/^sg/i, 'sg', 'Société Générale'], [/^(rvt|revolut)/i, 'rev', 'Revolut'], [/^ca$/i, 'ca', 'Crédit Agricole'], [/amex/i, 'amex', 'American Express'], [/edenred/i, 'eden', 'Edenred'], [/boursorama|bourso/i, 'bourso', 'Boursorama']];
 // fixed card order, whatever the balances; a new account goes last
@@ -1740,7 +1742,7 @@ routes.patrimoine = async function patrimoine() {
   const editPanel = (title, html, foot, save) => {
     const box = openPanel(`<div class="ed"><div class="drawer-head"><div><div class="eyebrow">Net worth</div><h2>${title}</h2></div><button class="icon close" title="Close" aria-label="Close" onclick="closePanel()">✕</button></div><form>${html}<div class="ed-go">${foot}<button class="qk-go">Save</button></div></form></div>`), form = box.querySelector('form'); box.scrollTop = 0;
     form.addEventListener('focusin', e => { if (e.target.matches('.ed-r input')) setTimeout(() => e.target.select(), 0); });
-    form.addEventListener('click', e => { const r = e.target.closest('.ed-r'); if (!r) return; const i = r.querySelector('input'); if (e.target.closest('.ed-pm')) { const v = i.value.trim(); i.value = v.startsWith('-') ? v.slice(1) : '-' + v; i.dispatchEvent(new Event('input', { bubbles: true })); } else if (e.target !== i) i.focus(); });
+    form.addEventListener('click', e => { const r = e.target.closest('.ed-r'); if (!r || e.target.matches('input, select')) return; const i = r.querySelector('.ed-v') || r.querySelector('input'); if (!i) return; if (e.target.closest('.ed-pm')) { const v = i.value.trim(); i.value = v.startsWith('-') ? v.slice(1) : '-' + v; i.dispatchEvent(new Event('input', { bubbles: true })); } else if (e.target !== i) i.focus(); });
     form.onsubmit = async e => { e.preventDefault(); const b = form.querySelector('.qk-go'); if (b.disabled) return; b.disabled = true; try { const msg = await save(form); closePanel(); toast(msg); const y = scrollY; await render(); scrollTo(0, y); } catch (err) { b.disabled = false; toast(err.message); } };
     return form;
   };
@@ -1754,12 +1756,12 @@ routes.patrimoine = async function patrimoine() {
     form.oninput = preview; preview();
   };
   const phoneDebts = () => {
-    const row = i => editRow(i.label, i.full ? `of ${eur(i.full)}` : '', `data-debt="${esc(i.full ? `${i.label} (${i.full})` : i.label)}" data-sign="${Math.sign(i.remaining) || 1}"`, Math.abs(i.remaining));
-    editPanel('Update debts', `<p class="muted tiny">Enter what is left to repay. At 0, the debt leaves the list.</p>${owed.length ? `<div class="eyebrow">You owe</div>${owed.map(row).join('')}` : ''}${due.length ? `<div class="eyebrow">Owed to you</div>${due.map(row).join('')}` : ''}
+    const row = i => `<div class="ed-r"><div class="ed-l"><span>${esc(i.label)}</span><small>of <input class="ed-f" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="${esc(i.label)}, amount at the start" placeholder="start" value="${i.full ?? ''}"></small></div><input class="ed-v" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="${esc(i.label)} remaining" value="${Math.abs(i.remaining)}" data-debt="${esc(i.label)}" data-sign="${Math.sign(i.remaining) || 1}"></div>`;
+    editPanel('Update debts', `<p class="muted tiny">Enter what is left to repay, and under the name the amount at the start. At 0, the debt leaves the list.</p>${owed.length ? `<div class="eyebrow">You owe</div>${owed.map(row).join('')}` : ''}${due.length ? `<div class="eyebrow">Owed to you</div>${due.map(row).join('')}` : ''}
       <div class="ed-r"><label for="ed-date"><span>Date</span></label><input type="date" id="ed-date" name="date" value="${today()}" ${D ? `min="${D.date}"` : ''} max="${today()}" required></div>
       <details class="nw-f"><summary><b>Add a debt</b></summary><div class="ed-r"><label for="ed-name"><span>Name</span></label><input id="ed-name" name="name" maxlength="60" autocomplete="off"></div>${editRow('Amount', '', 'name="amount" placeholder="0"', '')}<div class="ed-r"><label for="ed-kind"><span>Type</span></label><select id="ed-kind" name="kind"><option value="1">I owe it</option><option value="-1">Owed to me</option></select></div></details>`, '',
       async form => {
-        const f = formData(form), items = [...form.querySelectorAll('[data-debt]')].map(i => { const v = clean(i.value); return { name: i.dataset.debt, remaining: v === '' ? '' : Number(v) * +i.dataset.sign }; }), extra = clean(f.amount), name = (f.name || '').trim().replace(/[()]/g, '');
+        const f = formData(form), items = [...form.querySelectorAll('[data-debt]')].map(i => { const v = clean(i.value); return { name: debtName(i.dataset.debt, i.closest('.ed-r').querySelector('.ed-f').value), remaining: v === '' ? '' : Number(v) * +i.dataset.sign }; }), extra = clean(f.amount), name = (f.name || '').trim().replace(/[()]/g, '');
         if (name || extra) items.push({ name: name ? `${name} (${extra})` : '', remaining: extra === '' ? '' : Number(extra) * +f.kind });
         await api('debts', { method: 'POST', body: { date: f.date, items } }); return 'Debts saved';
       });
@@ -1787,7 +1789,7 @@ routes.patrimoine = async function patrimoine() {
   $('#debt-edit').onclick = () => {
     if (PHONE.matches) return phoneDebts();
     $('#debt-edit').hidden = true;
-    view.querySelectorAll('.nw-d').forEach(d => { d.querySelector('.nw-dv').innerHTML = `<input inputmode="decimal" aria-label="${esc(d.dataset.name)} remaining" value="${d.dataset.v}">`; });
+    view.querySelectorAll('.nw-d').forEach(d => { d.querySelector('.nw-dv').innerHTML = `<input inputmode="decimal" aria-label="${esc(d.dataset.name)} remaining" value="${d.dataset.v}"> of <input inputmode="decimal" class="nw-df" aria-label="${esc(d.dataset.name)}, amount at the start" placeholder="start" value="${debtOf({ name: d.dataset.name }).full ?? ''}">`; });
     $('#debt-form').innerHTML = `<form class="form bal-form"><label class="field">Date<input type="date" name="date" value="${today()}" max="${today()}" required></label>
       <label class="field">New debt (optional)<input name="name" size="14" placeholder="Name"></label><label class="field">Amount (€)<input name="amount" inputmode="decimal" size="8" placeholder="0"></label>
       <label class="field">Type<select name="kind"><option value="1">I owe it</option><option value="-1">Owed to me</option></select></label>
@@ -1796,7 +1798,7 @@ routes.patrimoine = async function patrimoine() {
     view.querySelector('.nw-ds').onkeydown = e => { if (e.key === 'Enter') form.requestSubmit(); if (e.key === 'Escape') render(); };
     form.onsubmit = async e => {
       e.preventDefault(); const b = form.querySelector('button'), f = formData(form); if (b.disabled) return; b.disabled = true;
-      const list = [...view.querySelectorAll('.nw-d')].map(d => { const t = debtOf({ name: d.dataset.name }), v = clean(d.querySelector('input').value); return { name: t.full ? `${t.label} (${t.full})` : t.label, remaining: v === '' ? '' : Number(v) * +d.dataset.sign }; });
+      const list = [...view.querySelectorAll('.nw-d')].map(d => { const t = debtOf({ name: d.dataset.name }), v = clean(d.querySelector('input').value); return { name: debtName(t.label, d.querySelector('.nw-df').value), remaining: v === '' ? '' : Number(v) * +d.dataset.sign }; });
       const extra = clean(f.amount); if ((f.name || '').trim() || extra) list.push({ name: (f.name || '').trim() ? `${f.name.trim().replace(/[()]/g, '')} (${extra})` : '', remaining: extra === '' ? '' : Number(extra) * +f.kind });
       try { await api('debts', { method: 'POST', body: { date: f.date, items: list } }); toast('Debts saved'); const y = scrollY; await render(); scrollTo(0, y); } catch (err) { b.disabled = false; toast(err.message); }
     };

@@ -510,7 +510,7 @@ button.link { background: none; color: var(--accent); padding: 0; font-weight: 5
 .nw-dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
 .nw-d { padding: 10px 0; } .nw-d > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .nw-d b { font-weight: 500; }
 .nw-bar { height: 5px; border-radius: 0; background: var(--surface-2); margin: 7px 0 5px; overflow: hidden; } .nw-bar i { display: block; height: 100%; background: var(--s3); }
-.nw-dv input { width: 110px; text-align: right; padding: 3px 8px; }
+.nw-dv input { width: 110px; text-align: right; padding: 3px 8px; } .nw-dv .nw-df { width: 80px; }
 .nw-net { display: flex; justify-content: space-between; border-top: 1px solid var(--axis); padding-top: 10px; margin-top: 4px; } .nw-net b { color: var(--neg); }
 .nw-f { border-top: 1px solid var(--grid); } .nw-f summary { display: flex; align-items: center; gap: 12px; padding: 11px 2px; cursor: pointer; list-style: none; } .nw-f summary::-webkit-details-marker { display: none; }
 .nw-f summary b { font-weight: 500; } .nw-f summary span { flex: 1; } .nw-f summary::after { content: "›"; color: var(--ink-2); transition: transform .15s; } .nw-f[open] summary::after { transform: rotate(90deg); } .nw-f summary:hover b { color: var(--accent); }
@@ -969,6 +969,8 @@ b, strong { font-weight: 500; } td b, th b, .muted b, .note b, .tiny b { font-we
   .ed { max-width: 520px; margin: 0 auto; } .ed .close { width: 44px; height: 44px; } .ed .eyebrow { margin-top: 14px; } .ed form > p { margin: 6px 0 10px; }
   .ed-r { display: flex; align-items: center; gap: 8px; min-height: 56px; border-bottom: 1px solid var(--grid); } .ed-r label { flex: 1; min-width: 0; display: grid; } .ed-r label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; } .ed-r small { font: 400 11px var(--tag); color: var(--ink-2); text-transform: uppercase; }
   .ed-r input, .ed-r select { width: 132px; flex: none; height: 42px; text-align: right; font-size: 18px; color: var(--ink); } .ed-r input[type=date] { width: 160px; font-size: 16px; } .ed-r #ed-name { width: 190px; font-size: 16px; } .ed-r .ed-pm { flex: none; width: 40px; height: 40px; padding: 0; background: none; border: 1px solid var(--border); color: var(--ink-2); font-size: 17px; }
+  :is(.ed, .qk) .qk-go:not(:disabled):is(:hover, :focus, :active) { background: var(--accent); color: #0a1718; } /* on a phone, hover stays after a tap */
+  .ed-l { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 8px 0; } .ed-l span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; } .ed-l small { display: flex; align-items: center; gap: 6px; } .ed-r .ed-f { width: 84px; height: 34px; text-align: left; font-size: 16px; color: var(--ink-2); }
   .ed-go { position: sticky; bottom: calc(-16px - env(safe-area-inset-bottom)); padding: 12px 0 calc(16px + env(safe-area-inset-bottom)); background: #15151a; } .ed-go p { margin: 0 0 10px; min-height: 36px; } .ed .qk-go { width: 100%; height: 52px; font-size: 16px; background: var(--accent); border: 0; color: #0a1718; font-weight: 500; } .ed .qk-go:disabled { opacity: .3; }
   .qk .lg-list { margin: 4px 0 0; } .qk .lg-list > div { grid-template-columns: minmax(0, 1fr) auto 44px; min-height: 44px; padding: 0; } .qk .lg-list .icon { height: 44px; }
 }

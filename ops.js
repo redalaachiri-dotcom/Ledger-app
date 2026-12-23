@@ -34,7 +34,7 @@
     const label = i => String(i.name).replace(/\s*\(\d.*$/, '').trim().toLowerCase(), whole = i => String(i.name).trim().toLowerCase();
     const twice = l => new Set(l.map(label)).size !== l.length, key = [cur.items, base.items, op.body.items].some(twice) ? whole : label;
     const map = l => new Map(l.map(i => [key(i), i])), now = map(cur.items), was = map(base.items), items = [];
-    for (const i of op.body.items) { const k = key(i), b = was.get(k), n = now.get(k); if (!b || Math.abs(Number(i.remaining) - b.remaining) > 0.004) items.push(i); else if (n) items.push(n); now.delete(k); }
+    for (const i of op.body.items) { const k = key(i), b = was.get(k), n = now.get(k); if (!b) items.push(i); else { const paid = Math.abs(Number(i.remaining) - b.remaining) > 0.004, named = whole(i) !== whole(b); if (n || paid) items.push({ name: named || !n ? i.name : n.name, remaining: paid || !n ? i.remaining : n.remaining }); } now.delete(k); }
     items.push(...now.values());
     return { ...op.body, date: cur.date > op.body.date ? cur.date : op.body.date, items };
   }
