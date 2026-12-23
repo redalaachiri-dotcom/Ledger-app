@@ -1580,6 +1580,14 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 @media (min-width: 901px) { .lt { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 34px; } .lt-f { height: 520px; } .lt-v { font-size: 54px; } }
 @media (min-width: 390px) { .lt-r .nb { white-space: nowrap; } }
 
+/* the duck, after an expense that raises a question */
+.duck { position: fixed; z-index: 90; left: 50%; bottom: 24px; width: min(400px, calc(100vw - 24px)); min-height: 122px; transform: translateX(-50%); padding: 16px 18px 14px 142px; border-radius: 22px; border: 1px solid rgba(126,190,255,.28); background: linear-gradient(160deg, #0d3a5e, #06213a); box-shadow: 0 18px 50px rgba(0,0,0,.6); cursor: pointer; animation: duck .35s cubic-bezier(.2,1.3,.5,1); --c: var(--lime); } .duck.shock { --c: var(--neg); }
+@keyframes duck { from { opacity: 0; transform: translate(-50%, 30px); } }
+.duck-i { position: absolute; left: 8px; bottom: 0; width: 128px; border-radius: 0 0 0 21px; overflow: hidden; } .duck-i svg { display: block; width: 128px; }
+.duck b { display: block; font-size: 17px; font-weight: 600; } .duck p { margin: 4px 0 12px; font-size: 13.5px; color: var(--ink-2); } .duck small { display: block; margin-top: 8px; font-size: 11.5px; color: var(--ink-2); }
+.duck-b { position: relative; height: 8px; border-radius: 4px; background: rgba(126,190,255,.16); } .duck-b i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--c); } .duck-b u { position: absolute; top: -4px; width: 2px; height: 16px; background: #fff; }
+@media (max-width: 760px) { .duck { bottom: calc(76px + env(safe-area-inset-bottom)); } .duck.duck-top { bottom: auto; top: calc(10px + env(safe-area-inset-top)); } }
+
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
 .su { max-width: 460px; margin: 24px auto; display: grid; gap: 18px; } .su .form { display: grid; gap: 18px; } .su input { width: 100%; } .su input, .su button { font-size: 16px; }

@@ -1330,11 +1330,52 @@ async function fillLog(focus) {
   q('#lg-pick').onclick = () => { const i = q('#lg-date'); try { i.showPicker(); } catch { i.focus(); i.click(); } };
   q('#lg-trade').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); b.amount = clean(b.amount); b.date = k; try { await api('trades', { method: 'POST', body: b }); await after('Trade added', 'amount'); } catch (err) { toast(err.message); } };
   q('#lg-day').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); for (const x of ['unrealised_loss', 'deposit', 'capital_withdrawal', 'profit_withdrawal']) b[x] = clean(b[x]); b.date = k; try { await api('day-inputs/' + k, { method: 'PUT', body: b }); await after('Day saved', null); } catch (err) { toast(err.message); } };
-  q('#lg-bud').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); let a = Math.abs(Number(clean(b.amount))); if (b.kind === 'inc') a = -a; b.amount = a; b.date = k; try { await api('budget', { method: 'POST', body: b }); await after('Transaction added', 'budget'); } catch (err) { toast(err.message); } };
+  q('#lg-bud').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); let a = Math.abs(Number(clean(b.amount))); if (b.kind === 'inc') a = -a; b.amount = a; b.date = k; try { const { id } = await api('budget', { method: 'POST', body: b }); await after('Transaction added', 'budget'); duck(id, k.slice(0, 7)); } catch (err) { toast(err.message); } };
   box.querySelectorAll('[data-dt]').forEach(b => b.onclick = async () => { if (!confirm('Delete this trade?')) return; await api('trades/' + b.dataset.dt, { method: 'DELETE' }); await after('Trade deleted'); });
   box.querySelectorAll('[data-db]').forEach(b => b.onclick = async () => { if (!confirm('Delete this transaction?')) return; await api('budget/' + b.dataset.db, { method: 'DELETE' }); await after('Transaction deleted'); });
   const f = focus === 'amount' ? q('#lg-trade [name=amount]') : focus === 'budget' ? q('#lg-bud [name=amount]') : focus ? q(`#lg-day [name=${focus}]`) : null;
   if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); }
+}
+
+// ---- the duck: looks at an expense just added, and speaks only when it doubts or when the budget is exceeded
+const DUCK_CATS = { Everyday: ['Groceries', 'Transport'], Lifestyle: ['Outfood', 'Entertainment', 'Shopping', 'Trip'] }; // never the bills, the loans, health, taxes, family and gifts
+// what it thinks of entry id of the month mo, or null
+function duckThinks(mo, id) {
+  const e = mo.entries.find(x => x.id === id), fam = e && Object.keys(DUCK_CATS).find(k => DUCK_CATS[k].includes(e.category)), paid = e ? e.full ?? e.amount : 0;
+  if (!fam || !mo.isNow || !(e.amount > 0) || (e.category === 'Transport' && paid >= 30)) return null; // a transport pass is a bill
+  if (!mo.entries.some(x => x.category === 'Income' && x.account !== 'Edenred' && x.amount < 0)) return null; // no budget before the pay is in
+  const budget = mo.plan?.groups?.[fam], spent = mo.cats.filter(c => FAM_GROUPS[fam].includes(c.group)).reduce((a, c) => a + c.total, 0); if (!(budget > 0)) return null;
+  const time = mo.day / mo.days, over = spent > budget, was = spent - e.amount;
+  if (!over && spent / budget <= time + 0.1) return null; // 10 points of margin, or it would speak every day early in the month
+  if (e.amount < 10 && !(over && was <= budget)) return null; // small amounts pass, unless this one exceeds the budget
+  const n = mo.days - mo.day, what = `${cat(e.category)}, ${eur(paid, paid % 1 ? 2 : 0)}`;
+  return { mood: over ? 'shock' : 'doubt', title: over ? `${what}!` : `${what}. Really?`, used: spent / budget, time,
+    line: over ? `${fam}: ${eur(Math.max(1, spent - budget))} over the month’s budget` : `${fam}: only ${eur(budget - spent)} left, ${n ? `${n} day${n === 1 ? '' : 's'} to go` : 'last day of the month'}` };
+}
+async function duck(id, month) {
+  try {
+    const t = duckThinks(await api('budget/month/' + month), id); if (!t) return;
+    const log = document.getElementById('logdrawer'), up = PHONE.matches && log && !log.hidden, el = document.createElement('div'); // above the number pad while logging
+    document.querySelector('.duck')?.remove(); el.className = `duck ${t.mood}${up ? ' duck-top' : ''}`; el.setAttribute('role', 'status');
+    el.innerHTML = `<div class="duck-i" aria-hidden="true">${duckSvg(t.mood)}</div><b>${esc(t.title)}</b><p>${t.line}</p><div class="duck-b"><i style="width:${Math.min(100, t.used * 100).toFixed(1)}%"></i><u style="left:${(t.time * 100).toFixed(1)}%"></u></div><small>White mark: today in the month</small>`;
+    document.body.append(el); if (!up) $('#toast').hidden = true; el.onclick = () => el.remove(); if (up) log.addEventListener('pointerdown', () => el.remove(), { once: true }); // the next entry needs the amount it covers
+    setTimeout(() => el.remove(), 7000);
+  } catch { /* the expense is saved: the duck never gets in the way */ }
+}
+function duckSvg(mood) {
+  const O = mood === 'shock', tilt = O ? 3 : -9, y = O ? 112 : 124, q = O ? 119 : 113, px = O ? 0 : -7, py = O ? 1 : 3, ink = '#07202f', f = n => n.toFixed(1);
+  let sd = 11, feathers = '', marks = ''; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+  const head = 'M100 22C130 20 158 38 162 70C166 92 158 112 140 122C134 150 140 178 158 226L42 226C60 178 66 150 60 122C42 112 34 92 38 70C42 38 70 20 100 22Z';
+  for (let i = 0; i < 160; i++) { const x = 36 + R() * 128, v = 22 + R() * 200, a = Math.PI / 2 + (x - 100) / 95 * (v < 110 ? 1 : -0.35) + (R() - 0.5) * 0.35, n = 6 + R() * 13;
+    feathers += `<path d="M${f(x)} ${f(v)}q${f(Math.cos(a) * n / 2 + 1.5)} ${f(Math.sin(a) * n / 2)} ${f(Math.cos(a) * n)} ${f(Math.sin(a) * n)}" stroke="${['#0a2c40', '#0a2c40', '#5fc0d6', '#2f8fae'][i % 4]}" stroke-width="${f(0.7 + R() * 1.1)}" opacity="${f(0.35 + R() * 0.5)}"/>`; }
+  for (let i = 0; i < 18; i++) { const x = 62 + R() * 76; marks += `<path d="M${f(x)} ${f((y + q) / 2 - 4 + (1 - Math.abs(x - 100) / 60) * (q - y) / 2 - R() * 8)}q4 0 ${f(5 + R() * 6)} ${f((x < 100 ? 1 : -1) * (q - y) / 18)}" stroke="#a84e0c" opacity=".55"/>`; }
+  const hair = [[100, 26, -26, -14], [100, 26, -12, -26], [100, 26, 2, -30], [100, 26, 15, -22], [100, 26, 25, -10], [40, 60, -18, -6], [38, 78, -20, 4], [42, 98, -16, 12], [160, 62, 18, -8], [163, 80, 20, 2], [158, 100, 16, 12]].map(([x, v, a, b]) => `<path d="M${x} ${v}q${a / 2} ${b / 2 - 5} ${a} ${b}"/>`).join('');
+  const eye = (k, x, v, r, lid, ang) => `<clipPath id="dk${k}"><circle cx="${x}" cy="${v}" r="${r}"/></clipPath><circle cx="${x}" cy="${v}" r="${r + 3.5}" fill="#0b2f44"/><circle cx="${x}" cy="${v}" r="${r}" fill="#fff3d6"/><g clip-path="url(#dk${k})"><circle cx="${x + px}" cy="${v + py}" r="${r * (O ? 0.36 : 0.5)}" fill="#c8741c"/><circle cx="${x + px}" cy="${v + py}" r="${r * (O ? 0.19 : 0.31)}" fill="#0a0f16"/><circle cx="${x + px + 3.4}" cy="${v + py - 4}" r="${r * 0.11}" fill="#fff"/>${lid ? `<g transform="rotate(${ang} ${x} ${v})"><rect x="${x - 40}" y="${v - r - 20}" width="80" height="${20 + r * 2 * lid}" fill="#1b5d78"/><path d="M${x - 40} ${v - r + r * 2 * lid}h80" stroke="${ink}" stroke-width="3.4"/></g>` : ''}</g>`;
+  return `<svg viewBox="0 -6 200 232" fill="none" stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="dkh" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2f93b0"/><stop offset=".55" stop-color="#1c6480"/><stop offset="1" stop-color="#103f58"/></linearGradient><linearGradient id="dkb" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffcf5e"/><stop offset=".6" stop-color="#f59a1f"/><stop offset="1" stop-color="#d0650f"/></linearGradient><clipPath id="dkc"><path d="${head}"/></clipPath></defs>
+    <g transform="rotate(${tilt} 100 190)"><g stroke="#9fd6e6" stroke-width="1.5" opacity=".85">${hair}</g><path d="${head}" fill="url(#dkh)" stroke="${ink}" stroke-width="2.5"/><g clip-path="url(#dkc)">${feathers}<path d="M30 236L66 178L76 190L86 172L98 188L110 170L121 190L133 176L170 236Z" fill="#f2e4c4"/><path d="M38 70C34 92 42 112 60 122C66 150 60 178 42 226" stroke="#ffb45a" stroke-width="3" opacity=".8"/></g>
+    ${eye('l', 71, 66, 24, O ? 0 : 0.6, 10)}${eye('r', 128, 62, 27, O ? 0 : 0.06, 14)}
+    ${O ? `<path d="M62 118C66 158 134 158 138 118Z" fill="#3a0f14" stroke="${ink}" stroke-width="2.5"/><path d="M78 140C88 130 112 130 122 140C114 149 86 149 78 140Z" fill="#e0645c"/><path d="M60 119C64 164 136 164 140 119C132 153 68 153 60 119Z" fill="url(#dkb)" stroke="${ink}" stroke-width="2.2"/>` : ''}
+    <path d="M100 77C108 76 113 82 118 92C132 98 152 ${y - 10} 166 ${y - 3}C173 ${y + 2} 171 ${y + 12} 162 ${y + 12}C146 ${y + 11} 124 ${q + 6} 100 ${q + 6}C76 ${q + 6} 54 ${y + 11} 38 ${y + 12}C29 ${y + 12} 27 ${y + 2} 34 ${y - 3}C48 ${y - 10} 68 98 82 92C87 82 92 76 100 77Z" fill="url(#dkb)" stroke="${ink}" stroke-width="2.6"/>${marks}<path d="M92 88q2 5 0 8M108 88q-2 5 0 8" stroke="#5a2708" stroke-width="3.4"/></g></svg>`;
 }
 
 // ---- quick log on a phone: number pad and one-tap choices, most used first (the computer keeps the full form)
@@ -1382,11 +1423,11 @@ async function fillQuick(focus) {
   const done = async msg => { toast(msg); kpiAt = 0; await fillQuick(); render(); };
   const add = async () => {
     const n = Number(quick.amount.replace(',', '.')); if (!n || quick.busy) return; quick.busy = true; draw();
-    try {
+    try { let id = null;
       if (quick.tab === 'trade') await api('trades', { method: 'POST', body: { date: k, amount: quick.plus ? -n : n, instrument: quick.instrument } });
-      else await api('budget', { method: 'POST', body: { date: k, amount: quick.plus ? -n : n, account: quick.account, category: quick.category, label: quick.label.trim() } });
+      else ({ id } = await api('budget', { method: 'POST', body: { date: k, amount: quick.plus ? -n : n, account: quick.account, category: quick.category, label: quick.label.trim() } }));
       Object.assign(quick, { amount: '', plus: false, label: '', picked: false, busy: false }); if (income.includes(quick.category)) quick.category = null;
-      await done(quick.tab === 'trade' ? 'Trade added' : 'Transaction added');
+      await done(quick.tab === 'trade' ? 'Trade added' : 'Transaction added'); if (id) duck(id, m);
     } catch (err) { quick.busy = false; draw(); toast(err.message); }
   };
   const press = x => { let a = quick.amount; if (x === '⌫') a = a.slice(0, -1); else if (x === ',') { if (!a.includes(',')) a = (a || '0') + ','; } else if (/,\d\d$/.test(a) || a.replace(',', '').length >= 8) return; else a = a === '0' ? x : a + x; quick.amount = a; draw(); };
@@ -1752,7 +1793,7 @@ routes.budget = async function budget() {
   // ---- actions
   view.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { budgetMonthSel = b.dataset.m; budgetYearSel = null; budgetFilter = { cat: '', q: '' }; reload(); });
   view.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { budgetYearSel = year + +b.dataset.y; reload(); });
-  const send = async b => { await api('budget', { method: 'POST', body: b }); if (budgetFilter.day !== b.date) budgetFilter.day = ''; if (b.date.slice(0, 7) !== budgetMonthSel) { budgetMonthSel = b.date.slice(0, 7); budgetYearSel = null; } await reload(); toast('Transaction added'); };
+  const send = async b => { const { id } = await api('budget', { method: 'POST', body: b }); if (budgetFilter.day !== b.date) budgetFilter.day = ''; if (b.date.slice(0, 7) !== budgetMonthSel) { budgetMonthSel = b.date.slice(0, 7); budgetYearSel = null; } await reload(); toast('Transaction added'); duck(id, b.date.slice(0, 7)); };
   $('#bd-add').onsubmit = async e => {
     e.preventDefault(); const f = e.target, btn = f.querySelector('button'), b = readEntryForm(f); if (btn.disabled) return; btn.disabled = true;
     try { await send(b); localStorage.setItem('bdAccount', b.account); const n = $('#bd-add').elements; n.date.value = b.date; n.category.value = b.category; n.account.value = b.account; n.amount.focus({ preventScroll: true }); }
