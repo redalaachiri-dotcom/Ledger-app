@@ -60,10 +60,28 @@
     }
     throw new Error('The prices are taking too long: try again in a minute');
   }
-  // only a tap on the button asks GitHub: the app's automatic refreshes would use up the free minutes
+  // the page asks every 30 s: refused here, it would use up GitHub's free minutes; a tap goes through, and autoPrices() asks every 15 minutes
+  const askOnce = () => asking ||= (localStorage.setItem(ASKED, Date.now()), askPrices().finally(() => { asking = null; }));
   async function quotes(opts) {
     if (!JSON.parse(opts.body || '{}').tap) return refuse('Tap Refresh prices');
-    try { return reply(200, JSON.stringify(await (asking ||= askPrices().finally(() => { asking = null; })))); } catch (e) { return reply(502, JSON.stringify({ error: e.message })); }
+    try { return reply(200, JSON.stringify(await askOnce())); } catch (e) { return reply(502, JSON.stringify({ error: e.message })); }
+  }
+  // opening the app, then every 15 minutes while it is on screen, counted from the last prices or the last request, so that opening it often costs nothing more
+  const EVERY = 15 * 60e3, ASKED = 'ledger-prices-asked';
+  // futures stop from Friday 17:00 to Sunday 18:00 in New York: how long ago they stopped, 0 when they trade
+  function closedFor(now) {
+    const [d, h, m] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now).replace(',', '').split(/[ :]/);
+    const day = ['Fri', 'Sat', 'Sun'].indexOf(d), min = day * 1440 + +h * 60 + +m - 17 * 60;
+    return day >= 0 && min >= 0 && min < 2 * 1440 + 60 ? min * 60e3 : 0;
+  }
+  function pricesDue(now) {
+    const got = Date.parse(prices?.data.at) || 0, last = Math.max(...[got, Number(localStorage.getItem(ASKED)) || 0].filter(t => t <= now + 60e3), 0), shut = closedFor(now);
+    return now - last >= EVERY && !(shut && got > now - shut + EVERY); // once closed, one last request is enough
+  }
+  async function autoPrices() {
+    if (document.hidden || !navigator.onLine || !core || asking || !pricesDue(Date.now())) return;
+    try { await askOnce(); } catch { return; } // tried again in 15 minutes; the button says what is wrong
+    if (!busyTyping() && window.render) { const y = scrollY; await window.render(); scrollTo(0, y); }
   }
   window.fetch = (url, opts) => url === '/api/quotes/refresh' ? quotes(opts) : typeof url === 'string' && url.startsWith('/api/') ? (opts?.method && opts.method !== 'GET' ? exclusive(() => local(url, opts)) : lock.then(() => local(url, opts))) : realFetch(url, opts);
 
@@ -127,7 +145,7 @@
         const c = { repo, token: f.token.value.trim() }, g = new GitHub(c), i = await g.info();
         if (!i.private) throw new Error('This repository is public: your data must stay in a private one');
         c.branch = i.default_branch; cfg = c; gh = g; await sync(); if (state !== 'ok') throw new Error(error);
-        localStorage.setItem(CFG, JSON.stringify(c)); navigator.storage?.persist?.(); view.innerHTML = ''; start();
+        localStorage.setItem(CFG, JSON.stringify(c)); navigator.storage?.persist?.(); view.innerHTML = ''; start(); autoPrices();
       } catch (x) { err.textContent = x.message; btn.disabled = false; }
     };
   }
@@ -136,7 +154,8 @@
     const s = document.createElement('script'); s.src = 'app.js'; s.onload = () => {
       const b = document.getElementById('btn-backup'); b.textContent = 'Sync now'; b.onclick = refresh; paint();
     }; document.body.appendChild(s);
-    addEventListener('online', refresh); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastSync > 60e3) refresh(); });
+    addEventListener('online', () => refresh().then(autoPrices)); document.addEventListener('visibilitychange', async () => { if (document.hidden) return; if (Date.now() - lastSync > 60e3) await refresh(); autoPrices(); });
+    setInterval(autoPrices, 60e3);
     document.getElementById('btn-off').onclick = async () => {
       if (!confirm(queue.length ? `${queue.length} entries are not on GitHub yet and will be lost. Disconnect anyway?` : 'Remove the key and the data from this phone?')) return;
       localStorage.removeItem(CFG); await kv('readwrite', st => st.clear()); location.reload();
@@ -149,8 +168,8 @@
       try { cfg = JSON.parse(localStorage.getItem(CFG)); } catch {}
       if (!cfg?.token) return setup();
       gh = new GitHub(cfg); snap = await load('snap'); prices = await load('prices') || null; remote = await load('remote') || {}; queue = await load('queue') || [];
-      if (!snap) { await sync(); if (!core) return setup(error); start(); return; }
-      await rebuild(); start(); refresh();
+      if (!snap) { await sync(); if (!core) return setup(error); start(); autoPrices(); return; }
+      await rebuild(); start(); refresh().then(autoPrices);
     } catch (e) { view.innerHTML = `<section class="su"><h1>Ledger could not start</h1><p class="neg">${esc(e.message)}</p><button onclick="location.reload()">Try again</button></section>`; }
   })();
 })();
