@@ -63,7 +63,7 @@ function tickLabel(t, type, chart) {
   if (type === 0) return String(y);
   if (type === 1) return MON[m - 1];
   const r = chart?.timeScale().getVisibleRange(), span = r ? (Date.parse(timeKey(r.to)) - Date.parse(timeKey(r.from))) / 864e5 : 0;
-  return span > 90 ? MON[m - 1] : `${d} ${MON[m - 1]}`;
+  return span > 90 ? '' : `${d} ${MON[m - 1]}`;
 }
 function baseChart(el, { height, fmt }) {
   if (el._lwc) { liveCharts.delete(el._lwc); try { el._lwc.remove(); } catch {} }
@@ -228,8 +228,10 @@ function lineChart(el, { x, series, height = 300, fmt = v => eur(v), days, range
   const chart = baseChart(el, { height, fmt });
   const made = [];
   series.forEach((s, k) => {
-    const ls = s.area
-      ? chart.addSeries(LWC.AreaSeries, { lineColor: css(s.color), lineWidth: 2, topColor: alpha(css(s.color), s.fill ?? 0.28), bottomColor: alpha(css(s.color), s.fill ? s.fill * 0.8 : 0.02), priceLineVisible: false, crosshairMarkerRadius: 4, lastValueVisible: !s.noLast, ...(s.zero ? { autoscaleInfoProvider: o => { const r = o(); if (r) r.priceRange.minValue = 0; return r; } } : {}) })
+    const ls = s.bar
+      ? chart.addSeries(LWC.HistogramSeries, { color: css(s.color), base: 0, priceLineVisible: false, lastValueVisible: !s.noLast })
+      : s.area
+      ? chart.addSeries(LWC.AreaSeries, { lineColor: s.edge || css(s.color), lineWidth: 2, topColor: alpha(css(s.color), s.fill ?? 0.28), bottomColor: alpha(css(s.color), s.fill ? (s.edge ? s.fill : s.fill * 0.8) : 0.02), priceLineVisible: false, crosshairMarkerRadius: 4, lastValueVisible: !s.noLast, ...(s.zero ? { autoscaleInfoProvider: o => { const r = o(); if (r) r.priceRange.minValue = 0; return r; } } : {}) })
       : s.baseline
       ? chart.addSeries(LWC.BaselineSeries, { baseValue: { type: 'price', price: 0 }, lineWidth: 2, priceLineVisible: false, crosshairMarkerRadius: 4,
           topLineColor: css('var(--pos-fill)'), topFillColor1: 'rgba(47,191,113,0.22)', topFillColor2: 'rgba(47,191,113,0.01)',
@@ -250,6 +252,7 @@ function lineChart(el, { x, series, height = 300, fmt = v => eur(v), days, range
   if (gap) addGap(chart, made[gap[0]], made[gap[1]], el, x, series[gap[0]].values, series[gap[1]].values, gap[2], gap[3]);
   if (nav) addNavigator(chart, el, x, (series.find(s => !s.dash) || series[0]).values);
   if (range) showRange(chart, x, range); else showDays(chart, x, days);
+  chart.made = made;
   return chart;
 }
 
@@ -1781,12 +1784,10 @@ routes.patrimoine = async function patrimoine() {
   const draw = async () => {
     const step = nwStep, day = step === 'day';
     if (day && !daily) { try { daily = await api('wealth/daily'); } catch (e) { toast(e.message); return; } if (current !== 'patrimoine' || nwStep !== step || !$('#nw-chart')) return; }
-    $('#nw-s [data-s="all"]').hidden = !day;
-    if (!day && nwSeries === 'all') { nwSeries = 'total'; $('#nw-s').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === 'total')); }
     const k = nwSeries, all = day ? daily : hist.map(r => ({ ...r, date: monthEnd(r.month) })), rows = all.slice(-NW_RANGES[step][nwRange[step]]), vals = rows.map(r => r[k] ?? null), [name, color] = NW_SERIES[k];
     $('#nw-r').innerHTML = Object.keys(NW_RANGES[step]).map(r => `<button data-r="${r}" class="${r === nwRange[step] ? 'on' : ''}">${r}</button>`).join('');
     $('#nw-note').hidden = !day || !['total', 'cash', 'all'].includes(k); $('#nw-key').hidden = k !== 'all';
-    if (k === 'all') { stackChart($('#nw-chart'), rows); nwTiles(all, 'total', day); return; }
+    if (k === 'all') { stackChart($('#nw-chart'), rows, !day); nwTiles(all, 'total', day); return; }
     wealthChart($('#nw-chart'), { x: rows.map(r => r.date), values: vals, name, color: ['total', 'trading'].includes(k) ? 'var(--accent)' : color, months: !day });
     nwTiles(all, k, day);
   };
@@ -1796,11 +1797,23 @@ routes.patrimoine = async function patrimoine() {
     $('#nw-tiles').innerHTML = t.map(({ r, d }) => { const good = k === 'debt' ? d < 0 : d > 0, flat = d == null || Math.abs(d) < 1, when = day ? fdate(r.date) : fmonth(r.month); return `<div title="${name}, change ${day ? 'on' : 'in'} ${when}" ${flat ? '' : `style="background:color-mix(in srgb, ${good ? 'var(--s1)' : 'var(--crit)'} ${Math.round(14 + 46 * Math.sqrt(Math.abs(d) / max))}%, transparent)"`}><span>${day ? when.replace(/ \d{4}$/, '') : when.slice(0, 3)}</span><b>${d == null ? '–' : flat ? '=' : signed(d)}</b></div>`; }).join('');
   };
   // All: trading, then savings, then cash stacked on top (the top edge is the net worth); debts, not stacked, as a dotted line
-  const stackChart = (el, rows) => {
+  // by month: one stacked bar per month; by day: stacked areas
+  const stackChart = (el, rows, bars) => {
     const P = ['trading', 'savings', 'cash'], sum = (r, n) => P.slice(0, n).reduce((a, p) => a + Math.max(0, r[p] ?? 0), 0);
-    const parts = P.map((p, n) => ({ name: NW_SERIES[p][0], color: NW_SERIES[p][1], area: true, fill: 0.5, zero: true, noLast: n < 2, values: rows.map(r => Math.round(sum(r, n + 1) * 100) / 100), raw: rows.map(r => r[p] ?? null) })).reverse();
-    lineChart(el, { x: rows.map(r => r.date), height: 335, nav: false, range: { from: rows[0].date, to: rows.at(-1).date }, series: [...parts, { name: 'Debts', color: NW_SERIES.debt[1], dotted: true, values: rows.map(r => r.debt ?? null) }] });
-    $('#nw-key').innerHTML = [...P.map(p => [NW_SERIES[p][0], NW_SERIES[p][1], '']), ['Debts (not stacked)', NW_SERIES.debt[1], 'dl']].map(([n, c, d]) => `<span class="${d}"><i style="--c:${c}"></i>${n}</span>`).join('') + '<span class="muted">Top edge = net worth, parts below zero left out</span>';
+    const parts = P.map((p, n) => ({ name: NW_SERIES[p][0], color: NW_SERIES[p][1], ...(bars ? { bar: true } : { area: true, fill: 0.94, edge: '#061a2e', zero: true }), noLast: true, values: rows.map(r => Math.round(sum(r, n + 1) * 100) / 100), raw: rows.map(r => r[p] ?? null) })).reverse();
+    const ch = lineChart(el, { x: rows.map(r => r.date), height: 335, nav: false, range: { from: rows[0].date, to: rows.at(-1).date }, series: [...parts, { name: 'Debts', color: NW_SERIES.debt[1], dotted: true, noLast: true, values: rows.map(r => r.debt ?? null) }] });
+    $('#nw-key').innerHTML = `<span class="muted">${bars ? 'Top of each bar' : 'Top edge'} = net worth · dotted = debts, not stacked · parts below zero left out</span>`;
+    if (!ch?.made) return;
+    // names and amounts at the right end of the visible range, in the middle of each layer, pushed apart so they never overlap
+    const box = el.firstChild, tags = document.createElement('div'); tags.className = 'nw-tags'; box.appendChild(tags);
+    const items = [...P.map((p, n) => ({ name: NW_SERIES[p][0], color: NW_SERIES[p][1], s: ch.made[2 - n], at: r => (sum(r, n) + sum(r, n + 1)) / 2, v: r => r[p] })), { name: 'Debts', color: NW_SERIES.debt[1], s: ch.made[3], at: r => r.debt, v: r => r.debt }];
+    const place = () => { const lr = ch.timeScale().getVisibleLogicalRange(), r = rows[Math.max(0, Math.min(rows.length - 1, Math.floor(lr ? lr.to : rows.length - 1)))], h = box.clientHeight - 34;
+      const on = items.filter(t => r && t.v(r) != null && Math.abs(t.v(r)) >= 1).map(t => ({ ...t, y: t.s.priceToCoordinate(t.at(r)) })).filter(t => t.y != null).sort((a, b) => a.y - b.y);
+      for (let i = 1; i < on.length; i++) on[i].y = Math.max(on[i].y, on[i - 1].y + 20);
+      for (let i = on.length - 1; i >= 0; i--) on[i].y = Math.min(on[i].y, (i === on.length - 1 ? h : on[i + 1].y - 20));
+      tags.style.right = (ch.priceScale('right').width() + 6) + 'px';
+      tags.innerHTML = on.map(t => `<span style="top:${(t.y - 10).toFixed(0)}px;--c:${t.color}"><i></i>${t.name} <b>${eur(t.v(r))}</b></span>`).join(''); };
+    requestAnimationFrame(place); ch.timeScale().subscribeVisibleLogicalRangeChange(place); ch.timeScale().subscribeSizeChange(place);
   };
   draw(); routes.patrimoine.redraw = draw;
   const pick = (id, key, set) => { $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; set(b.dataset[key]); $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); draw(); }; };
