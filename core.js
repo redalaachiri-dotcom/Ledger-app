@@ -617,11 +617,10 @@ function readStatement(b) {
 // one line per day, so that each month closes by itself on its last recorded day
 db.exec('CREATE TABLE IF NOT EXISTS networth_daily(date TEXT PRIMARY KEY, trading REAL NOT NULL, savings REAL NOT NULL, cash REAL NOT NULL, debt REAL NOT NULL)');
 const netWorthNow = () => {
-  const o = overview(), k = o.kpi, d = get('SELECT id FROM debt_snapshots ORDER BY date DESC, id DESC LIMIT 1');
+  const k = overview().kpi, d = get('SELECT id FROM debt_snapshots ORDER BY date DESC, id DESC LIMIT 1');
   const v = { trading: k.realtime || 0, savings: round(get("SELECT COALESCE(SUM(amount), 0) s FROM budget_entries WHERE category = 'PS' AND date <= ?", localDate()).s), cash: round(liveBalances()?.total || 0),
     debt: round((d ? get('SELECT COALESCE(SUM(remaining), 0) s FROM debt_items WHERE snapshot_id = ?', d.id).s : 0) + amexOwed()) };
-  return { ...v, total: round(v.trading + v.savings + v.cash), unrealised: k.unrealised, equity: k.equity || 0, capital: k.capital,
-    equityTop: o.series.reduce((a, r) => r.date >= o.cycle && r.H > (a?.v ?? 0) ? { v: r.H, date: r.date } : a, null) }; // highest total equity since the restart
+  return { ...v, total: round(v.trading + v.savings + v.cash), unrealised: k.unrealised, equity: k.equity || 0, capital: k.capital };
 };
 function recordNetWorth() {
   const n = netWorthNow();

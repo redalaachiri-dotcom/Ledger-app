@@ -1900,19 +1900,19 @@ routes.patrimoine = async function patrimoine() {
     return `<div class="nw-d" data-name="${esc(i.name)}" data-sign="${Math.sign(i.remaining) || 1}" data-v="${Math.abs(i.remaining)}"><div><span>${esc(i.label)}</span><b class="nw-dv">${eur(Math.abs(i.remaining), 2)}</b></div>${i.remaining > 0 ? `<div class="nw-bar" ${i.full ? '' : 'style="visibility:hidden"'}><i style="width:${(done * 100).toFixed(1)}%"></i></div><div class="muted tiny"><span>${done ? `${pct(done, 0)} of ${eur(i.full)} repaid` : i.full ? 'Nothing repaid yet' : ''}</span><span>${less > 0.5 ? `−${eur(less)} since ${sdate(P.date)}` : ''}</span></div>` : ''}</div>`; };
 
   const loans = D && w.goals ? loanList(owed, D.date, P?.date, w.loanPayments, w.goals.loans) : [];
-  // ---- milestones: from the monthly positions and the debt statements
-  const best = k => hist.reduce((a, h) => h[k] != null && h[k] > (a?.[k] ?? -Infinity) ? h : a, null), when = (k, v) => hist.find(h => h[k] != null && h[k] >= v)?.month;
+  // ---- milestones: always the situation of today, one that is no longer true is unticked
+  const best = k => hist.reduce((a, h) => h[k] != null && h[k] > (a?.[k] ?? -Infinity) ? h : a, null);
   // a debt is paid off when it leaves the list and the list gets shorter (same count: the debts were only renamed)
   const paidOff = (() => { const out = []; for (let s = w.debts.length - 1; s > 0; s--) { const was = w.debts[s].items.filter(i => i.remaining > 0), is = w.debts[s - 1].items.filter(i => i.remaining > 0), gone = was.filter(i => !is.some(x => debtOf(x).label === debtOf(i).label)); for (const i of gone.sort((a, b) => a.remaining - b.remaining).slice(0, Math.max(0, was.length - is.length))) out.push({ label: debtOf(i).label, date: w.debts[s - 1].date, full: debtOf(i).full || i.remaining }); } return out; })();
   const left = owed.reduce((a, i) => a + i.remaining, 0), full = owed.reduce((a, i) => a + Math.max(i.full || 0, i.remaining), 0) + paidOff.reduce((a, i) => a + i.full, 0);
-  // profit left in the account ÷ total equity, as on Overview. The part of today, never a past one: right after the restart it says nothing
+  // profit left in the account ÷ total equity, as on Overview. Only the profit still in the account counts
   const part = now.equity > 0 ? (now.equity - now.capital) / now.equity : 0, need80 = now.capital / 0.2;
   const ICON = { pie: 'M12 3a9 9 0 1 0 9 9h-9zM15.5 3.7a9 9 0 0 1 4.8 4.8h-4.8z', loan: 'M4 12l5 5L20 6', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', save: 'M5 10h14v9H5zM8 10V7a4 4 0 0 1 8 0v3', peak: 'M3 18l6-7 4 4 8-9' };
   const badges = [
-    { name: 'Total equity €20k', icon: ICON.peak, on: now.equityTop?.v >= 20000, p: now.equity / 20000, sub: now.equityTop?.v >= 20000 ? 'Reached' : `${eur(20000 - now.equity)} to go`, tip: `Total equity: ${eur(now.equity)}, unrealised loss not deducted` },
+    { name: 'Total equity €20k', icon: ICON.peak, on: now.equity >= 20000, p: now.equity / 20000, sub: now.equity >= 20000 ? 'Reached' : `${eur(20000 - now.equity)} to go`, tip: `Total equity: ${eur(now.equity)}, unrealised loss not deducted` },
     { name: 'Debt-free', icon: ICON.loan, on: !!D && left < 0.5, p: full > 0 ? 1 - left / full : 0, sub: !D ? 'No debt statement' : left < 0.5 ? 'Reached' : `${eur(left)} to go`, tip: 'Loans only, without the Amex card' },
-    { name: 'Net worth €20k', icon: ICON.star, on: !!when('total', 20000), p: now.total / 20000, sub: when('total', 20000) ? fmonth(when('total', 20000)) : `${eur(20000 - now.total)} to go`, tip: `Highest: ${eur(best('total')?.total || 0)}` },
-    { name: 'Savings €10k', icon: ICON.save, on: !!when('savings', 10000), p: now.savings / 10000, sub: when('savings', 10000) ? fmonth(when('savings', 10000)) : `${eur(10000 - now.savings)} to go`, tip: `Highest: ${eur(best('savings')?.savings || 0)}` },
+    { name: 'Net worth €20k', icon: ICON.star, on: now.total >= 20000, p: now.total / 20000, sub: now.total >= 20000 ? 'Reached' : `${eur(20000 - now.total)} to go`, tip: `Highest: ${eur(best('total')?.total || 0)}` },
+    { name: 'Savings €10k', icon: ICON.save, on: now.savings >= 10000, p: now.savings / 10000, sub: now.savings >= 10000 ? 'Reached' : `${eur(10000 - now.savings)} to go`, tip: `Highest: ${eur(best('savings')?.savings || 0)}` },
     { name: 'Profit above 80%', icon: ICON.pie, on: part > 0.8, p: part / 0.8, sub: `${pct(part, 0)} of total equity`, tip: `Profit left in the account: ${eur(now.equity - now.capital)} of ${eur(now.equity)}.${part > 0.8 ? '' : ` With the same capital, 80% means a total equity of ${eur(need80)}`}` },
   ];
   // ---- joint account: who paid in
