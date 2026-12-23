@@ -660,15 +660,18 @@ function netWorthDaily() {
     const from = known.get(marks[i - 1]), rest = known.get(marks[i]) - from - days.reduce((a, d) => a + (flow.get(d) || 0), 0);
     let v = from; days.forEach(d => { v += (flow.get(d) || 0) + rest / days.length; cash.set(d, v); });
   }
-  const lastExcel = get('SELECT MAX(month) m FROM excel_situ_snapshot')?.m || '0000-00', debts = new Map(hist.map(h => [`${h.month}-${daysIn(h.month)}`, h.debt]));
+  // loans: the Excel month ends, then each debt statement. Amex: each purchase is owed from its day until the bill is paid.
+  const lastExcel = get('SELECT MAX(month) m FROM excel_situ_snapshot')?.m || '0000-00', debts = new Map(hist.filter(h => h.month <= lastExcel).map(h => [`${h.month}-${daysIn(h.month)}`, h.debt]));
+  const amex = new Map(); for (const e of all("SELECT date, amount FROM budget_entries WHERE account = 'Amex' AND date >= ? AND date <= ?", AMEX_START, today)) { add(amex, e.date, e.amount); add(amex, amexDue(e.date), -e.amount); }
+  let owed = [...amex].filter(([d]) => d < marks[0]).reduce((a, [, v]) => a + v, 0);
   for (const r of all('SELECT d.date, SUM(i.remaining) s FROM debt_snapshots d JOIN debt_items i ON i.snapshot_id = d.id WHERE substr(d.date,1,7) > ? GROUP BY d.id ORDER BY d.date, d.id', lastExcel)) debts.set(r.date, r.s);
   const eq = equitySeries(), dk = [...debts.keys()].sort(), out = []; let k = -1, j = -1, sv = [...save].filter(([d]) => d < marks[0]).reduce((a, [, v]) => a + v, 0);
   for (let d = marks[0]; d <= today; d = nextDay(d)) {
     while (k + 1 < eq.length && eq[k + 1].date <= d) k++;
     while (j + 1 < dk.length && dk[j + 1] <= d) j++;
-    sv += save.get(d) || 0;
+    sv += save.get(d) || 0; owed += amex.get(d) || 0;
     const t = eq[k]?.RT || 0, c = cash.get(d);
-    out.push({ date: d, trading: t, savings: round(sv), cash: round(c), debt: j < 0 ? null : round(debts.get(dk[j])), total: round(t + sv + c) });
+    out.push({ date: d, trading: t, savings: round(sv), cash: round(c), debt: j < 0 && Math.abs(owed) < 0.005 ? null : round((j < 0 ? 0 : debts.get(dk[j])) + owed), total: round(t + sv + c) });
   }
   Object.assign(out.at(-1), { trading: now.trading, savings: now.savings, cash: now.cash, debt: now.debt, total: now.total });
   return out;

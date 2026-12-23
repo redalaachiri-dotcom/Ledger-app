@@ -229,7 +229,7 @@ function lineChart(el, { x, series, height = 300, fmt = v => eur(v), days, range
   const made = [];
   series.forEach((s, k) => {
     const ls = s.area
-      ? chart.addSeries(LWC.AreaSeries, { lineColor: css(s.color), lineWidth: 2, topColor: alpha(css(s.color), 0.28), bottomColor: alpha(css(s.color), 0.02), priceLineVisible: false, crosshairMarkerRadius: 4 })
+      ? chart.addSeries(LWC.AreaSeries, { lineColor: css(s.color), lineWidth: 2, topColor: alpha(css(s.color), s.fill ?? 0.28), bottomColor: alpha(css(s.color), s.fill ? s.fill * 0.8 : 0.02), priceLineVisible: false, crosshairMarkerRadius: 4, lastValueVisible: !s.noLast, ...(s.zero ? { autoscaleInfoProvider: o => { const r = o(); if (r) r.priceRange.minValue = 0; return r; } } : {}) })
       : s.baseline
       ? chart.addSeries(LWC.BaselineSeries, { baseValue: { type: 'price', price: 0 }, lineWidth: 2, priceLineVisible: false, crosshairMarkerRadius: 4,
           topLineColor: css('var(--pos-fill)'), topFillColor1: 'rgba(47,191,113,0.22)', topFillColor2: 'rgba(47,191,113,0.01)',
@@ -246,7 +246,7 @@ function lineChart(el, { x, series, height = 300, fmt = v => eur(v), days, range
     for (const m of s.marks || []) addMark(chart, ls, el, m.time, m.value, m.html, m.cls || '');
     for (const l of s.levels || []) ls.createPriceLine({ price: l.price, color: css(l.color), lineWidth: 1, lineStyle: LWC.LineStyle.Dashed, axisLabelVisible: true, title: l.title });
   });
-  pillTip(chart, el, x, i => `<span class="lp-d">${title(x[i])}</span>` + series.map(s => s.values[i] == null ? '' : `<span title="${esc(s.name)}"><i style="background:${s.color}"></i>${fmt(s.values[i])}</span>`).join(''));
+  pillTip(chart, el, x, i => `<span class="lp-d">${title(x[i])}</span>` + series.map(s => (s.raw || s.values)[i] == null ? '' : `<span title="${esc(s.name)}"><i style="background:${s.color}"></i>${fmt((s.raw || s.values)[i])}</span>`).join(''));
   if (gap) addGap(chart, made[gap[0]], made[gap[1]], el, x, series[gap[0]].values, series[gap[1]].values, gap[2], gap[3]);
   if (nav) addNavigator(chart, el, x, (series.find(s => !s.dash) || series[0]).values);
   if (range) showRange(chart, x, range); else showDays(chart, x, days);
@@ -1596,7 +1596,7 @@ routes.budget = async function budget() {
 };
 
 // ============================================================ net worth
-const NW_SERIES = { total: ['Net worth', 'var(--s1)'], trading: ['Trading', 'var(--s1)'], savings: ['Savings', 'var(--s3)'], cash: ['Cash', 'var(--s2)'], debt: ['Debts', 'var(--s8)'] };
+const NW_SERIES = { total: ['Net worth', 'var(--s1)'], trading: ['Trading', 'var(--s1)'], savings: ['Savings', 'var(--s3)'], cash: ['Cash', 'var(--s2)'], debt: ['Debts', 'var(--s8)'], all: ['All', 'var(--s1)'] };
 const NW_RANGES = { month: { '6M': 7, '1Y': 13, All: Infinity }, day: { '30D': 31, '3M': 92, '1Y': 366, All: Infinity } };
 let nwSeries = 'total', nwStep = 'month';
 const nwRange = { month: '1Y', day: '3M' };
@@ -1689,7 +1689,7 @@ routes.patrimoine = async function patrimoine() {
     </div>
     <div class="nw-main">
       <div class="card"><div class="card-head"><h2>Over time</h2><div class="row"><div class="seg sm" id="nw-p"><button data-p="month" class="${nwStep === 'month' ? 'on' : ''}">Monthly</button><button data-p="day" class="${nwStep === 'day' ? 'on' : ''}">Daily</button></div><div class="seg sm" id="nw-s">${Object.entries(NW_SERIES).map(([k, [l]]) => `<button data-s="${k}" class="${k === nwSeries ? 'on' : ''}">${l}</button>`).join('')}</div><div class="seg sm" id="nw-r"></div></div></div>
-        <div id="nw-chart"></div><div class="nw-tiles" id="nw-tiles"></div><p class="muted tiny" id="nw-note" hidden>Between two bank statements, cash is estimated from your transactions.</p></div>
+        <div id="nw-chart"></div><div class="nw-key" id="nw-key" hidden></div><div class="nw-tiles" id="nw-tiles"></div><p class="muted tiny" id="nw-note" hidden>Between two bank statements, cash is estimated from your transactions.</p></div>
       <div class="card nw-al"><h2>Recent movements</h2><div class="nw-mv">${recent.map(m => `<div><span class="muted">${sdate(m.date)}</span><span>${esc(m.account === 'Trading' ? m.type : m.account)}${/Partner/.test(m.type) ? ' · Partner' : /\(me\)/.test(m.type) ? ' · me' : ''}</span><b class="${cls(m.amount)}">${signed(m.amount)}</b></div>`).join('') || '<div class="empty">No movement</div>'}</div></div>
     </div>
     <div class="card" style="margin-top:30px"><div class="card-head"><h2>Accounts</h2><span class="muted tiny">Entered on ${fdate(lastBal?.date)}${live?.items.some(i => i.moved) ? ', updated with your transactions since' : ''}</span><button class="ghost small" id="bal-edit" ${lastBal ? '' : 'hidden'}>Update balances</button></div>
@@ -1781,13 +1781,26 @@ routes.patrimoine = async function patrimoine() {
   const draw = async () => {
     const step = nwStep, day = step === 'day';
     if (day && !daily) { try { daily = await api('wealth/daily'); } catch (e) { toast(e.message); return; } if (current !== 'patrimoine' || nwStep !== step || !$('#nw-chart')) return; }
+    $('#nw-s [data-s="all"]').hidden = !day;
+    if (!day && nwSeries === 'all') { nwSeries = 'total'; $('#nw-s').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === 'total')); }
     const k = nwSeries, all = day ? daily : hist.map(r => ({ ...r, date: monthEnd(r.month) })), rows = all.slice(-NW_RANGES[step][nwRange[step]]), vals = rows.map(r => r[k] ?? null), [name, color] = NW_SERIES[k];
     $('#nw-r').innerHTML = Object.keys(NW_RANGES[step]).map(r => `<button data-r="${r}" class="${r === nwRange[step] ? 'on' : ''}">${r}</button>`).join('');
-    $('#nw-note').hidden = !day || !['total', 'cash'].includes(k);
+    $('#nw-note').hidden = !day || !['total', 'cash', 'all'].includes(k); $('#nw-key').hidden = k !== 'all';
+    if (k === 'all') { stackChart($('#nw-chart'), rows); nwTiles(all, 'total', day); return; }
     wealthChart($('#nw-chart'), { x: rows.map(r => r.date), values: vals, name, color: ['total', 'trading'].includes(k) ? 'var(--accent)' : color, months: !day });
-    // one tile per month or day: green = better, red = worse (for debts, less is better)
+    nwTiles(all, k, day);
+  };
+  // one tile per month or day: green = better, red = worse (for debts, less is better)
+  const nwTiles = (all, k, day) => { const name = NW_SERIES[k][0];
     const t = all.map((r, i) => ({ r, d: i && r[k] != null && all[i - 1][k] != null ? r[k] - all[i - 1][k] : null })).slice(-12), max = Math.max(1, ...t.map(x => Math.abs(x.d || 0)));
     $('#nw-tiles').innerHTML = t.map(({ r, d }) => { const good = k === 'debt' ? d < 0 : d > 0, flat = d == null || Math.abs(d) < 1, when = day ? fdate(r.date) : fmonth(r.month); return `<div title="${name}, change ${day ? 'on' : 'in'} ${when}" ${flat ? '' : `style="background:color-mix(in srgb, ${good ? 'var(--s1)' : 'var(--crit)'} ${Math.round(14 + 46 * Math.sqrt(Math.abs(d) / max))}%, transparent)"`}><span>${day ? when.replace(/ \d{4}$/, '') : when.slice(0, 3)}</span><b>${d == null ? '–' : flat ? '=' : signed(d)}</b></div>`; }).join('');
+  };
+  // All: trading, then savings, then cash stacked on top (the top edge is the net worth); debts, not stacked, as a dotted line
+  const stackChart = (el, rows) => {
+    const P = ['trading', 'savings', 'cash'], sum = (r, n) => P.slice(0, n).reduce((a, p) => a + Math.max(0, r[p] ?? 0), 0);
+    const parts = P.map((p, n) => ({ name: NW_SERIES[p][0], color: NW_SERIES[p][1], area: true, fill: 0.5, zero: true, noLast: n < 2, values: rows.map(r => Math.round(sum(r, n + 1) * 100) / 100), raw: rows.map(r => r[p] ?? null) })).reverse();
+    lineChart(el, { x: rows.map(r => r.date), height: 335, nav: false, range: { from: rows[0].date, to: rows.at(-1).date }, series: [...parts, { name: 'Debts', color: NW_SERIES.debt[1], dotted: true, values: rows.map(r => r.debt ?? null) }] });
+    $('#nw-key').innerHTML = [...P.map(p => [NW_SERIES[p][0], NW_SERIES[p][1], '']), ['Debts (not stacked)', NW_SERIES.debt[1], 'dl']].map(([n, c, d]) => `<span class="${d}"><i style="--c:${c}"></i>${n}</span>`).join('') + '<span class="muted">Top edge = net worth, parts below zero left out</span>';
   };
   draw(); routes.patrimoine.redraw = draw;
   const pick = (id, key, set) => { $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; set(b.dataset[key]); $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); draw(); }; };
