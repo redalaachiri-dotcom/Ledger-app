@@ -472,7 +472,10 @@ function flowOf(month, links) {
   for (const k in out.families) out.families[k] = r2(out.families[k]); for (const k in out.cats) out.cats[k] = r2(out.cats[k]);
   out.income = r2(out.salary + out.tradingIncome);
   out.out = r2(out.expenses + Math.max(0, out.families.Savings) + Math.max(0, out.families.Trading));
-  out.result = r2(out.income + out.borrowed - out.out); // borrowed money pays for the month, it is not income; before the deficit carried in
+  // money in that is not income: borrowed, savings taken out, capital back from trading (each family is net, so a month that took out more than it put in brings money in)
+  out.savingsBack = r2(Math.max(0, -out.families.Savings)); out.tradingBack = r2(Math.max(0, -out.families.Trading));
+  out.extra = r2(out.borrowed + out.savingsBack + out.tradingBack);
+  out.result = r2(out.income + out.extra - out.out); // every euro in − every euro out, before the deficit carried in
   out.present = l.length > 0;
   return out;
 }
