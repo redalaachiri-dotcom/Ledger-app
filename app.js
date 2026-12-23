@@ -778,7 +778,7 @@ function targetLine(series, restart) {
 }
 
 let dashView = 'real', dashRange = 'Since restart', eqRange = 'Since restart';
-const RT_MODES = { total: 'Total', yearly: 'Year', monthly: 'Month' };
+const RT_MODES = { monthly: 'Month', yearly: 'Year', total: 'Total' };
 let acctOpen = null; // line of the account gauge shown in full
 let rtMode = RT_MODES[localStorage.getItem('rtMode')] ? localStorage.getItem('rtMode') : 'total';
 routes[''] = async function dashboard() {
@@ -823,7 +823,7 @@ routes[''] = async function dashboard() {
     const ses = rs.rows.map((r, i) => ({ r, real: rs.real[i] })).filter(s => s.r.n > 0 || s.r.pl !== 0), lo = Math.min(0, ...rs.real), hi = Math.max(1, ...rs.real), trades = ses.reduce((a, s) => a + (s.r.n || 0), 0), last = ses.slice(-38), mx = Math.max(1, ...last.map(s => Math.abs(s.r.pl)));
     const kept = rt && h && h.gain > 0 ? rt.gain / h.gain : null, off = dd.now < -0.5;
     $('#hero').innerHTML = `<span class="tag ${off ? 'bad' : 'on'}" title="Highest real P/L: ${signed(dd.pk)} on ${fdate(dd.pkD)}">${off ? `${signed(dd.now)} from peak` : 'At peak'}</span>
-      <div class="top"><div class="bloom" id="bloom"></div><div class="fig"><div class="fh"><span>${dashRange}</span><span class="muted" title="Over ${ses.length} sessions. In the drawing, a ray is a session and a dot is a trade; the longer the ray, the higher the real P/L.">${num(trades)} trades</span></div>
+      <div class="top"><div class="bloom" id="bloom"></div><div class="fig"><div class="fh"><span title="Over ${ses.length} sessions. In the drawing, a ray is a session and a dot is a trade; the longer the ray, the higher the real P/L.">${dashRange}</span></div>
         <div class="f2"><div class="f1">${levelGauge((real - lo) / (hi - lo), real < 0 ? 'neg' : 'accent', 'Between the lowest and the highest point of the period')}<div><b class="big ${cls(real)}">${signed(real)}</b><small>Real P/L<u title="Change since Monday ${fdate(monday)}">${signed(wk)} this week</u></small></div></div>
           <div class="f1">${levelGauge(kept, 'ink-2', 'Part of the closed gains left after the unrealised loss')}<div><b class="big" title="Money-weighted return">${rate(rt)}</b><div class="seg sm" id="rt-mode">${Object.entries(RT_MODES).map(([m, t]) => `<button data-m="${m}" class="${m === rtMode ? 'on' : ''}">${t}</button>`).join('')}</div></div></div></div>
         <div class="fl"><span title="Without the unrealised loss: realised P/L and its money-weighted return">Closed trades only<br><b>${signed(rs.realised.at(-1) ?? 0)}</b> · ${rate(h)}</span>
