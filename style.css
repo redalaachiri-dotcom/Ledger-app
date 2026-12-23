@@ -498,6 +498,8 @@ button.link { background: none; color: var(--accent); padding: 0; font-weight: 5
 .nw-pill { font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 0; color: var(--ink-2); background: var(--surface-2); white-space: nowrap; }
 .nw-pill.up { color: #7be39f; background: rgba(46,180,100,.2); } .nw-pill.dn { color: #ff9c9c; background: rgba(220,60,61,.24); }
 .nw-main { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(280px, 1fr); gap: 16px; margin-top: 16px; }
+.wc-over { position: absolute; inset: 0; z-index: 3; pointer-events: none; } .wc-over text { font: 400 12px Inter, sans-serif; fill: var(--ink-2); paint-order: stroke; stroke: var(--page); stroke-width: 3px; } .wc-over text.now { font-size: 14px; fill: var(--ink); }
+.wc-ax { position: relative; height: 34px; font: 400 11px var(--tag); color: var(--ink-2); } .wc-ax > * { position: absolute; top: 4px; transform: translateX(-50%); font-size: 11px; } .wc-ax small { top: 19px; font-size: 10px; opacity: .75; } .wc-ax .on { color: var(--ink); }
 .nw-tiles { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
 .nw-tiles > div { border-radius: 0; padding: 7px 4px; text-align: center; background: var(--surface-2); }
 .nw-tiles span { display: block; font-size: 11px; color: var(--ink-2); } .nw-tiles b { font-size: 12px; font-weight: 500; white-space: nowrap; }

@@ -243,6 +243,46 @@ function lineChart(el, { x, series, height = 300, fmt = v => eur(v), days, range
   return chart;
 }
 
+// Net worth over time: straight line, light under it, orange below zero; by month, one dot and one letter per month
+function wealthChart(el, { x, values, name, color, months, height = 335 }) {
+  const known = values.map((v, i) => i).filter(i => values[i] != null); if (!known.length) { el.innerHTML = '<div class="empty">No data</div>'; return; }
+  const max = Math.max(...known.map(i => Math.abs(values[i]))), k = v => { if (max < 2000) return eur(v); const a = Math.round(Math.abs(v) / 100) / 10; return `${v < 0 && a ? '−' : ''}€${a}${a ? 'k' : ''}`; };
+  const chart = baseChart(el, { height, fmt: k }), box = el.firstChild, up = css(color), down = css('var(--neg)'), ts = chart.timeScale(), n = x.length;
+  chart.applyOptions({ grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(255,255,255,.055)' } }, rightPriceScale: { scaleMargins: { top: 0.14, bottom: 0.12 }, tickMarkDensity: 5 }, timeScale: { visible: !months, fixLeftEdge: false, fixRightEdge: false }, handleScroll: false, handleScale: false });
+  const s = chart.addSeries(LWC.BaselineSeries, { baseValue: { type: 'price', price: 0 }, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerRadius: 5,
+    topLineColor: up, topFillColor1: alpha(up, 0.42), topFillColor2: alpha(up, 0), bottomLineColor: down, bottomFillColor1: alpha(down, 0), bottomFillColor2: alpha(down, 0.3) });
+  s.setData(x.map((t, i) => values[i] == null ? { time: t } : { time: t, value: values[i] }));
+  if (known.some(i => values[i] < 0)) s.createPriceLine({ price: 0, color: 'rgba(255,255,255,.3)', lineWidth: 1, lineStyle: LWC.LineStyle.Solid, axisLabelVisible: false });
+  const pad = months ? 0.45 : Math.max(0.5, n * 0.02), fit = () => ts.setVisibleLogicalRange({ from: -pad, to: n - 1 + pad }); fit();
+  const last = known.at(-1), hi = known.reduce((a, i) => values[i] > values[a] ? i : a, known[0]), lo = known.reduce((a, i) => values[i] < values[a] ? i : a, known[0]);
+  const over = document.createElement('div'); over.className = 'wc-over'; box.appendChild(over);
+  let axis = null; if (months) { axis = document.createElement('div'); axis.className = 'wc-ax'; el.appendChild(axis); }
+  const place = () => {
+    if (!liveCharts.has(chart)) return;
+    const w = box.clientWidth, plot = w - (chart.priceScale('right').width() || 0), X = i => ts.logicalToCoordinate(i), Y = v => s.priceToCoordinate(v), gap = X(1) - X(0); if (X(last) == null || Y(values[last]) == null) return;
+    const zero = Math.min(Y(0) ?? height, box.clientHeight - (months ? 0 : ts.height())), tone = v => v < 0 ? down : up, r = gap >= 14 ? 4 : 3, out = [], used = [];
+    const px = X(last), py = Y(values[last]);
+    out.push(`<line x1="${px}" x2="${px}" y1="${py}" y2="${zero}" stroke="${tone(values[last])}" stroke-opacity=".45" stroke-dasharray="2 4"/>`);
+    if (months) for (const i of known) if (i !== last) out.push(`<circle cx="${X(i)}" cy="${Y(values[i])}" r="${r}" fill="var(--page)" stroke="${tone(values[i])}" stroke-width="2"/>`);
+    out.push(`<circle cx="${px}" cy="${py}" r="11" fill="${tone(values[last])}" fill-opacity=".22"/><circle cx="${px}" cy="${py}" r="5.5" fill="${tone(values[last])}" stroke="var(--page)" stroke-width="2"/>`);
+    // today first, then the highest and the lowest if there is room
+    const label = (i, below, big) => { const t = eur(values[i]), half = t.length * (big ? 4.4 : 3.8), cx = Math.max(half + 2, Math.min(plot - half, X(i))), y = Y(values[i]) + (below ? (big ? 27 : 21) : big ? -18 : -12), b = [cx - half, y - 13, cx + half, y + 3];
+      if (y < 12 || y > box.clientHeight - 4 || used.some(u => b[0] < u[2] + 6 && b[2] > u[0] - 6 && b[1] < u[3] + 4 && b[3] > u[1] - 4)) return; used.push(b); out.push(`<text x="${cx}" y="${y}" text-anchor="middle" class="${big ? 'now' : ''}">${t}</text>`); };
+    const near = known.filter(i => i !== last && X(i) > px - Math.max(30, gap + 1)); label(last, near.some(i => values[i] > values[last]) && py + 31 < box.clientHeight, true); used.push([px - 11, py - 11, px + 11, py + 11]);
+    if (values[hi] !== values[lo]) { if (hi !== last) label(hi, false); if (lo !== last) label(lo, true); }
+    over.innerHTML = `<svg width="${w}" height="${box.clientHeight}">${out.join('')}</svg>`;
+    if (!axis) return;
+    const each = Math.max(1, Math.ceil(12 / gap)), long = gap >= 34;
+    axis.innerHTML = x.map((t, i) => { const m = +t.slice(5, 7), jan = m === 1; return `${(last - i) % each ? '' : `<span class="${i === last ? 'on' : ''}" style="left:${X(i)}px">${long ? MON[m - 1] : MON[m - 1][0]}</span>`}${jan ? `<small style="left:${X(i)}px">${t.slice(0, 4)}</small>` : ''}`; }).join('');
+  };
+  const again = () => requestAnimationFrame(() => { if (!liveCharts.has(chart)) return; fit(); requestAnimationFrame(place); });
+  ts.subscribeSizeChange(again); for (const t of [30, 300]) setTimeout(place, t);
+  const html = i => { const p = known[known.indexOf(i) - 1]; return `<div class="t">${months ? fmonth(x[i].slice(0, 7)) : fdate(x[i])}</div>` + tipLine(color, name, values[i] == null ? '–' : eur(values[i], 2)) + (values[i] != null && p != null ? tipLine('', 'Change', signed(values[i] - values[p])) : ''); };
+  attachTip(chart, el, x, html);
+  chart.subscribeClick(p => { const i = p.logical; if (!PHONE.matches || !p.point || values[i] == null) return; const r = el.getBoundingClientRect(); showTip({ clientX: r.left + ts.logicalToCoordinate(i), clientY: r.top + s.priceToCoordinate(values[i]) }, html(i)); clearTimeout(wealthChart.h); wealthChart.h = setTimeout(hideTip, 3000); });
+  return chart;
+}
+
 // signed histogram (positive blue, negative red) — x: ISO dates (first day of the period)
 function barChart(el, { x, values, height = 260, fmt = v => signed(v), title = (_, i) => fdate(x[i]), extra }) {
   if (!values.length) { el.innerHTML = '<div class="empty">No data</div>'; return; }
@@ -1726,7 +1766,7 @@ routes.patrimoine = async function patrimoine() {
     const k = nwSeries, all = day ? daily : hist.map(r => ({ ...r, date: monthEnd(r.month) })), rows = all.slice(-NW_RANGES[step][nwRange[step]]), vals = rows.map(r => r[k] ?? null), [name, color] = NW_SERIES[k];
     $('#nw-r').innerHTML = Object.keys(NW_RANGES[step]).map(r => `<button data-r="${r}" class="${r === nwRange[step] ? 'on' : ''}">${r}</button>`).join('');
     $('#nw-note').hidden = !day || !['total', 'cash'].includes(k);
-    lineChart($('#nw-chart'), { x: rows.map(r => r.date), height: 335, nav: false, series: [vals.some(v => v < 0) ? { name, color: 'var(--neg-fill)', baseline: true, noLast: k !== 'debt', values: vals } : { name, color, area: true, noLast: k !== 'debt', values: vals }] });
+    wealthChart($('#nw-chart'), { x: rows.map(r => r.date), values: vals, name, color: ['total', 'trading'].includes(k) ? 'var(--accent)' : color, months: !day });
     // one tile per month or day: green = better, red = worse (for debts, less is better)
     const t = all.map((r, i) => ({ r, d: i && r[k] != null && all[i - 1][k] != null ? r[k] - all[i - 1][k] : null })).slice(-12), max = Math.max(1, ...t.map(x => Math.abs(x.d || 0)));
     $('#nw-tiles').innerHTML = t.map(({ r, d }) => { const good = k === 'debt' ? d < 0 : d > 0, flat = d == null || Math.abs(d) < 1, when = day ? fdate(r.date) : fmonth(r.month); return `<div title="${name}, change ${day ? 'on' : 'in'} ${when}" ${flat ? '' : `style="background:color-mix(in srgb, ${good ? 'var(--s1)' : 'var(--crit)'} ${Math.round(14 + 46 * Math.sqrt(Math.abs(d) / max))}%, transparent)"`}><span>${day ? when.replace(/ \d{4}$/, '') : when.slice(0, 3)}</span><b>${d == null ? '–' : flat ? '=' : signed(d)}</b></div>`; }).join('');
