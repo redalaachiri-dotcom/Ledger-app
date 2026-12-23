@@ -1573,11 +1573,12 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 }
 
 /* Analysis › Performance: light and shadow */
-.lt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 12px; align-items: center; } .lt p { margin: 6px 0 18px; } .lt p.tiny { margin: 14px 0 0; }
+.lt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 12px; align-items: center; }
 .lt-f { height: 430px; border-radius: 18px; overflow: hidden; border: 1px solid rgba(126,190,255,.14); background: radial-gradient(circle at 45% 35%, #0c2d4c, #031322 72%); } .lt-f canvas { display: block; }
-.lt-v { font: 600 40px/1.1 var(--display); letter-spacing: -.03em; }
+.lt-v { margin-bottom: 16px; font: 600 40px/1.1 var(--display); letter-spacing: -.03em; }
 .lt-r { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 13px 0; border-top: 1px solid var(--grid); font-variant-numeric: tabular-nums; } .lt-r i { width: 10px; height: 10px; border-radius: 50%; }
 @media (min-width: 901px) { .lt { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 34px; } .lt-f { height: 520px; } .lt-v { font-size: 54px; } }
+@media (min-width: 390px) { .lt-r .nb { white-space: nowrap; } }
 
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }

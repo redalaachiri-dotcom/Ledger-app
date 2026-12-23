@@ -2433,12 +2433,13 @@ function threadFace(cv, W, H, n, dark) {
         p.moveTo(X(x), Y(y)); p.lineTo(X(nx), Y(ny)); x = nx; y = ny; a += w * S; w += dw; if (Math.abs(w) > 7) dw = -dw; } } });
   for (const k of [1, 0]) P[k].forEach((p, l) => { c.lineWidth = 0.65; c.strokeStyle = k ? `rgba(64,124,190,${0.02 + l * 0.05})` : `rgba(226,241,255,${0.04 + l * 0.085})`; c.stroke(p); });
 }
-const lightCard = (l, s) => { const loss = Math.max(0, s.unrealised || 0), real = s.realised - loss, lit = l.n - l.dark, part = lit / l.n, row = (c, name, n, v) => `<div class="lt-r"><i style="background:${c}"></i><span>${name}</span><span class="muted">${n} trade${n === 1 ? '' : 's'}</span><b>${v}</b></div>`;
+const lightCard = (l, s) => { // how long the trades in the shadow took: whole months, or days under a month
+  const span = from => { const a = from.split('-').map(Number), b = today().split('-').map(Number), m = (b[0] - a[0]) * 12 + b[1] - a[1] - (b[2] < a[2] ? 1 : 0), n = m >= 1 ? m : Math.max(1, Math.round((Date.parse(today()) - Date.parse(from)) / 864e5) + 1); return `${n} ${m >= 1 ? 'month' : 'day'}${n === 1 ? '' : 's'}`; };
+  const loss = Math.max(0, s.unrealised || 0), real = s.realised - loss, lit = l.n - l.dark, part = lit / l.n, row = (c, name, n, v) => `<div class="lt-r"><i style="background:${c}"></i><span>${name}</span><span class="muted">${n} trade${n === 1 ? '' : 's'}</span><b>${v}</b></div>`;
   return `<div class="card" id="pf-lt" style="margin-top:30px"><div class="card-head"><h2>Light and shadow</h2><span class="muted tiny">One thread = one closed trade</span></div><div class="lt">
     <div class="lt-f" role="img" aria-label="${pct(part, 0)} of the trades are in the light"><canvas></canvas></div>
-    <div><span class="muted">In the light</span><div class="lt-v">${pct(part, 0)}</div><p class="muted">${lit.toLocaleString('en-US')} of ${l.n.toLocaleString('en-US')} trades<br>${real > 0 ? `${eur(real)} of ${eur(s.realised)} profit is left once the open losses are counted` : `The open losses are ${eur(-real)} above the profit of the closed trades`}</p>
-      ${real > 0 ? row('#e2f1ff', 'In the light', lit, eur(real)) : ''}${loss > 0 ? row('#467ab0', `In the shadow, since ${fdate(l.since)}`, l.dark, eur(loss)) : ''}
-      ${loss > 0 && l.avgWin > 0 ? `<p class="muted tiny">One average win is ${eur(l.avgWin, 2)}: ${Math.ceil(loss / l.avgWin)} of them to pay for the open losses.</p>` : ''}</div></div></div>`; };
+    <div><span class="muted">In the light</span><div class="lt-v">${pct(part, 0)}</div>
+      ${real > 0 ? row('#e2f1ff', 'In the light', lit, eur(real)) : ''}${loss > 0 ? row('#467ab0', `In the shadow, <span class="nb">${span(l.since)} of trading</span>`, l.dark, eur(loss)) : ''}</div></div></div>`; };
 
 routes.performance = async function performance() {
   const [d, ov] = await Promise.all([api('performance'), api('overview')]); // since the restart

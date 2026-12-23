@@ -193,9 +193,9 @@ function monthlyResults(s, cycle) {
 }
 // closed trades since the restart; dark: the latest ones, whose gains together only pay for the unrealised loss of today
 function lightOf(cycle, loss) {
-  const t = all('SELECT date, amount FROM trades WHERE superseded_by IS NULL AND date >= ? ORDER BY date, id', cycle), won = t.filter(x => x.amount > 0);
+  const t = all('SELECT date, amount FROM trades WHERE superseded_by IS NULL AND date >= ? ORDER BY date, id', cycle);
   let sum = 0, k = t.length; if (loss > 0.004) { if (loss >= t.reduce((a, x) => a + x.amount, 0)) k = 0; else while (k > 0 && sum < loss) sum += t[--k].amount; } // above the whole profit: nothing left in the light
-  return { n: t.length, dark: t.length - k, since: t[k]?.date ?? null, wins: won.length, avgWin: won.length ? won.reduce((a, x) => a + x.amount, 0) / won.length : 0 };
+  return { n: t.length, dark: t.length - k, since: t[k]?.date ?? null };
 }
 function performance(qFrom, qTo) {
   const s = equitySeries();
