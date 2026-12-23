@@ -1111,25 +1111,28 @@ tbody tr:hover td { background: rgba(77,163,255,.06); }
 }
 
 /* ==== layout: tiles ==== */
+.split:has(#hero) { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; gap: 14px; grid-template-areas: "scene" "res" "risk" "eq" "mkt" "hero" "rp" "open" "hrs"; }
+.split:has(#hero) > .main, .split:has(#hero) > .rail { display: contents; }
+.split:has(#hero) #scene { grid-area: scene; margin: 0; }
+.split:has(#hero) #hero { grid-area: hero; margin: 0; }
+.split:has(#hero) > .main > section:has(#rp) { grid-area: rp; }
+.split:has(#hero) > .main > section:has(#acct) { grid-area: risk; }
+.split:has(#hero) #eq-now { grid-area: eq; }
+.split:has(#hero) > .rail > section:has(#steps) { grid-area: res; }
+.split:has(#hero) > .rail > section:has(#can-open) { grid-area: open; }
+.split:has(#hero) > .rail > section:has(#mlist) { grid-area: mkt; }
+.split:has(#hero) > .rail > section:has(#next) { grid-area: hrs; }
+/* every block is a tile of the same family */
+.split:has(#hero) > .main > section:not(#hero, #scene), .split:has(#hero) > .rail > section { margin: 0 !important; padding: 18px 16px; border-radius: 18px; border: 1px solid rgba(126,190,255,.14); background: linear-gradient(160deg, rgba(40,110,170,.2), rgba(8,40,70,.28)); min-width: 0; }
+@media (min-width: 761px) {
+  .split:has(#hero) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; grid-template-areas: "scene scene" "res risk" "eq mkt" "hero hero" "rp rp" "open hrs"; }
+  .split:has(#hero) > .main > section:not(#hero, #scene), .split:has(#hero) > .rail > section { padding: 20px 22px; border-radius: 22px; }
+}
 @media (min-width: 1281px) {
-  .split:has(#hero) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: auto; gap: 18px;
-    grid-template-areas: "head head head head" "hero hero eq open" "hero hero eq open" "rp rp res mkt" "acct acct hrs hrs"; }
-  .split:has(#hero) > .main, .split:has(#hero) > .rail { display: contents; }
-  .split:has(#hero) > .main > * + * { margin-top: 0; }
-  .split:has(#hero) > .main > .head { grid-area: head; margin-bottom: 4px; }
-  .split:has(#hero) #hero { grid-area: hero; margin: 0; }
-  .split:has(#hero) > .main > section:has(#rp) { grid-area: rp; }
-  .split:has(#hero) > .main > section:has(#acct) { grid-area: acct; }
-  .split:has(#hero) #eq-now { grid-area: eq; }
-  .split:has(#hero) > .rail > section:has(#steps) { grid-area: res; }
-  .split:has(#hero) > .rail > section:has(#can-open) { grid-area: open; }
-  .split:has(#hero) > .rail > section:has(#mlist) { grid-area: mkt; }
-  .split:has(#hero) > .rail > section:has(#next) { grid-area: hrs; }
-  /* every block is a tile of the same family */
-  .split:has(#hero) > .main > section:not(#hero), .split:has(#hero) > .rail > section { margin: 0 !important; padding: 20px 22px; border-radius: 22px; border: 1px solid rgba(126,190,255,.14); background: linear-gradient(160deg, rgba(40,110,170,.2), rgba(8,40,70,.28)); min-width: 0; }
+  .split:has(#hero) { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "scene scene res open" "scene scene risk open" "hero hero eq mkt" "rp rp hrs hrs"; }
+  .split:has(#hero) #scene { height: auto; min-height: 480px; }
+  .split:has(#hero) #eq-now, .split:has(#hero) #eq-now .eqb { display: flex; flex-direction: column; } .split:has(#hero) #eq-now .eqb, .split:has(#hero) #eq-now .eqb-rows { flex: 1; } .split:has(#hero) #eq-now .eqb-bar { height: 28px; }
   .split:has(#hero) #hero .f2 { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .split:has(#hero) #acct { height: auto; }
-  .split:has(#hero) #eq-now { display: flex; flex-direction: column; justify-content: center; }
 }
 
 /* Journal */
@@ -1482,6 +1485,36 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 .lg-list > div.tot > span { font-weight: 600; text-transform: uppercase; letter-spacing: .05em; font-size: 12px; }
 .lg-list > div.tot small { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .lg-list > div.tot b { font-size: 18px; font-weight: 600; }
+
+/* Overview: mountains behind the equity of the last 12 months */
+.scene { position: relative; height: 380px; border-radius: 22px; overflow: hidden; border: 1px solid rgba(126,190,255,.14); background: #0a2744; }
+.scene svg { position: absolute; inset: 0; display: block; touch-action: pan-y; }
+.scene .k0 { stop-color: #04192c; } .scene .k1 { stop-color: #0a2f57; } .scene .k2 { stop-color: #2f6ea6; } .scene .k3 { stop-color: #d9bd93; } .scene .k4 { stop-color: #ffe9c4; }
+.scene .m1 { fill: #5f93bd; } .scene .m2 { fill: #3b719e; } .scene .m3 { fill: #235380; } .scene .m4 { fill: #123a60; } .scene .m5 { fill: #0a2744; } .scene .m6 { fill: #051a30; }
+.scene path[class^="sc-"] { fill: none; stroke-linejoin: round; stroke-linecap: round; } .scene .sc-u { stroke: rgba(2,14,26,.38); stroke-width: 7; } .scene .sc-h { stroke: var(--lime); stroke-width: 2; } .scene .sc-r { stroke: var(--pos); stroke-width: 3; }
+.scene .sc-v { stroke: rgba(255,255,255,.26); } .scene .sc-x { stroke: rgba(255,255,255,.4); }
+.scene circle:not([fill]) { fill: var(--pos); } .scene circle.on { stroke: #fff; stroke-width: 2; }
+.scene text { fill: rgba(255,255,255,.82); font: 500 11px var(--font); text-anchor: middle; } .scene text.on { fill: #fff; font-weight: 700; }
+.sc-t { position: absolute; left: 26px; top: 22px; pointer-events: none; } .sc-t span, .sc-t small { display: block; font-size: 14px; } .sc-t .big { display: block; font-size: 52px; line-height: 1.1; margin: 2px 0 4px; } .sc-t small { font-weight: 600; }
+.sc-l { position: absolute; left: 26px; right: 26px; bottom: 18px; display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; pointer-events: none; } .sc-l i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; background: var(--pos); margin-right: 7px; vertical-align: middle; } .sc-l i.h { background: var(--lime); } .sc-l b { font-weight: 600; margin-left: 3px; }
+.sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 760px) {
+  .split:has(#hero) #scene { height: 430px; margin: -20px calc(-1 * max(16px, env(safe-area-inset-right))) -30px calc(-1 * max(16px, env(safe-area-inset-left))); border: 0; border-radius: 0; background: none; }
+  .split:has(#hero) > .rail > section, .split:has(#hero) > .main > section { position: relative; }
+  .sc-t { left: 18px; top: 20px; } .sc-t .big { font-size: 46px; } .sc-l { left: 18px; right: 18px; bottom: 44px; }
+}
+/* Results: today, week, month */
+.hexs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 8px; text-align: center; }
+.hexs a { text-decoration: none; color: var(--ink); min-width: 0; } .hexs b { display: block; font: 600 19px var(--display); letter-spacing: -.02em; white-space: nowrap; }
+.hexs span { display: block; margin-top: 8px; padding: 10px 0; font-size: 13px; font-weight: 600; background: #174a7c; clip-path: polygon(10% 0, 90% 0, 100% 50%, 90% 100%, 10% 100%, 0 50%); white-space: nowrap; } .hexs a:hover span { background: #1f5f9e; }
+/* Risk: three gauges, details of the one touched */
+.rk-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rk-g button { position: relative; display: block; height: auto; padding: 8px 0; border: 0 !important; box-shadow: none !important; background: none; color: var(--ink); border-radius: 12px; min-width: 0; } .rk-g button.on, .rk-g button:hover { background: rgba(77,163,255,.1); }
+.rk-g svg { display: block; width: 100%; max-width: 130px; margin: 0 auto; } .rk-g path { fill: none; stroke: rgba(143,179,209,.2); stroke-width: 11; } .rk-g path.al { stroke: var(--neg); stroke-width: 2.5; }
+.rk-g b { display: block; font: 600 20px var(--display); margin-top: -20px; } .rk-g span { display: block; margin-top: 9px; font-size: 11.5px; letter-spacing: -.01em; white-space: nowrap; font-weight: 400; color: var(--ink-2); }
+.rk-d { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 13px; color: var(--ink-2); } .rk-d b { color: var(--ink); font-weight: 600; } .rk-d b .neg { color: var(--neg); }
+/* Total profit */
+.eqb-sum { font: 600 22px var(--display); } .eqb .eqb-bar { height: 20px; margin-top: 4px; } .eqb .eqb-bar i:first-child { border-radius: 6px 3px 3px 6px; } .eqb .eqb-bar i:last-child { border-radius: 3px 6px 6px 3px; } .eqb-rows b { font-size: 17px; }
 
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }

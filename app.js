@@ -793,6 +793,24 @@ function targetLine(series, restart) {
   });
 }
 
+// mountains drawn by the app (no picture to download): always the same for a given size. The colours come from .scene in style.css
+function landscape(W, H) {
+  let seed = 11; const R = () => (seed = seed * 16807 % 2147483647) / 2147483647, f1 = v => v.toFixed(1), n = Math.max(1, Math.round(W / 390)), y = v => v / 430 * H;
+  const ridge = (base, amp, rough, c) => { // peaks every ~130 px, then broken into smaller and smaller slopes
+    let a = Array.from({ length: n * 3 + 1 }, (_, i) => base - (i % 2 ? .45 + R() * .55 : R() * .3) * amp), d = amp * .42;
+    for (let k = 0; k < 5; k++) { const b = []; for (let i = 0; i < a.length - 1; i++) b.push(a[i], (a[i] + a[i + 1]) / 2 + (R() - .5) * d); b.push(a.at(-1)); a = b; d *= rough; }
+    return `<path class="${c}" d="M0 ${H}L${a.map((v, i) => f1(i / (a.length - 1) * W) + ' ' + f1(y(v))).join('L')}L${W} ${H}Z"/>`; };
+  const pines = (count, base, h, c) => { let d = '';
+    for (let i = 0; i < count * n; i++) { const x = (i + R() * .9) / (count * n) * W, edge = Math.abs(x / W - .5) * 2, t = h * (.55 + R() * .5) * (.6 + edge * .6), foot = y(base) + R() * 18;
+      for (let k = 0; k < 8; k++) { const top = foot - t + t * k / 8, w = (.1 + k / 8 * .95) * t * .22 * (.85 + R() * .3); d += `M${f1(x)} ${f1(top - 2)}L${f1(x - w)} ${f1(top + t * .19)}H${f1(x + w)}Z`; } }
+    return `<path class="${c}" d="${d}M0 ${H}V${f1(y(base + 14))}H${W}V${H}Z"/>`; };
+  const mist = (at, o) => `<rect y="${f1(y(at))}" width="${W}" height="${f1(y(90))}" fill="url(#sc-mist)" opacity="${o}"/>`;
+  return `<defs><linearGradient id="sc-sky" x2="0" y2="1"><stop class="k1"/><stop class="k2" offset=".4"/><stop class="k3" offset=".62"/></linearGradient><radialGradient id="sc-sun"><stop class="k4" stop-opacity=".6"/><stop class="k4" offset="1" stop-opacity="0"/></radialGradient>
+    <linearGradient id="sc-mist" x2="0" y2="1"><stop class="k3" stop-opacity="0"/><stop class="k3" offset=".6" stop-opacity=".4"/><stop class="k3" offset="1" stop-opacity="0"/></linearGradient><linearGradient id="sc-fade" x2="0" y2="1"><stop class="k0" stop-opacity=".75"/><stop class="k0" offset=".34" stop-opacity=".2"/><stop class="k0" offset=".7" stop-opacity="0"/><stop class="k0" offset="1"/></linearGradient></defs>
+    <rect width="${W}" height="${H}" fill="url(#sc-sky)"/><circle cx="${f1(W * .74)}" cy="${f1(y(196))}" r="${f1(y(120))}" fill="url(#sc-sun)"/>
+    ${ridge(262, 105, .5, 'm1')}${mist(185, .7)}${ridge(292, 100, .5, 'm2')}${mist(225, .5)}${ridge(325, 80, .5, 'm3')}${mist(270, .3)}${ridge(352, 45, .5, 'm4')}${pines(46, 365, 48, 'm4')}${pines(30, 400, 82, 'm5')}${pines(17, 450, 135, 'm6')}<rect width="${W}" height="${H}" fill="url(#sc-fade)"/>`;
+}
+
 let dashView = 'real', dashRange = 'Since restart', curveRange = 'Since restart', eqRange = 'Since restart';
 const RT_MODES = { monthly: 'Month', yearly: 'Year', total: 'Total' }, RT_NAMES = { monthly: 'Avg return per month', yearly: 'Avg return per year', total: 'Total return' }, RT_SHORT = { monthly: '/ month', yearly: '/ year', total: 'total' };
 let acctOpen = null; // line of the account gauge shown in full
@@ -817,35 +835,49 @@ routes[''] = async function dashboard() {
     dd.now = rs.real.length ? rs.real.at(-1) - dd.pk : 0; return dd; };
   const VIEWS = { real: 'Real P/L', equity: 'Equity' };
   view.innerHTML = `<div class="split"><div class="main">
-    <div class="head"><h1>Trading</h1></div>
+    <section class="scene" id="scene"></section>
     <section class="frame ov-hero" id="hero"></section>
     <section><div class="card-head"><div class="seg" id="views" style="margin-left:-9px">${Object.entries(VIEWS).map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('')}</div><div class="row"><div class="legend" id="rp-lg"></div><div id="eqr">${rangeButtons('eqrange', d.cycle, eqRange)}</div><div id="rpr">${yearButtons('rprange', d.cycle, curveRange)}</div></div></div><div id="rp"></div></section>
-    <section><h2>Account</h2><div class="acct" id="acct"></div></section></div>
-    <aside class="rail"><section id="eq-now"></section><section><div class="card-head"><h2>Results</h2><a class="more" href="#/trading/journal">Journal</a></div><div id="steps" title="Realised P/L per month"></div><div class="stats" id="pls"></div></section>
+    <section><h2>Risk</h2><div class="risk" id="acct"></div></section></div>
+    <aside class="rail"><section id="eq-now"></section><section><div class="card-head"><h2>Results</h2><a class="more" href="#/trading/journal">Journal</a></div><div class="hexs" id="pls"></div><div id="steps" title="Realised P/L per month"></div></section>
       <section><div class="card-head"><h2>Markets</h2><a class="more" href="#/trading/positions/markets">Charts</a></div><div class="mkt" id="mlist"></div></section>
       <section><div class="card-head"><h2 title="Paris time. Light dots: day; dark dots: night.">Market hours</h2><button class="link-btn" id="ev-refresh" title="Download this week's economic calendar">Refresh</button></div><div id="next"></div></section>
       <section><h2>Can I open?</h2><div id="can-open"></div></section></aside></div>`;
 
-  // ---- equity now: real-time inside the arc, equity under it; beside the page, or above the hero when there is no rail
-  // one bar = all the account has made: capital, current profit, the profit held by open positions, then the profit already transferred out
-  const out = Math.max(0, k.withdrawn || 0), E = Math.max(k.equity, k.capital, k.realtime, 1) + out, w = v => (Math.max(0, v) / E * 100).toFixed(2), cur = k.realtime - k.capital, kept = Math.min(k.capital, k.realtime), held = k.equity - Math.max(k.capital, k.realtime);
-  const brk = (from, to, html, c) => `<div class="eqb-br ${c}"><span style="margin-left:${w(from)}%;width:${w(to - from)}%"><em>${html}</em></span></div>`;
+  // ---- scene: the last 12 month ends over the mountains
+  const ends = new Map(); for (const r of d.series) if (r.date >= d.cycle) ends.set(r.date.slice(0, 7), r);
+  const pts = [...ends.values()].slice(-12);
+  let sceneSize = '';
+  const drawScene = () => {
+    const el = $('#scene'); if (!el) return;
+    const W = Math.round(el.clientWidth), H = Math.round(el.clientHeight); if (!W || !H || sceneSize === W + 'x' + H) return; sceneSize = W + 'x' + H;
+    const hi = Math.max(1, ...pts.map(r => Math.max(r.H, r.RT))), lo = Math.min(0, ...pts.map(r => r.RT)), foot = H - 92, pad = W < 700 ? 22 : 34;
+    const X = i => pts.length < 2 ? W / 2 : pad + i / (pts.length - 1) * (W - pad * 2), Y = v => foot - 8 - (v - lo) / (hi - lo) * (foot - 172), line = f => pts.map((r, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(f(r)).toFixed(1)}`).join('');
+    const mon = r => { const m = MON[+r.date.slice(5, 7) - 1]; return W < 700 ? m[0] : m; };
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Real-time equity and total equity, last ${pts.length} months">${landscape(W, H)}
+      ${pts.map((r, i) => `<line class="sc-v" x1="${X(i)}" x2="${X(i)}" y1="${Y(r.RT)}" y2="${foot}"/><text class="${i === pts.length - 1 ? 'on' : ''}" x="${X(i)}" y="${foot + 16}">${mon(r)}</text>`).join('')}<line class="sc-x" x1="${pad / 2}" x2="${W - pad / 2}" y1="${foot}" y2="${foot}"/>
+      <path class="sc-u" d="${line(r => r.H)}"/><path class="sc-h" d="${line(r => r.H)}"/><path class="sc-u" d="${line(r => r.RT)}"/><path class="sc-r" d="${line(r => r.RT)}"/>
+      ${pts.map((r, i) => `<circle class="${i === pts.length - 1 ? 'on' : ''}" cx="${X(i)}" cy="${Y(r.RT)}" r="${i === pts.length - 1 ? 7 : 4}"/>`).join('')}</svg>
+      <h1 class="sr">Trading</h1><div class="sc-t"><span>Real-time equity</span><b class="big">${eur(k.realtime)}</b><small class="${cls(k.plMonth)}">${signed(k.plMonth)} closed this month</small></div>
+      <div class="sc-l"><span><i></i>Real-time</span><span><i class="h"></i>Total equity <b>${eur(k.equity)}</b></span></div>`;
+    const svg = el.querySelector('svg'), at = e => { const x = e.clientX - svg.getBoundingClientRect().left; return pts.length < 2 ? 0 : Math.max(0, Math.min(pts.length - 1, Math.round((x - pad) / (W - pad * 2) * (pts.length - 1)))); };
+    svg.onpointermove = svg.onclick = e => { const r = pts[at(e)]; if (r) showTip(e, `<div class="t">${r === pts.at(-1) ? fdate(r.date) : 'End of ' + fmonth(r.date.slice(0, 7))}</div>` + tipLine('', 'Real-time equity', eur(r.RT)) + tipLine('', 'Total equity', eur(r.H)) + tipLine('', 'Unrealised loss', eur(r.H - r.RT))); };
+    svg.onpointerleave = hideTip;
+  };
+  drawScene(); new ResizeObserver(drawScene).observe($('#scene'));
+
+  // ---- one bar = all the account has made: capital, current profit, the profit held by open positions, then the profit already transferred out
+  const out = Math.max(0, k.withdrawn || 0), E = Math.max(k.equity, k.capital, k.realtime, 1) + out, w = v => (Math.max(0, v) / E * 100).toFixed(2), cur = k.realtime - k.capital, kept = Math.min(k.capital, k.realtime), held = k.equity - Math.max(k.capital, k.realtime), total = cur + k.unrealised + out;
   const piece = (c, v, name, amt) => v > 0 ? `<i class="${c}" style="width:${w(v)}%" data-tip="${name} ${amt} · ${pct(v / E, 0)}"></i>` : '';
-  const row = (c, name, tip, v, tone = '', sub = '') => `<div data-tip="${tip}"><i class="${c}"></i><span>${name}${sub ? `<small>${sub}</small>` : ''}</span><b class="${tone}">${v}</b></div>`;
-  $('#eq-now').innerHTML = `<div class="eqb">
-    <div class="eqb-top"><span class="label">Real-time equity</span><b class="big">${eur(k.realtime)}</b></div>
-    ${brk(k.capital, E, 'Total profit', 'tp')}${brk(0, k.equity, `Total equity <b>${eur(k.equity)}</b>`, 'te')}
+  const row = (c, name, tip, v, tone = '') => `<div data-tip="${tip}"><i class="${c}"></i><span>${name}</span><b class="${tone}">${v}</b></div>`;
+  $('#eq-now').innerHTML = `<div class="card-head"><h2>Total profit</h2><b class="eqb-sum ${cls(total)}" title="Current profit + held by open positions + transferred out">${signed(total)}</b></div><div class="eqb">
     <div class="eqb-bar">${piece('c', kept, 'Capital', eur(k.capital))}${cur > 0 ? piece('p', cur, 'Current profit', signed(cur)) : piece('x', -cur, 'Capital lost', eur(-cur))}${piece('u', held, 'Held by open positions', eur(k.unrealised))}${piece('o', out, 'Transferred out', eur(out))}</div>
     <div class="eqb-rows">
-      ${row('c', 'Capital', 'Balance at the restart + money put in, less capital withdrawals', eur(k.capital), '', `${pct(k.capital / Math.max(1, k.equity), 0)} of total equity`)}
-      ${row('p', 'Current profit', 'Real-time equity − capital', signed(cur), cls(cur))}
-      ${row('u', 'Held by open positions', 'Unrealised loss: profit in total equity, not yet in real-time equity', eur(k.unrealised), 'held')}
+      ${row('c', 'Capital', `Balance at the restart + money put in, less capital withdrawals. ${pct(k.capital / Math.max(1, k.equity), 0)} of total equity`, eur(k.capital))}
+      ${row(cur < 0 ? 'x' : 'p', 'Current profit', 'Real-time equity − capital', signed(cur), cls(cur))}
+      ${row('u', 'Held by open positions', 'Unrealised loss: profit in total equity, not yet in real-time equity', eur(k.unrealised))}
       ${out ? row('o', 'Transferred out', 'Profit taken from the account', eur(out)) : ''}
-      ${row('t', 'Total profit', 'Everything the account has made: the three lines above', signed(cur + k.unrealised + out), cls(cur + k.unrealised + out) + ' sum')}
     </div></div>`;
-  $('#eq-now').removeAttribute('title');
-  const narrow = matchMedia('(max-width: 1240px)'), box0 = $('#eq-now'), rail = view.querySelector('.rail'), seat = () => { if (!box0.isConnected) return narrow.removeEventListener('change', seat); if (narrow.matches) $('#hero').before(box0); else rail.prepend(box0); };
-  narrow.addEventListener('change', seat); seat();
 
   // ---- hero: the sessions as rays, the result, the return
   const drawHero = () => {
@@ -897,9 +929,10 @@ routes[''] = async function dashboard() {
   for (let i = 5; i >= 0; i--) { const from = iso(new Date(t0.getFullYear(), t0.getMonth() - i, 1)), end = iso(new Date(t0.getFullYear(), t0.getMonth() - i + 1, 0)); if (end >= d.cycle) ms.push({ l: MON[+from.slice(5, 7) - 1], v: stats(from < d.cycle ? d.cycle : from, end > d.today ? d.today : end).pl }); }
   stepChart($('#steps'), ms, v => signed(v));
   const week = stats(monday, d.today), dp = dayPl(k, d.today), day = stats(dp.date, dp.date);
-  const box = (l, v, t) => `<div title="${t}"><span class="label">${l}</span><b class="${v > 0 ? 'up' : cls(v)}">${v > 0 ? '↗ ' : v < 0 ? '↘ ' : ''}${eur(Math.abs(v))}</b></div>`;
-  $('#pls').innerHTML = box(dp.label, dp.v, `${fdate(dp.date)}, closed trades. Real P/L ${signed(day.real, 2)}`)
-    + box('Week', Math.round(week.pl), `Closed trades since ${fdate(monday)}. Real P/L ${signed(week.real)}`);
+  const hex = (l, v, t, h) => `<a href="#/trading/journal${h}" title="${t}"><b class="${cls(v)}">${signed(v)}</b><span>${l}</span></a>`;
+  $('#pls').innerHTML = hex(dp.label, dp.v, `${fdate(dp.date)}, closed trades. Real P/L ${signed(day.real, 2)}`, '')
+    + hex('Week', Math.round(week.pl), `Closed trades since ${fdate(monday)}. Real P/L ${signed(week.real)}`, '/week')
+    + hex('Month', Math.round(k.plMonth), `Closed trades since the 1st. Real P/L ${signed(stats(d.today.slice(0, 7) + '-01' < d.cycle ? d.cycle : d.today.slice(0, 7) + '-01', d.today).real)}`, '/month');
 
   // ---- what needs the open positions
   let p = null; try { p = await api('positions'); } catch {}
@@ -913,11 +946,10 @@ routes[''] = async function dashboard() {
     ...(need == null || !(k.equity > 0) ? [] : [['Stress test', need / k.equity, tone(need / k.equity, 0.9, 1), need, buf, 1, '#/trading/positions/scenario', 'Equity needed if every instrument reached its stress price']])];
   const drawAcct = () => {
     const el = $('#acct'); if (!el) return;
-    const least = lines.reduce((a, l) => l[4] < a[4] ? l : a), N = 72, at = (f, r) => { const a = f * 2 * Math.PI - Math.PI / 2; return [(120 + Math.cos(a) * r).toFixed(1), (120 + Math.sin(a) * r).toFixed(1)]; };
-    const tick = (f, r1, r2, c) => { const [x1, y1] = at(f, r1), [x2, y2] = at(f, r2); return `<line class="${c}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; };
-    const rings = lines.map((l, n) => { const r = 66 + n * 19, lit = Math.round(Math.max(0, Math.min(1, l[1])) * N); return `<g style="--t:var(--${l[2]})" class="${acctOpen === l[0] ? 'on' : ''}" data-l="${l[0]}">${Array.from({ length: N }, (_, i) => tick(i / N, r - 6, r + 6, i < lit ? 'f' : '')).join('')}${tick(l[5] - 0.0035, r - 9, r + 9, 'al')}</g>`; }).join('');
-    el.innerHTML = `<div class="ac-g"><svg viewBox="0 0 240 240" role="img" aria-label="${lines.map(l => `${l[0]} ${pct(l[1], 0)}`).join(', ')}">${rings}</svg><div title="The smallest room before an alert or a limit: ${least[0].toLowerCase()}"><span class="label">Room left</span><b class="big ${least[4] < 0 ? 'neg' : ''}">${eur(least[4])}</b><small>${least[0]}</small></div></div>
-      <div class="ac-l">${[...lines].reverse().map(l => { const open = acctOpen === l[0]; return `<div class="${open ? 'on' : ''}"><button type="button" data-l="${l[0]}" aria-expanded="${open}" title="${l[7]}"><i style="background:var(--${l[2]})"></i><span>${l[0]}</span><b>${pct(l[1], 0)}</b><em>${open ? '−' : '+'}</em></button>${open ? `<div class="ac-d"><span>Amount <b>${eur(l[3])}</b></span>${l === least ? '' : `<span>Room left <b>${amount(l[4])}</b></span>`}<span>Alert at <b>${pct(l[5], 0)}</b></span><a class="more" href="${l[6]}">Open</a></div>` : ''}</div>`; }).join('')}</div>`;
+    const least = lines.reduce((a, l) => l[4] < a[4] ? l : a), open = lines.find(l => l[0] === acctOpen), L = Math.PI * 42, half = 'M13 58A42 42 0 0 1 97 58';
+    const mark = f => { const a = Math.PI * (1 + Math.min(1, f)), q = r => `${(55 + Math.cos(a) * r).toFixed(1)} ${(58 + Math.sin(a) * r).toFixed(1)}`; return `<path class="al" d="M${q(34)}L${q(50)}"/>`; };
+    el.innerHTML = `<div class="rk-g">${[...lines].reverse().map(l => `<button type="button" data-l="${l[0]}" aria-expanded="${l === open}" class="${l === open ? 'on' : ''}" title="${l[7]}. Red mark: alert at ${pct(l[5], 0)}"><svg viewBox="0 0 110 64" aria-hidden="true"><path d="${half}"/>${l[1] > 0 ? `<path d="${half}" style="stroke:var(--${l[2]})" stroke-dasharray="${(L * Math.min(1, l[1])).toFixed(1)} ${(L + 20).toFixed(1)}"/>` : ''}${mark(l[5])}</svg><b>${pct(l[1], 0)}</b><span>${l[0]}</span></button>`).join('')}</div>
+      <div class="rk-d">${open ? `<span>Amount <b>${eur(open[3])}</b></span><span>Room left <b>${amount(open[4])}</b></span><span>Alert at <b>${pct(open[5], 0)}</b></span><a class="more" href="${open[6]}">Open</a>` : `<span title="The smallest room before an alert or a limit">Room left <b>${amount(least[4])}</b></span><span>${least[0]}</span>`}</div>`;
     el.onclick = e => { const b = e.target.closest('[data-l]'); if (!b) return; acctOpen = acctOpen === b.dataset.l ? null : b.dataset.l; drawAcct(); };
   };
   drawAcct();
