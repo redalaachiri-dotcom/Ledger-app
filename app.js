@@ -811,19 +811,22 @@ routes[''] = async function dashboard() {
       <section><h2>Can I open?</h2><div id="can-open"></div></section></aside></div>`;
 
   // ---- equity now: real-time inside the arc, equity under it; beside the page, or above the hero when there is no rail
-  // one bar = total equity: capital, then current profit, then the unrealised loss; brackets name the two sums
-  const E = Math.max(k.equity, k.capital, k.realtime, 1), w = v => (Math.max(0, v) / E * 100).toFixed(2), cur = k.realtime - k.capital, tot = k.equity - k.capital, kept = Math.min(k.capital, k.realtime);
+  // one bar = all the account has made: capital, current profit, the unrealised loss, then the profits already transferred out
+  const out = Math.max(0, k.withdrawn || 0), E = Math.max(k.equity, k.capital, k.realtime, 1) + out, w = v => (Math.max(0, v) / E * 100).toFixed(2), cur = k.realtime - k.capital, kept = Math.min(k.capital, k.realtime);
   const brk = (from, to, text, c) => `<div class="eqb-br ${c}"><span style="margin-left:${w(from)}%;width:${w(to - from)}%"><em>${text}</em></span></div>`;
+  const row = (c, name, sub, v, tone = '') => `<div><i class="${c}"></i><span>${name}<small>${sub}</small></span><b class="${tone}">${v}</b></div>`;
   $('#eq-now').innerHTML = `<div class="eqb">
     <div class="eqb-top"><div><span class="label">Real-time equity</span><b class="big">${eur(k.realtime)}</b></div><div class="eqb-tot"><span class="label">Total equity</span><b>${eur(k.equity)}</b></div></div>
-    <div class="eqb-bar"><i class="c" style="width:${w(kept)}%" title="Capital"></i>${cur > 0 ? `<i class="p" style="width:${w(cur)}%" title="Current profit"></i>` : `<i class="x" style="width:${w(-cur)}%" title="Capital lost"></i>`}<i class="u" style="width:${w(k.equity - Math.max(k.capital, k.realtime))}%" title="Unrealised loss ${eur(k.unrealised)}"></i></div>
-    ${brk(0, k.realtime, 'Real-time equity', 'rt')}${brk(k.capital, k.equity, 'Total profit', 'tp')}
+    <div class="eqb-bar"><i class="c" style="width:${w(kept)}%" title="Capital"></i>${cur > 0 ? `<i class="p" style="width:${w(cur)}%" title="Current profit"></i>` : `<i class="x" style="width:${w(-cur)}%" title="Capital lost"></i>`}<i class="u" style="width:${w(k.equity - Math.max(k.capital, k.realtime))}%" title="Unrealised loss"></i>${out ? `<i class="o" style="width:${w(out)}%" title="Transferred out"></i>` : ''}</div>
+    ${brk(0, k.realtime, 'Real-time equity', 'rt')}${brk(k.capital, E, 'Total profit', 'tp')}
     <div class="eqb-rows">
-      <div><i class="c"></i><span>Capital<small>${pct(k.capital / E, 0)} of total equity</small></span><b>${eur(k.capital)}</b></div>
-      <div><i class="p"></i><span>Current profit<small>Real-time equity − capital</small></span><b class="${cls(cur)}">${signed(cur)}</b></div>
-      <div><i class="t"></i><span>Total profit<small>Total equity − capital</small></span><b class="${cls(tot)}">${signed(tot)}</b></div>
+      ${row('c', 'Capital', `${pct(k.capital / Math.max(1, k.equity), 0)} of total equity`, eur(k.capital))}
+      ${row('p', 'Current profit', 'Real-time equity − capital', signed(cur), cls(cur))}
+      ${row('u', 'Unrealised loss', 'Profit held by open positions', eur(k.unrealised))}
+      ${out ? row('o', 'Transferred out', 'Profit taken from the account', eur(out)) : ''}
+      <div class="sum"><i></i><span>Total profit<small>Everything the account has made</small></span><b class="${cls(cur + k.unrealised + out)}">${signed(cur + k.unrealised + out)}</b></div>
     </div></div>`;
-  $('#eq-now').title = `The hatched part is the unrealised loss (${eur(k.unrealised)}): it is in total equity, not in real-time equity`;
+  $('#eq-now').title = `Total profit = total equity − capital + profit transferred out`;
   const narrow = matchMedia('(max-width: 1240px)'), box0 = $('#eq-now'), rail = view.querySelector('.rail'), seat = () => { if (!box0.isConnected) return narrow.removeEventListener('change', seat); if (narrow.matches) $('#hero').before(box0); else rail.prepend(box0); };
   narrow.addEventListener('change', seat); seat();
 
