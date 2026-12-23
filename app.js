@@ -696,19 +696,12 @@ const equityArc = (k, top) => {
 };
 // stacked lines, filled from the bottom
 const levelGauge = (v, tone, title) => { const n = 10, f = Math.round(Math.max(0, Math.min(1, v || 0)) * n); return `<span class="lg" style="--t:var(--${tone})" title="${title}">${Array.from({ length: n }, (_, k) => `<i class="${n - k <= f ? 'f' : ''} ${n - k === f ? 'top' : ''}"></i>`).join('')}</span>`; };
-// step line with one marked step; hover moves the mark
-function stepChart(el, rows, fmt) {
+// one rounded bar per month, the last one in gold; losses hang in red under the zero line. rows = [{ l, v, tip }]
+function pillChart(el, rows, fmt) {
   if (!rows.length) return;
-  const W = 336, H = 190, top = 34, bot = 148, v = rows.map(r => r.v), hi = Math.max(0, ...v), lo = Math.min(0, ...v), y = t => bot - (t - lo) / ((hi - lo) || 1) * (bot - top), sw = W / rows.length;
-  const path = rows.map((r, k) => `${k ? 'V' : 'M0 '}${y(r.v).toFixed(1)}H${((k + 1) * sw).toFixed(1)}`).join('');
-  const grid = Array.from({ length: 22 }, (_, k) => `<line class="gr" x1="${k * 16}" x2="${k * 16}" y1="20" y2="158"/>`).join('') + Array.from({ length: 9 }, (_, k) => `<line class="gr" x1="0" x2="${W}" y1="${22 + k * 17}" y2="${22 + k * 17}"/>`).join('');
-  const draw = on => {
-    const x = (on + 0.5) * sw, yy = y(v[on]);
-    el.innerHTML = `<div class="steps"><svg viewBox="0 0 ${W} ${H}">${grid}<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/><path class="ln" d="${path}"/><line class="mk" x1="${x}" x2="${x}" y1="${yy}" y2="162"/><rect class="sq" x="${x - 4}" y="${yy - 4}" width="8" height="8"/>
-      ${rows.map((r, k) => `<text class="${k === on ? 'on' : ''}" x="${(k + 0.5) * sw}" y="182">${r.l}</text><rect class="hit" data-k="${k}" x="${k * sw}" y="0" width="${sw}" height="${H}"/>`).join('')}</svg><span class="val" style="left:${Math.max(12, Math.min(88, x / W * 100))}%;top:${(yy - 9) / H * 100}%">${fmt(v[on])}</span></div>`;
-    el.querySelectorAll('.hit').forEach(r => { r.onmouseenter = () => { if (+r.dataset.k !== on) draw(+r.dataset.k); }; });
-  };
-  draw(rows.length - 1); el.onmouseleave = () => draw(rows.length - 1);
+  const v = rows.map(r => r.v), hi = Math.max(0, ...v), lo = Math.min(0, ...v), span = hi - lo || 1, top = 22, bot = lo < 0 ? 22 : 0, H = 104, zero = bot + -lo / span * H;
+  el.innerHTML = `<div class="pills" style="--h:${top + H + bot}px;--z:${zero.toFixed(1)}px">${rows.map((r, i) => { const h = r.v ? Math.max(5, Math.abs(r.v) / span * H) : 2, neg = r.v < 0;
+    return `<div class="${i === rows.length - 1 ? 'on' : ''}${neg ? ' neg' : ''}" data-tip="${esc(r.tip)}"><p><b style="bottom:${(neg ? zero - h - 20 : zero + h + 4).toFixed(1)}px">${fmt(r.v)}</b><i class="${h >= 24 ? 'dot' : ''}" style="height:${h.toFixed(1)}px;bottom:${(neg ? zero - h : zero).toFixed(1)}px"></i></p><span>${r.l}</span></div>`; }).join('')}</div>`;
 }
 // Overview › Market hours: world map made of dots, lighter where it is day, with the exchanges and their next opening or closing
 const LAND = `-168,66 -162,70 -156,71 -141,70 -128,70 -115,68 -108,68 -95,68 -94,72 -85,69 -82,67 -87,64 -94,61 -94,58 -88,56 -82,55 -80,51 -78,53 -77,57 -78,62 -72,62 -69,59 -64,60 -61,56 -56,52 -60,50 -66,50 -65,48 -61,46 -66,44 -70,43 -70,41 -74,40 -76,37 -76,35 -81,31 -80,26 -81,25 -83,29 -89,30 -94,29 -97,27 -97,22 -95,18 -91,18 -90,21 -87,21 -88,16 -83,15 -83,10 -79,9 -77,8 -80,7 -84,9 -87,13 -94,16 -102,18 -106,22 -110,27 -114,31 -115,30 -110,23 -113,26 -117,33 -121,35 -124,40 -124,48 -130,54 -136,59 -146,61 -152,59 -160,56 -164,54 -158,58 -162,60 -166,62 -161,64
@@ -839,7 +832,7 @@ routes[''] = async function dashboard() {
     <section class="frame ov-hero" id="hero"></section>
     <section><div class="card-head"><div class="seg" id="views" style="margin-left:-9px">${Object.entries(VIEWS).map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('')}</div><div class="row"><div class="legend" id="rp-lg"></div><div id="eqr">${rangeButtons('eqrange', d.cycle, eqRange)}</div><div id="rpr">${yearButtons('rprange', d.cycle, curveRange)}</div></div></div><div id="rp"></div></section>
     <section><h2>Risk</h2><div class="risk" id="acct"></div></section></div>
-    <aside class="rail"><section id="eq-now"></section><section><div class="card-head"><h2>Results</h2><a class="more" href="#/trading/journal">Journal</a></div><div class="hexs" id="pls"></div><div id="steps" title="Realised P/L per month"></div></section>
+    <aside class="rail"><section id="eq-now"></section><section><div class="card-head"><h2>Results</h2><a class="more" href="#/trading/journal">Journal</a></div><div class="hexs" id="pls"></div><div id="steps"></div></section>
       <section><div class="card-head"><h2>Markets</h2><a class="more" href="#/trading/positions/markets">Charts</a></div><div class="mkt" id="mlist"></div></section>
       <section><div class="card-head"><h2 title="Paris time. Light dots: day; dark dots: night.">Market hours</h2><button class="link-btn" id="ev-refresh" title="Download this week's economic calendar">Refresh</button></div><div id="next"></div></section>
       <section><h2>Can I open?</h2><div id="can-open"></div></section></aside></div>`;
@@ -870,6 +863,7 @@ routes[''] = async function dashboard() {
   const out = Math.max(0, k.withdrawn || 0), E = Math.max(k.equity, k.capital, k.realtime, 1) + out, w = v => (Math.max(0, v) / E * 100).toFixed(2), cur = k.realtime - k.capital, kept = Math.min(k.capital, k.realtime), held = k.equity - Math.max(k.capital, k.realtime), total = cur + k.unrealised + out;
   const piece = (c, v, name, amt) => v > 0 ? `<i class="${c}" style="width:${w(v)}%" data-tip="${name} ${amt} · ${pct(v / E, 0)}"></i>` : '';
   const row = (c, name, tip, v, tone = '') => `<div data-tip="${tip}"><i class="${c}"></i><span>${name}</span><b class="${tone}">${v}</b></div>`;
+  const goal = targetLine(d.series, d.cycle).at(-1), done = goal > 0 ? k.equity / goal : null, ringL = 2 * Math.PI * 40; // same target as Analysis › Performance
   $('#eq-now').innerHTML = `<div class="card-head"><h2>Total profit</h2><b class="eqb-sum ${cls(total)}" title="Current profit + held by open positions + transferred out">${signed(total)}</b></div><div class="eqb">
     <div class="eqb-bar">${piece('c', kept, 'Capital', eur(k.capital))}${cur > 0 ? piece('p', cur, 'Current profit', signed(cur)) : piece('x', -cur, 'Capital lost', eur(-cur))}${piece('u', held, 'Held by open positions', eur(k.unrealised))}${piece('o', out, 'Transferred out', eur(out))}</div>
     <div class="eqb-rows">
@@ -877,7 +871,9 @@ routes[''] = async function dashboard() {
       ${row(cur < 0 ? 'x' : 'p', 'Current profit', 'Real-time equity − capital', signed(cur), cls(cur))}
       ${row('u', 'Held by open positions', 'Unrealised loss: profit in total equity, not yet in real-time equity', eur(k.unrealised))}
       ${out ? row('o', 'Transferred out', 'Profit taken from the account', eur(out)) : ''}
-    </div></div>`;
+    </div></div>${done == null ? '' : `<a class="goal" href="#/trading/analysis/performance" title="Total equity against the target of the month: + ${TARGET_RATE * 100}% each month, plus capital deposited, minus capital withdrawn">
+      <svg viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="40"/>${done > 0 ? `<circle class="on" cx="52" cy="52" r="40" stroke-dasharray="${(ringL * Math.min(1, done)).toFixed(1)} ${ringL.toFixed(1)}" transform="rotate(-90 52 52)"/>` : ''}<text x="52" y="59">${Math.floor(done * 100)}%</text></svg>
+      <div><span>Monthly goal</span><b>${eur(goal)}</b><span class="${k.equity < goal ? '' : 'pos'}">${eur(Math.abs(k.equity - goal))} ${k.equity < goal ? 'to go' : 'ahead'}</span></div></a>`}`;
 
   // ---- hero: the sessions as rays, the result, the return
   const drawHero = () => {
@@ -926,8 +922,8 @@ routes[''] = async function dashboard() {
 
   // ---- rail: last 6 months, then today, week and month
   const t0 = new Date(d.today + 'T12:00:00'), ms = [];
-  for (let i = 5; i >= 0; i--) { const from = iso(new Date(t0.getFullYear(), t0.getMonth() - i, 1)), end = iso(new Date(t0.getFullYear(), t0.getMonth() - i + 1, 0)); if (end >= d.cycle) ms.push({ l: MON[+from.slice(5, 7) - 1], v: stats(from < d.cycle ? d.cycle : from, end > d.today ? d.today : end).pl }); }
-  stepChart($('#steps'), ms, v => signed(v));
+  for (let i = 5; i >= 0; i--) { const from = iso(new Date(t0.getFullYear(), t0.getMonth() - i, 1)), end = iso(new Date(t0.getFullYear(), t0.getMonth() - i + 1, 0)); if (end >= d.cycle) { const st = stats(from < d.cycle ? d.cycle : from, end > d.today ? d.today : end); ms.push({ l: MON[+from.slice(5, 7) - 1], v: Math.round(st.pl), tip: `${fmonth(from.slice(0, 7))}: closed trades ${signed(st.pl)}, real P/L ${signed(st.real)}` }); } }
+  pillChart($('#steps'), ms, v => eur(v));
   const week = stats(monday, d.today), dp = dayPl(k, d.today), day = stats(dp.date, dp.date);
   const hex = (l, v, t, h) => `<a href="#/trading/journal${h}" title="${t}"><b class="${cls(v)}">${signed(v)}</b><span>${l}</span></a>`;
   $('#pls').innerHTML = hex(dp.label, dp.v, `${fdate(dp.date)}, closed trades. Real P/L ${signed(day.real, 2)}`, '')
@@ -2360,7 +2356,7 @@ $('#btn-backup').onclick = async e => { const btn = e.currentTarget; btn.disable
 async function loadStatus() { try { const s = await api('status'); $('#status').textContent = 'Last backup: ' + (s.latestBackup || 'none') + syncText(s.sync); if (s.sync && !loadStatus.on) { loadStatus.on = true; setInterval(loadStatus, 60e3); } } catch {} }
 const syncText = y => !y ? '' : ' · iPhone: ' + (y.error ? 'not synced (' + y.error + ')' : y.at ? 'synced ' + new Date(y.at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : 'syncing…') + (y.failed ? ` · ${y.failed} not applied` : '');
 // full-screen charts: a button at the top right of every card that holds a chart
-const ZOOM_CH = '.tv-lightweight-charts, .steps, .mb, #nw-chart, #pf-wd > .wd, .jd, .bd-bub';
+const ZOOM_CH = '.tv-lightweight-charts, .mb, #nw-chart, #pf-wd > .wd, .jd, .bd-bub';
 const ZOOM_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>';
 const ZOOM_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 let zoomed = null;
