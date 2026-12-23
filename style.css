@@ -1119,7 +1119,7 @@ tbody tr:hover td { background: rgba(77,163,255,.06); }
 /* Analysis */
 @media (min-width: 1281px) {
   main:has(#pf-all-eq) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px;
-    grid-template-areas: "head head head head" "h1 h1 h2 h2" "r1 r2 ae ap" "h3 h3 h3 h3" "gl gl kp kp" "mo mo mo mo" "dd un wd in"; }
+    grid-template-areas: "head head head head" "h1 h1 h2 h2" "r1 r2 ae ap" "h3 h3 h3 h3" "gl gl kp kp" "mo mo mo mo" "lt lt lt lt" "dd un wd in"; }
   main:has(#pf-all-eq) > .grid.g2 { display: contents; }
   main:has(#pf-all-eq) > * { margin: 0 !important; min-width: 0; }
   main:has(#pf-all-eq) > .head { grid-area: head; }
@@ -1128,8 +1128,9 @@ tbody tr:hover td { background: rgba(77,163,255,.06); }
   main:has(#pf-all-eq) #pf-all-eq { grid-area: ae; } main:has(#pf-all-eq) #pf-all-pl { grid-area: ap; }
   main:has(#pf-all-eq) #pf-goal { grid-area: gl; } main:has(#pf-all-eq) #pf-kept { grid-area: kp; }
   main:has(#pf-all-eq) > .card:has(#pf-m) { grid-area: mo; }
-  main:has(#pf-all-eq) > :nth-child(9) > :nth-child(1) { grid-area: dd; } main:has(#pf-all-eq) > :nth-child(9) > :nth-child(2) { grid-area: un; }
-  main:has(#pf-all-eq) > :nth-child(10) > :nth-child(1) { grid-area: wd; } main:has(#pf-all-eq) > :nth-child(10) > :nth-child(2) { grid-area: in; }
+  main:has(#pf-all-eq) > #pf-lt { grid-area: lt; }
+  main:has(#pf-all-eq) > .grid:has(#pf-dd) > :nth-child(1) { grid-area: dd; } main:has(#pf-all-eq) > .grid:has(#pf-dd) > :nth-child(2) { grid-area: un; }
+  main:has(#pf-all-eq) > .grid:has(#pf-wd) > :nth-child(1) { grid-area: wd; } main:has(#pf-all-eq) > .grid:has(#pf-wd) > :nth-child(2) { grid-area: in; }
 }
 /* Net worth */
 @media (min-width: 1281px) {
@@ -1545,7 +1546,7 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 .sc-kv { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: auto; padding-top: 18px; border-top: 1px solid var(--border); } .sc-kv span { display: block; color: var(--ink-2); font-size: 13px; } .sc-kv b { font: 600 22px var(--display); }
 @media (max-width: 1000px) { .sc-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .dna-card { margin-bottom: 14px; } .bd-left, .sc-grid { gap: 14px; } #sc-pre { align-self: stretch; justify-content: space-between; gap: 0; } #sc-pre button { padding: 6px 8px; white-space: nowrap; } .net .nm text { font-size: 14px; } .net .nm .am { font-size: 15px; } .net .ce text { font-size: 12px; } .net .ce .big { font-size: 25px; } }
-@media (min-width: 901px) and (max-width: 1040px) { .topbar .end { gap: 10px; } }
+@media (min-width: 901px) and (max-width: 1040px) { .topbar { padding: 0 14px; gap: 4px; } .topbar .end { gap: 8px; } .topbar #btn-log { font-size: 0; gap: 0; } }
 
 /* Net worth › Debts: the climb */
 .nw-dg { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; margin-top: 14px; } .nw-cl .gl-x { margin: 14px 0 0; } .nw-cl .gl-x b { font-weight: 600; min-width: 76px; text-align: right; font-variant-numeric: tabular-nums; }
@@ -1570,6 +1571,13 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
   .ms-s { height: 480px; } .ms-s img { height: 462px; left: 60%; bottom: -8px; } .ms-s > div { left: 22px; top: 20px; } .ms-s b { font-size: 44px; }
   .ms-g .bg-l { grid-template-columns: minmax(0, 1fr); gap: 0; } .ms-g .bg { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; gap: 18px; text-align: left; padding: 13px 0; } .ms-g .bg + .bg { border-top: 1px solid var(--grid); } .ms-g .bg b { margin: 0; }
 }
+
+/* Analysis › Performance: light and shadow */
+.lt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 12px; align-items: center; } .lt p { margin: 6px 0 18px; } .lt p.tiny { margin: 14px 0 0; }
+.lt-f { height: 430px; border-radius: 18px; overflow: hidden; border: 1px solid rgba(126,190,255,.14); background: radial-gradient(circle at 45% 35%, #0c2d4c, #031322 72%); } .lt-f canvas { display: block; }
+.lt-v { font: 600 40px/1.1 var(--display); letter-spacing: -.03em; }
+.lt-r { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 13px 0; border-top: 1px solid var(--grid); font-variant-numeric: tabular-nums; } .lt-r i { width: 10px; height: 10px; border-radius: 50%; }
+@media (min-width: 901px) { .lt { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 34px; } .lt-f { height: 520px; } .lt-v { font-size: 54px; } }
 
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }

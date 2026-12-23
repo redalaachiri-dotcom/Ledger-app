@@ -2410,6 +2410,36 @@ function monthBars(list, year, { val, tick, fmt, height = 190 }) {
 }
 let keptRange = 'Since restart', goalRange = 'Since restart';
 const allRange = { eq: 'All', pl: 'All' }; // zoom of the two charts since the first trade
+// ---- Light and shadow: a face drawn by the closed trades, one thread each, the oldest on the left. The latest ones, which only pay for the open losses, are in the shadow
+function threadFace(cv, W, H, n, dark) {
+  const g = (x, y, cx, cy, sx, sy) => Math.exp(-(((x - cx) / sx) ** 2 + ((y - cy) / sy) ** 2)), sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // how bright the face is at a point: x from -1.3 to 1.3, y from -1.2 (top) to 1.7
+  const light = (x, y) => { const ax = Math.abs(x), hw = y < 0.1 ? 0.72 * Math.sqrt(Math.max(0, 1 - ((y - 0.1) / 1.12) ** 2)) : 0.72 - 0.1 * sm(0.1, 0.6, y) - 0.34 * sm(0.45, 1.06, y) - 0.3 * sm(0.96, 1.12, y);
+    let b = 0.5 + 0.34 * g(x, y, 0, -0.55, 0.5, 0.34) + 0.36 * g(ax, y, 0.36, 0.27, 0.2, 0.2) + 0.5 * g(x, y, 0, 0.08, 0.075, 0.3) + 0.34 * g(x, y, 0, 0.27, 0.11, 0.09) + 0.4 * g(x, y, 0, 0.93, 0.2, 0.12); // forehead, cheeks, nose, chin
+    b += 0.25 * g(ax, y, 0.3, -0.2, 0.22, 0.05) - 0.62 * g(ax, y, 0.29, -0.02, 0.17, 0.095) - 0.12 * g(ax, y, 0.13, 0.12, 0.05, 0.2) + 0.16 * g(ax, y, 0.29, 0, 0.1, 0.035); // eyes
+    b -= 0.75 * g(ax, y, 0.075, 0.395, 0.075, 0.04) + 0.3 * g(ax, y, 0.17, 0.33, 0.035, 0.07) + 0.2 * g(x, y, 0, 0.49, 0.03, 0.05); // under the nose
+    b -= 0.85 * g(x, y, 0, 0.6 + (ax < 0.2 ? 0.03 * Math.cos(ax * 16) : 0), 0.25, 0.045) - 0.42 * g(x, y, 0, 0.695, 0.17, 0.04) + 0.6 * g(x, y, 0, 0.79, 0.17, 0.04) + 0.3 * g(ax, y, 0.62, 0.5, 0.14, 0.4); // lips
+    const neck = y > 0.95 && y < 1.6 ? 0.1 * sm(0.05, -0.08, ax - 0.36) : 0, body = sm(1.32, 1.6, y + 0.12 - 0.16 * ax) * (0.34 * sm(0.15, 0.6, ax) + 0.08);
+    return Math.min(1, Math.max(y > 1.12 ? 0 : Math.max(0, b) * sm(-0.02, 0.13, hw - ax), neck, body, 0.012)); };
+  let seed = 7; const R = () => (seed = seed * 16807 % 2147483647) / 2147483647; // same face each time
+  const d = devicePixelRatio || 1, c = cv.getContext('2d'), z = H / 2.92, X = x => W / 2 + x * z, Y = y => (y + 1.2) * z, L = [], S = 0.017;
+  cv.width = Math.round(W * d); cv.height = Math.round(H * d); cv.style.width = W + 'px'; cv.style.height = H + 'px'; c.scale(d, d); c.lineCap = 'round';
+  while (L.length < n) { const x = R() * 2.6 - 1.3, y = R() * 2.9 - 1.15; if (R() < light(x, y) ** 1.3) L.push([x, y, x + (R() - 0.5) * 0.16]); }
+  L.sort((a, b) => a[2] - b[2]);
+  const cut = !dark ? 9 : dark >= n ? -9 : L[n - dark][2], fade = (k, x) => k ? sm(cut - 0.12, cut + 0.06, x) : 1 - 0.93 * sm(cut - 0.05, cut + 0.13, x), P = [0, 1].map(() => Array.from({ length: 9 }, () => new Path2D()));
+  L.forEach(([x0, y0], i) => { const k = i >= n - dark ? 1 : 0;
+    for (const dir of [0, Math.PI]) { let x = x0, y = y0, a = R() * 7 + dir, w = (R() - 0.5) * 7, dw = (R() - 0.5) * 0.5; const len = 26 + R() * 34;
+      for (let j = 0; j < len; j++) { const nx = x + Math.cos(a) * S, ny = y + Math.sin(a) * S, p = P[k][Math.min(8, Math.floor(light(x, y) ** 1.5 * (1 - 0.35 * j / len) * fade(k, x) * 9))];
+        p.moveTo(X(x), Y(y)); p.lineTo(X(nx), Y(ny)); x = nx; y = ny; a += w * S; w += dw; if (Math.abs(w) > 7) dw = -dw; } } });
+  for (const k of [1, 0]) P[k].forEach((p, l) => { c.lineWidth = 0.65; c.strokeStyle = k ? `rgba(64,124,190,${0.02 + l * 0.05})` : `rgba(226,241,255,${0.04 + l * 0.085})`; c.stroke(p); });
+}
+const lightCard = (l, s) => { const loss = Math.max(0, s.unrealised || 0), real = s.realised - loss, part = s.realised > 0 ? Math.max(0, real / s.realised) : 0, row = (c, name, n, v) => `<div class="lt-r"><i style="background:${c}"></i><span>${name}</span><span class="muted">${n} trade${n === 1 ? '' : 's'}</span><b>${v}</b></div>`;
+  return `<div class="card" id="pf-lt" style="margin-top:30px"><div class="card-head"><h2>Light and shadow</h2><span class="muted tiny">One thread = one closed trade</span></div><div class="lt">
+    <div class="lt-f" role="img" aria-label="${pct(part, 0)} of the profit is in the light"><canvas></canvas></div>
+    <div><span class="muted">In the light</span><div class="lt-v">${pct(part, 0)}</div><p class="muted">${real > 0 ? `${eur(real)} of ${eur(s.realised)} profit is left once the open losses are counted` : `The open losses are ${eur(-real)} above the profit of the closed trades`}</p>
+      ${real > 0 ? row('#e2f1ff', 'In the light', l.n - l.dark, eur(real)) : ''}${loss > 0 ? row('#467ab0', `In the shadow, since ${fdate(l.since)}`, l.dark, eur(loss)) : ''}
+      ${loss > 0 && l.avgWin > 0 ? `<p class="muted tiny">One average win is ${eur(l.avgWin, 2)}: ${Math.ceil(loss / l.avgWin)} of them to pay for the open losses.</p>` : ''}</div></div></div>`; };
+
 routes.performance = async function performance() {
   const [d, ov] = await Promise.all([api('performance'), api('overview')]); // since the restart
   if (current !== 'performance') return;
@@ -2428,6 +2458,7 @@ routes.performance = async function performance() {
     <div class="card-head" style="margin-top:30px"><h2>Since restart</h2></div>
     <div class="grid g2"><div class="card" id="pf-goal"></div><div class="card" id="pf-kept"></div></div>
     <div class="card" style="margin-top:30px"><div class="card-head"><h2>Monthly results</h2><div class="seg sm pf-y">${years.map(y => `<button class="${y === monthYear ? 'on' : ''}">${y}</button>`).join('')}</div></div><div id="pf-m"></div></div>
+    ${d.light?.n ? lightCard(d.light, d.summary) : ''}
     <div class="grid g2" style="margin-top:30px">
       <div class="card">${head('Drawdown', 'pr-dd', '<p class="muted tiny" id="pf-dd-sum" style="margin:0 0 6px">Real P/L below its previous peak</p>')}<div id="pf-dd"></div></div>
       <div class="card">${head('Unrealised loss', 'pr-z', `<p class="muted tiny" style="margin:0 0 6px">Share of equity · alerts at ${pct(d.alertWarn, 0)} and ${pct(d.alertCrit, 0)}</p>`)}<div id="pf-z"></div></div>
@@ -2442,6 +2473,7 @@ routes.performance = async function performance() {
     $('#pf-m').innerHTML = `<div class="mb-head"><div class="legend"><span><i style="background:var(--pos-fill)"></i>Gain</span><span><i style="background:var(--neg-fill)"></i>Loss</span><span><i style="background:var(--lime)"></i>Realised P/L</span></div></div>${monthBars(d.months, monthYear, { val: r => r.real, tick: r => r.realised, fmt: v => signed(v) })}`;
   };
   drawMonths();
+  const lt = $('#pf-lt .lt-f'); if (lt) onWidth(lt, () => threadFace(lt.firstElementChild, lt.clientWidth, lt.clientHeight, d.light.n, d.light.dark));
   view.querySelectorAll('.pf-y').forEach(s => s.onclick = e => { if (e.target.tagName !== 'BUTTON') return; monthYear = e.target.textContent; view.querySelectorAll('.pf-y button').forEach(b => b.classList.toggle('on', b.textContent === monthYear)); drawMonths(); });
   // each chart has its own period and its own unit: % (money-weighted return) or € (gain added up over the period)
   const drawReturn = kind => {

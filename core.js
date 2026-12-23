@@ -191,6 +191,12 @@ function monthlyResults(s, cycle) {
   }
   return [...m.values()].map(g => ({ ...g, realised: round(g.realised), real: round(g.real), twr: g.twr - 1, twrRealised: g.twrRealised - 1 }));
 }
+// closed trades since the restart; dark: the latest ones, whose gains together only pay for the unrealised loss of today
+function lightOf(cycle, loss) {
+  const t = all('SELECT date, amount FROM trades WHERE superseded_by IS NULL AND date >= ? ORDER BY date, id', cycle), won = t.filter(x => x.amount > 0);
+  let sum = 0, k = t.length; if (loss > 0.004) while (k > 0 && sum < loss) sum += t[--k].amount;
+  return { n: t.length, dark: t.length - k, since: t[k]?.date ?? null, wins: won.length, avgWin: won.length ? won.reduce((a, x) => a + x.amount, 0) / won.length : 0 };
+}
 function performance(qFrom, qTo) {
   const s = equitySeries();
   const settings = Object.fromEntries(all('SELECT key, value FROM settings').map(r => [r.key, r.value]));
@@ -216,7 +222,7 @@ function performance(qFrom, qTo) {
   const instruments = [...by.values()].map(o => ({ ...o, pl: round(o.pl) })).sort((a, b) => b.pl - a.pl);
   const last = series.at(-1) || {};
   return {
-    cycle, from, to, series, instruments,
+    cycle, from, to, series, instruments, light: lightOf(cycle, s.at(-1)?.Z || 0),
     months: monthlyResults(s, cycle),
     alertWarn: Number(settings.alert_latent_warn || 0.4), alertCrit: Number(settings.alert_latent_crit || 0.65),
     summary: { real: last.real, realised: last.realised, unrealised: last.Z, zShare: last.zShare, dd: last.dd, ddPct: last.ddPct, maxDD, maxDDDate, peak: peak === -Infinity ? null : peak, peakDate },
