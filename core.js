@@ -151,18 +151,19 @@ function overview() {
   // Le compte a redémarré le 7 avril 2025 (equity à 2 € depuis août 2024) : capital et profit se comptent depuis ce « restart ».
   const cycle = restartDate(settings);
   const before = [...s].reverse().find(r => r.date < cycle) || { L: 0, W: 0, H: 0 };
-  const capital = round((last.L ?? 0) - before.L), withdrawn = round((last.W ?? 0) - before.W);
+  // the balance left on the account at the restart (2.27 €) is capital, not profit
+  const capital = round((last.L ?? 0) - before.L + before.H), withdrawn = round((last.W ?? 0) - before.W);
   return {
     today, last, cycle,
     kpi: {
       equity: last.H, realtime: last.RT, unrealised: last.Z, unrealisedAuto: !!last.zAuto, capital, withdrawn,
-      profit: round((last.H ?? 0) - before.H - capital + withdrawn),
+      profit: round((last.H ?? 0) - capital + withdrawn),
       plToday: sumPl(r => r.date === today), plMonth: sumPl(r => r.date.startsWith(month)), plYear: sumPl(r => r.date.startsWith(year)),
       lastTradeDay: lastTradeDay?.date, lastTradeDayPl: lastTradeDay?.pl,
       latentShare: last.H ? last.Z / last.H : null,
       alertWarn: Number(settings.alert_latent_warn || 0.4), alertCrit: Number(settings.alert_latent_crit || 0.65),
     },
-    series: s.map(({ date, H, RT, L, pl, n }) => ({ date, H, RT, pl, n, L: date >= cycle ? round(L - before.L) : null })),
+    series: s.map(({ date, H, RT, L, pl, n }) => ({ date, H, RT, pl, n, L: date >= cycle ? round(L - before.L + before.H) : null })),
     months,
   };
 }

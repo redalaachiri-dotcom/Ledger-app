@@ -780,13 +780,13 @@ function nextList(el, events, pos) {
 const dayPl = (k, date) => [0, 6].includes(new Date(date + 'T12:00:00').getDay()) && k.lastTradeDay && k.lastTradeDay !== date ? { label: 'Last session', date: k.lastTradeDay, v: k.lastTradeDayPl } : { label: 'Today', date, v: k.plToday };
 
 // ============================================================ dashboard
-// monthly equity target, day by day: + 5% on the 1st on the target of the month before, plus the capital deposited and minus the capital withdrawn on their date; profit withdrawals do not count (null before the restart). L = capital put in since the restart
+// monthly equity target, day by day: + 5% on the 1st on the target of the month before, plus the capital deposited and minus the capital withdrawn on their date; profit withdrawals do not count (null before the restart). L = balance at the restart + capital put in since
 const TARGET_RATE = 0.05;
 function targetLine(series, restart) {
-  let prev = { H: 0 }, month = '', target = null, capital = 0;
+  let month = '', target = null, capital = 0;
   return series.map(r => {
-    if (r.date < restart) { prev = r; return null; }
-    if (target == null) target = prev.H; // starts from the equity at the restart
+    if (r.date < restart) return null;
+    if (target == null) target = 0; // the first L brings the equity at the restart
     else if (r.date.slice(0, 7) !== month) target += Math.max(0, target * TARGET_RATE);
     month = r.date.slice(0, 7); target += r.L - capital; capital = r.L;
     return Math.round(target * 100) / 100;
@@ -837,7 +837,7 @@ routes[''] = async function dashboard() {
     ${brk(k.capital, E, 'Total profit', 'tp')}${brk(0, k.equity, `Total equity <b>${eur(k.equity)}</b>`, 'te')}
     <div class="eqb-bar">${piece('c', kept, 'Capital', eur(k.capital))}${cur > 0 ? piece('p', cur, 'Current profit', signed(cur)) : piece('x', -cur, 'Capital lost', eur(-cur))}${piece('u', held, 'Held by open positions', eur(k.unrealised))}${piece('o', out, 'Transferred out', eur(out))}</div>
     <div class="eqb-rows">
-      ${row('c', 'Capital', 'Money put in, less capital withdrawals', eur(k.capital), '', `${pct(k.capital / Math.max(1, k.equity), 0)} of total equity`)}
+      ${row('c', 'Capital', 'Balance at the restart + money put in, less capital withdrawals', eur(k.capital), '', `${pct(k.capital / Math.max(1, k.equity), 0)} of total equity`)}
       ${row('p', 'Current profit', 'Real-time equity − capital', signed(cur), cls(cur))}
       ${row('u', 'Held by open positions', 'Unrealised loss: profit in total equity, not yet in real-time equity', eur(k.unrealised), 'held')}
       ${out ? row('o', 'Transferred out', 'Profit taken from the account', eur(out)) : ''}
@@ -2268,14 +2268,14 @@ routes.performance = async function performance() {
     $('#pf-all-pl').title = `Lowest realised P/L: ${signed(low)} on ${fdate(x[pl.indexOf(low)])}`;
   };
   for (const k of ['eq', 'pl']) $('#pf-all-' + k).onclick = e => { const b = e.target.closest('.seg button'); if (!b) return; allRange[k] = b.textContent; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); zoomAll(k); };
-  // realised P/L left in the account and the capital put in. The server sends H = opening balance + realised P/L + capital − profit withdrawn, so the profit kept is H − capital − opening balance
+  // realised P/L left in the account and the capital put in. The server sends H = realised P/L + capital (opening balance included) − profit withdrawn, so the profit kept is H − capital
   let keptChart = null;
   const keptRows = ov.series.filter(r => r.date >= restart && r.L != null), keptX = keptRows.map(r => r.date), zoomKept = () => showRange(keptChart, keptX, rangeOf(keptRange, restart));
   const drawKept = () => {
     const el = $('#pf-kept'), old = el.querySelector('.pf-curve')?._lwc; if (old) { liveCharts.delete(old); try { old.remove(); } catch {} }
     if (!keptRows.length) { el.innerHTML = '<div class="empty">No data</div>'; return; }
-    const r2 = v => Math.round(v * 100) / 100, opening = ov.series.filter(r => r.date < restart).at(-1)?.H || 0; let c = 0;
-    const pl = keptRows.map(r => r2(c += r.pl)), kept = keptRows.map(r => r2(r.H - r.L - opening)), out = r2(pl.at(-1) - kept.at(-1));
+    const r2 = v => Math.round(v * 100) / 100; let c = 0;
+    const pl = keptRows.map(r => r2(c += r.pl)), kept = keptRows.map(r => r2(r.H - r.L)), out = r2(pl.at(-1) - kept.at(-1));
     el.innerHTML = `<div class="card-head"><h2>Profit kept and capital</h2><div class="seg sm">${yearKeys(restart).map(t => `<button class="${t === keptRange ? 'on' : ''}">${t}</button>`).join('')}</div></div>
       <div class="mb-head"><div class="legend"><span><i style="background:var(--s1)"></i>Realised P/L − profit withdrawn</span><span><i style="background:var(--lime)"></i>Capital</span></div></div><div class="pf-curve"></div>`;
     el.title = `Realised P/L ${signed(pl.at(-1))}, profit withdrawn ${eur(out)}`;
