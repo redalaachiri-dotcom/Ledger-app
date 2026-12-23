@@ -22,7 +22,7 @@ const sdate = d => !d ? '–' : d.slice(0, 4) === today().slice(0, 4) ? fdate(d)
 const fdate = d => { if (!d) return '–'; const [y, m, j] = d.slice(0, 10).split('-'); return `${+j} ${MONTHS[m - 1]} ${y}`; };
 const fmonth = m => { const [y, mm] = m.split('-'); return `${MONTHS[mm - 1]} ${y}`; };
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const CAT_EN = { Rent: 'Housing', Bills: 'Bills', Subscriptions: 'Subscriptions', Debt: 'Loans', Groceries: 'Groceries', Outfood: 'Eating out', Transport: 'Transport', Health: 'Health & care', Entertainment: 'Going out', Shopping: 'Shopping & home', Trip: 'Travel', Support: 'Family & gifts', Taxes: 'Taxes & fees', Adjustment: 'Adjustment', Income: 'Income', IncomeTrading: 'Trading income', PS: 'Savings (PS)', CS: 'Couple savings (CS)', Investment: 'Investment', Borrowed: 'Borrowed' };
+const CAT_EN = { Rent: 'Housing', Bills: 'Bills', Subscriptions: 'Subscriptions', Debt: 'Loans', Groceries: 'Groceries', Outfood: 'Eating out', Transport: 'Transport', Health: 'Health & care', Entertainment: 'Going out', Shopping: 'Shopping & home', Trip: 'Travel', Support: 'Family & gifts', Taxes: 'Taxes & fees', Adjustment: 'Adjustment', Income: 'Work income', IncomeTrading: 'Trading income', PS: 'Savings (PS)', CS: 'Couple savings (CS)', Investment: 'Investment', Borrowed: 'Borrowed' };
 const GROUP_COL = { Fixed: '--s1', Everyday: '--s3', Leisure: '--s2', Occasional: '--s4' };
 const CAT_GROUPS = ['Fixed', 'Everyday', 'Leisure', 'Occasional', 'Adjustment'];
 // categories as a grouped list; an older category outside the list stays selectable
@@ -1434,10 +1434,14 @@ const budgetNav = (fl, sel) => `<div class="card bx-navc"><div class="row bx-yr"
       : `<button class="bx-m none" disabled><span>${MONTHS[n]}</span><i></i></button>`; }).join('')}</div></div>`;
 // one long bar: last month's deficit, each family, then what is left (or the excess, past the income mark)
 function flowBar(f) {
-  const segs = [...(f.carry < -0.5 ? [['carry', -f.carry]] : []), ...['Fixed', 'Everyday', 'Lifestyle', 'Savings', 'Trading'].filter(k => f.families[k] > 0.5).map(k => [k, f.families[k]]), f.left >= 0 ? ['left', f.left] : ['over', -f.left]].filter(x => x[1] > 0.5);
-  const tot = segs.reduce((t, x) => t + x[1], 0) || 1, mark = Math.min(1, f.income / tot), inc = Math.max(1, f.income), lent = Math.max(0, f.extra), mark2 = Math.min(1, (f.income + lent) / tot);
-  return `<div class="bx-flow"><div class="bx-bar" role="img" aria-label="${esc(segs.map(([k, v]) => `${FAM[k][0]} ${eur(v)}`).join(', '))}">${segs.map(([k, v]) => `<i class="${k}" style="flex:${v.toFixed(2)} 1 0;--c:var(${FAM[k][1]})" title="${FAM[k][0]}: ${eur(v)}, ${pct(v / inc, 0)} of the income"></i>`).join('')}${f.left < 0 || lent > 0.5 ? `<u style="left:${(mark * 100).toFixed(2)}%" title="Income ${eur(f.income)}"><em>Income</em></u>` : ''}${lent > 0.5 && mark2 < 0.999 ? `<u class="lent" style="left:${(mark2 * 100).toFixed(2)}%" title="${esc([[f.borrowed, 'borrowed'], [f.savingsBack, 'taken from savings'], [f.tradingBack, 'taken back from trading']].filter(([v]) => v > 0.5).map(([v, t]) => `${t} ${eur(v)}`).join(', '))}"><em>+ other money in</em></u>` : ''}</div>
-    <div class="bx-lg">${segs.map(([k, v]) => `<span class="${k}"><i style="--c:var(${FAM[k][1]})"></i>${FAM[k][0]}${['carry', 'left', 'over'].includes(k) ? ` <b>${eur(v)}</b>` : ''}</span>`).join('')}</div></div>`;
+  const own = f.result, segs = [...['Fixed', 'Everyday', 'Lifestyle', 'Savings', 'Trading'].filter(k => f.families[k] > 0.5).map(k => [k, f.families[k]]), own >= 0 ? ['left', own] : ['over', -own]].filter(x => x[1] > 0.5);
+  const debt = f.carry < -0.5 ? -f.carry : 0, tot = Math.max(segs.reduce((t, x) => t + x[1], 0), debt) || 1, inc = Math.max(1, f.income), lent = Math.max(0, f.extra);
+  const mark = Math.min(1, f.income / tot), mark2 = Math.min(1, (f.income + lent) / tot), w = v => (v / tot * 100).toFixed(2);
+  return `<div class="bx-flow"><div class="bx-bar" role="img" aria-label="${esc(segs.map(([k, v]) => `${FAM[k][0]} ${eur(v)}`).join(', '))}" style="width:${w(segs.reduce((t, x) => t + x[1], 0))}%">${segs.map(([k, v]) => `<i class="${k}" style="flex:${v.toFixed(2)} 1 0;--c:var(${FAM[k][1]})" title="${k === 'left' ? 'Left this month' : k === 'over' ? 'Excess this month' : FAM[k][0]}: ${eur(v)}, ${pct(v / inc, 0)} of the income"></i>`).join('')}</div>
+    <div class="bx-marks">${own < 0 || lent > 0.5 ? `<u style="left:${(mark * 100).toFixed(2)}%" title="Income ${eur(f.income)}"><em>Income</em></u>` : ''}${lent > 0.5 && mark2 < 0.999 ? `<u class="lent" style="left:${(mark2 * 100).toFixed(2)}%" title="${esc([[f.borrowed, 'borrowed'], [f.savingsBack, 'taken from savings'], [f.tradingBack, 'taken back from trading']].filter(([v]) => v > 0.5).map(([v, t]) => `${t} ${eur(v)}`).join(', '))}"><em>+ other money in</em></u>` : ''}</div>
+    ${debt ? `<div class="bx-under" style="width:${w(debt)}%" title="Last month’s deficit: ${eur(debt)}"></div>` : ''}
+    <div class="bx-lg">${segs.map(([k, v]) => `<span class="${k}"><i style="--c:var(${FAM[k][1]})"></i>${k === 'left' ? 'Left this month' : k === 'over' ? 'Excess this month' : FAM[k][0]}${k === 'left' || k === 'over' ? ` <b>${eur(v)}</b>` : ''}</span>`).join('')}
+      ${debt ? `<span class="carry"><i></i>Last month’s deficit <b>${eur(debt)}</b></span><span class="bx-bal">Balance <b class="${f.left < 0 ? 'neg' : 'pos'}">${signed(f.left)}</b></span>` : ''}</div></div>`;
 }
 
 // ---- Year view: the year to date against the targets, then month by month
@@ -1507,7 +1511,7 @@ routes.budget = async function budget() {
   const hero = !f ? `<div class="card bx-hero"><div class="empty">No transactions in ${title}</div></div>` : `<div class="card bx-hero">
     <div class="bx-kps">
       <div class="bx-kp"><div class="eyebrow">Income · ${title}</div><div class="hero-num pos">${eur(f.income)}</div>
-        <p class="bx-sub">${f.tradingIncome > 0.5 ? `Salary ${eur(f.salary)} · trading income ${eur(f.tradingIncome)}` : 'Salary only'}</p>
+        <p class="bx-sub">${[[f.salary, 'Work income'], [f.vouchers, 'Meal vouchers'], [f.tradingIncome, 'Trading income']].filter(([v]) => v > 0.5).map(([v, t]) => `${t} ${eur(v)}`).join(' · ')}</p>
         ${nc.length ? `<p class="bx-nc" title="Money that came in and pays for the month, but is not income: the targets do not use it">Also came in: ${nc.join(' · ')}</p>` : ''}</div>
       <div class="bx-kp"><div class="eyebrow">Expenses</div><div class="hero-num">${eur(f.expenses)}</div>
         <p class="bx-sub">${f.amex > 0.5 ? `Amex purchases included: ${eur(f.amex)}` : 'No Amex purchase'}</p></div>
@@ -1540,7 +1544,7 @@ routes.budget = async function budget() {
     $('#bd-list').innerHTML = [...new Set(rows.map(e => e.date))].map(d => {
       const l = rows.filter(e => e.date === d), out = l.filter(e => e.kind === 'expense').reduce((a, e) => a + e.amount, 0);
       return `<div class="bd-day"><span>${dayName(d)}</span><span title="Expenses of the day, your share">${out ? eur(out, 2) : ''}</span></div>` + l.map(e => `<div><button class="bd-line" data-id="${e.id}" ${e.source === 'regul' ? 'disabled title="Recalculated when you update the balances in Net worth"' : 'title="Edit"'}>
-        <span class="bd-what">${esc(e.source === 'regul' ? 'REGUL' : cat(e.category))}<small class="muted">${e.source === 'regul' ? ' · automatic' : ` · ${esc(e.account)}${e.label ? ' · ' + esc(e.label) : ''}`}</small></span>
+        <span class="bd-what">${esc(e.source === 'regul' ? 'REGUL' : e.category === 'Income' && e.account === 'Edenred' ? 'Meal vouchers' : cat(e.category))}<small class="muted">${e.source === 'regul' ? ' · automatic' : ` · ${esc(e.account)}${e.label ? ' · ' + esc(e.label) : ''}`}</small></span>
         ${e.full != null ? `<small class="muted" title="Your share, the part counted in the budget">mine ${eur(Math.abs(e.amount), 2)}</small>` : ''}<b class="${e.amount < 0 ? 'pos' : ''}">${e.amount < 0 ? '+' : ''}${eur(Math.abs(e.full ?? e.amount), 2)}</b></button></div>`).join('');
     }).join('') || '<div class="empty">No transactions</div>';
     $('#bd-list').querySelectorAll('.bd-line:not([disabled])').forEach(b => b.onclick = () => edit(+b.dataset.id));
