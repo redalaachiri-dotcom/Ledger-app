@@ -1433,15 +1433,27 @@ const budgetNav = (fl, sel) => `<div class="card bx-navc"><div class="row bx-yr"
     return f ? `<button class="bx-m ${f.left >= 0 ? 'up' : 'dn'}${m === sel ? ' sel' : ''}" data-m="${m}" aria-pressed="${m === sel}" title="${fmonth(m)}: ${f.left >= 0 ? `${eur(f.left)} left` : `${eur(-f.left)} excess`}"><span>${MONTHS[n]}</span><i></i></button>`
       : `<button class="bx-m none" disabled><span>${MONTHS[n]}</span><i></i></button>`; }).join('')}</div></div>`;
 // one long bar: last month's deficit, each family, then what is left (or the excess, past the income mark)
+// money in, by source (the big number above is the income: work, meal vouchers, trading profit)
+const IN_SRC = [['salary', 'Work income', '--pos-fill'], ['vouchers', 'Meal vouchers', '--mv'], ['tradingIncome', 'Trading profit', '--s1'], ['borrowed', 'Borrowed', '--warn'], ['savingsBack', 'Taken from savings', '--sv'], ['tradingBack', 'Capital from trading', '--tr']];
+function inBar(f) {
+  const segs = IN_SRC.map(([k, n, c]) => [k, n, Math.max(0, f[k] || 0), c]).filter(x => x[2] > 0.5);
+  if (f.carry > 0.5) segs.push(['kept', 'Left from last month', f.carry, '--pos']);
+  const tot = segs.reduce((s, x) => s + x[2], 0) || 1, debt = f.carry < -0.5 ? -f.carry : 0, scale = Math.max(tot, debt), w = v => (v / scale * 100).toFixed(2);
+  return `<div class="bx-in"><div class="bx-bar sm" role="img" aria-label="${esc(segs.map(x => `${x[1]} ${eur(x[2])}`).join(', '))}" style="width:${w(tot)}%">${segs.map(([k, n, v, c]) => `<i class="in-${k}" style="flex:${v.toFixed(2)} 1 0;--c:var(${c})" title="${n}: ${eur(v)}, ${pct(v / tot, 0)} of the money in"><span>${pct(v / tot, 0)}</span></i>`).join('')}</div>
+    ${debt ? `<div class="bx-under" style="width:${w(debt)}%" title="Deficit from last month: ${eur(debt)}"></div>` : ''}
+    <div class="bx-lg">${segs.map(([k, n, v, c]) => `<span><i style="--c:var(${c})"></i>${n} <b>${eur(v)}</b></span>`).join('')}${debt ? '<span class="carry"><i></i>Deficit from last month</span>' : ''}</div></div>`;
+}
+// spending: last month's deficit first, then each family, then what is left (or the excess past what came in)
 function flowBar(f) {
-  const own = f.result, segs = [...['Fixed', 'Everyday', 'Lifestyle', 'Savings', 'Trading'].filter(k => f.families[k] > 0.5).map(k => [k, f.families[k]]), own >= 0 ? ['left', own] : ['over', -own]].filter(x => x[1] > 0.5);
-  const debt = Math.abs(f.carry) > 0.5 ? Math.abs(f.carry) : 0, kept = f.carry > 0, tot = Math.max(segs.reduce((t, x) => t + x[1], 0), debt) || 1, inc = Math.max(1, f.income), lent = Math.max(0, f.extra);
-  const mark = Math.min(1, f.income / tot), mark2 = Math.min(1, (f.income + lent) / tot), w = v => (v / tot * 100).toFixed(2);
-  return `<div class="bx-flow"><div class="bx-bar" role="img" aria-label="${esc(segs.map(([k, v]) => `${FAM[k][0]} ${eur(v)}`).join(', '))}" style="width:${w(segs.reduce((t, x) => t + x[1], 0))}%">${segs.map(([k, v]) => `<i class="${k}" style="flex:${v.toFixed(2)} 1 0;--c:var(${FAM[k][1]})" title="${k === 'left' ? 'Left this month' : k === 'over' ? 'Excess this month' : FAM[k][0]}: ${eur(v)}, ${pct(v / inc, 0)} of the income"><span>${pct(v / inc, 0)}</span></i>`).join('')}</div>
-    <div class="bx-marks">${own < 0 || lent > 0.5 ? `<u style="left:${(mark * 100).toFixed(2)}%" title="Income ${eur(f.income)}"><em>Income</em></u>` : ''}${lent > 0.5 && mark2 < 0.999 ? `<u class="lent" style="left:${(mark2 * 100).toFixed(2)}%" title="${esc([[f.borrowed, 'borrowed'], [f.savingsBack, 'taken from savings'], [f.tradingBack, 'taken back from trading']].filter(([v]) => v > 0.5).map(([v, t]) => `${t} ${eur(v)}`).join(', '))}"><em>+ other money in</em></u>` : ''}</div>
-    ${debt ? `<div class="bx-under${kept ? ' kept' : ''}" style="width:${w(debt)}%" title="${kept ? 'Left from last month' : 'Last month’s deficit'}: ${eur(debt)}"></div>` : ''}
-    <div class="bx-lg">${segs.map(([k, v]) => `<span class="${k}"><i style="--c:var(${FAM[k][1]})"></i>${k === 'left' ? 'Left this month' : k === 'over' ? 'Excess this month' : FAM[k][0]}${k === 'left' || k === 'over' ? ` <b>${eur(v)}</b>` : ''}</span>`).join('')}
-      ${debt ? `<span class="carry${kept ? ' kept' : ''}"><i></i>${kept ? 'Left from last month' : 'Last month’s deficit'} <b>${eur(debt)}</b></span>` : ''}<span class="bx-bal"${f.cash != null ? ` title="Cash today ${eur(f.cash, 2)} − Amex not paid yet ${eur(f.amexDue, 2)}"` : ''}>${f.cash != null ? 'Balance today' : 'Balance'} <b class="${f.left < 0 ? 'neg' : 'pos'}">${signed(f.left)}</b></span></div></div>`;
+  const debt = f.carry < -0.5 ? -f.carry : 0, end = f.left >= 0 ? ['left', f.left] : ['over', -f.left];
+  const segs = [...(debt ? [['carry', debt]] : []), ...['Fixed', 'Everyday', 'Lifestyle', 'Savings', 'Trading'].filter(k => f.families[k] > 0.5).map(k => [k, f.families[k]]), end].filter(x => x[1] > 0.5);
+  const tot = segs.reduce((s, x) => s + x[1], 0) || 1, inc = Math.max(1, f.income), more = Math.max(0, f.extra) + Math.max(0, f.carry);
+  const mark = Math.min(1, f.income / tot), mark2 = Math.min(1, (f.income + more) / tot), now = f.cash != null;
+  const name = k => k === 'left' ? (now ? 'Left today' : 'Left') : k === 'over' ? (now ? 'Excess today' : 'Excess') : FAM[k][0];
+  const tip = now ? ` (cash today ${eur(f.cash, 2)} − Amex not paid yet ${eur(f.amexDue, 2)})` : '';
+  return `<div class="bx-flow"><div class="bx-bar" role="img" aria-label="${esc(segs.map(([k, v]) => `${name(k)} ${eur(v)}`).join(', '))}">${segs.map(([k, v]) => `<i class="${k}" style="flex:${v.toFixed(2)} 1 0;--c:var(${FAM[k][1]})" title="${name(k)}: ${eur(v)}, ${pct(v / inc, 0)} of the income${k === 'left' || k === 'over' ? tip : ''}"><span>${pct(v / inc, 0)}</span></i>`).join('')}</div>
+    <div class="bx-marks">${f.left < 0 || more > 0.5 ? `<u style="left:${(mark * 100).toFixed(2)}%" title="Income ${eur(f.income)}"><em>Income</em></u>` : ''}${more > 0.5 && mark2 < 0.999 ? `<u class="lent" style="left:${(mark2 * 100).toFixed(2)}%" title="All the money in: ${eur(f.income + more)}"><em>+ other money in</em></u>` : ''}</div>
+    <div class="bx-lg">${segs.map(([k, v]) => `<span class="${k}"><i style="--c:var(${FAM[k][1]})"></i>${name(k)}${['carry', 'left', 'over'].includes(k) ? ` <b>${eur(v)}</b>` : ''}</span>`).join('')}</div></div>`;
 }
 
 // ---- Year view: the year to date against the targets, then month by month
@@ -1507,12 +1519,11 @@ routes.budget = async function budget() {
         <b>${eur(v)}</b><span class="bx-pc">${f.income > 0 ? pct(v / f.income, 0) : '–'}<small class="muted"> / ${pct(T[name], 0)}</small></span>
         <span class="bx-gap ${g.bad ? 'bad' : 'ok'}">${g.txt}</span></summary>
         <div class="bx-fb">${famBody(name)}</div></details>`; }).join('')}</div>`;
-  const nc = f ? [[f.borrowed, 'borrowed'], [f.savingsBack, 'taken from savings'], [f.tradingBack, 'taken back from trading'], [f.internal / 2, 'internal trading swap']].filter(([v]) => v > 0.5).map(([v, t]) => `${t} ${eur(v)}`) : [];
+  const nc = f ? [].filter(([v]) => v > 0.5).map(([v, t]) => `${t} ${eur(v)}`) : [];
   const hero = !f ? `<div class="card bx-hero"><div class="empty">No transactions in ${title}</div></div>` : `<div class="card bx-hero">
     <div class="bx-kps">
       <div class="bx-kp"><div class="eyebrow">Income · ${title}</div><div class="hero-num pos">${eur(f.income)}</div>
-        <p class="bx-sub">${[[f.salary, 'Work income'], [f.vouchers, 'Meal vouchers'], [f.tradingIncome, 'Trading income']].filter(([v]) => v > 0.5).map(([v, t]) => `${t} ${eur(v)}`).join(' · ')}</p>
-        ${nc.length ? `<p class="bx-nc" title="Money that came in and pays for the month, but is not income: the targets do not use it">Also came in: ${nc.join(' · ')}</p>` : ''}</div>
+        ${inBar(f)}</div>
       <div class="bx-kp"><div class="eyebrow">Expenses</div><div class="hero-num">${eur(f.expenses)}</div>
         <p class="bx-sub">${f.amex > 0.5 ? `Amex purchases included: ${eur(f.amex)}` : 'No Amex purchase'}</p></div>
     </div>${flowBar(f)}</div>`;
