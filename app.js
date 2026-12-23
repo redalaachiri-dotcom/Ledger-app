@@ -1507,6 +1507,17 @@ routes.budget = async function budget() {
   const more = vsUsual > 0, main = more ? gaps[0] : gaps.at(-1), against = more ? gaps.at(-1) : gaps[0], cn = g => `<b>${esc(cat(g.c.category))}</b>`, then = mo.isNow ? ' by this date' : '';
   const story = !usual ? '' : Math.abs(vsUsual) < 10 ? `You spent about as much as usual${then}.`
     : `You spent <b class="${more ? 'neg' : 'pos'}">${eur(Math.abs(vsUsual))} ${more ? 'more' : 'less'}</b> than usual${then}${main && main.d * vsUsual > 0 ? `, mostly on ${cn(main)}` : ''}${against && against.d * vsUsual < 0 && Math.abs(against.d) >= 50 ? `, but ${more ? 'less' : 'more'} on ${cn(against)}` : ''}.`;
+  // quick insights: a few short facts, each with its icon (the € gaps per category are in Categories, here the % of the usual)
+  const IC = { up: 'M7 17L17 7M9 7h8v8', down: 'M7 7l10 10M17 9v8H9', eq: 'M5 9h14M5 15h14', bill: 'M7 3h10v18l-2.5-1.6L12 21l-2.5-1.6L7 21zM10 8h4M10 12h4', big: 'M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z' };
+  const ins = [], refOf = g => mo.isNow ? g.c.avgToDate : g.c.avg;
+  if (usual) ins.push(Math.abs(vsUsual) < 10 ? ['eq', `About as much as usual${then}`, ''] : [more ? 'up' : 'down', `<b>${eur(Math.abs(vsUsual))} ${more ? 'more' : 'less'}</b> than usual${then}`, more ? 'neg' : 'pos']);
+  gaps.filter(g => g.d >= 20 && refOf(g) > 0).slice(0, 2).forEach(g => ins.push(['up', `<b>${esc(cat(g.c.category))}</b> +${pct(g.d / refOf(g), 0)} vs usual`, 'neg']));
+  gaps.filter(g => g.d <= -20 && refOf(g) > 0).reverse().slice(0, 2).forEach(g => ins.push(['down', `<b>${esc(cat(g.c.category))}</b> −${pct(-g.d / refOf(g), 0)} vs usual`, 'pos']));
+  const due = mo.isNow ? mo.expected : [], dueSum = due.reduce((t, b) => t + b.mine, 0);
+  if (due.length) ins.push(['bill', `<b>${due.length} bill${due.length > 1 ? 's' : ''}</b> still expected · ${eur(dueSum)}`, '', due.map(b => `${b.label || cat(b.category)}: ${eur(b.mine, 2)}`).join(', ')]);
+  const bigE = mo.entries.filter(e => e.kind === 'expense' && !meta.groups.Fixed.includes(e.category) && e.category !== 'Adjustment').sort((x, y) => y.amount - x.amount)[0];
+  if (bigE) ins.push(['big', `Biggest: <b>${esc(bigE.label || cat(bigE.category))}</b> ${eur(bigE.amount)} on ${sdate(bigE.date)}`, '']);
+  const insHtml = ins.length ? `<div class="bd-ins">${ins.slice(0, 6).map(([k, t, c, tip]) => `<div class="bd-in ${c}"${tip ? ` title="${esc(tip)}"` : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg><span>${t}</span></div>`).join('')}</div>` : '';
   const heroSub = !P ? `No plan for ${budgetMonthSel.slice(0, 4)} yet`
     : !mo.isNow ? (left >= 0 ? 'Finished under budget' : 'Finished over budget')
     : perDay > 0 ? `<b>${eur(perDay)}</b> a day for ${daysLeft} day${daysLeft > 1 ? 's' : ''}`
@@ -1524,9 +1535,13 @@ routes.budget = async function budget() {
   const scale = Math.max(1, ...mo.cats.map(c => Math.max(c.total, c.avg || 0)));
   const catRow = c => {
     const ref = mo.isNow ? c.avgToDate : c.avg, d = ref == null ? null : c.total - ref;
+    // ten segments = the usual level at this date; the status says how far above it the category is
+    const ratio = ref > 0 && c.group !== 'Adjustment' ? Math.max(0, c.total) / ref : null, st = ratio == null ? null : ratio <= 1.05 ? ['ok', 'On track'] : ratio <= 1.25 ? ['mid', 'Above usual'] : ['hi', 'Well above'];
+    const fill = ratio == null ? Math.round(Math.max(0, c.total) / scale * 10) : Math.min(10, Math.round(ratio * 10));
+    const segs = `<span class="bd-seg ${st ? st[0] : ''}" style="--gc:var(${GROUP_COL[c.group] || '--ink-2'})">${Array.from({ length: 10 }, (_, k) => `<i class="${k < fill ? 'f' : ''}"></i>`).join('')}</span>`;
     return `<button class="bd-cat" data-cat="${esc(c.category)}" title="${c.avg == null ? '' : `3-month average: ${eur(c.avg)}${mo.isNow ? `, ${eur(c.avgToDate)} by this day of the month` : ''}`}">
-      <span class="bd-cn">${esc(cat(c.category))}</span><span class="bd-bar"><span style="width:${(Math.max(0, c.total) / scale * 100).toFixed(1)}%;background:var(${GROUP_COL[c.group] || '--ink-2'})"></span>${c.avg > 0 ? `<i style="left:${(c.avg / scale * 100).toFixed(1)}%"></i>` : ''}</span>
-      <b>${eur(c.total)}</b><span class="bd-d ${d > 0.5 ? 'up' : ''}">${d == null ? '' : Math.abs(d) < 0.5 ? '=' : signed(d)}</span></button>`;
+      <span class="bd-cn">${esc(cat(c.category))}</span>${segs}
+      <b>${eur(c.total)}</b><span class="bd-d ${d > 0.5 ? 'up' : ''}">${d == null ? '' : Math.abs(d) < 0.5 ? '=' : signed(d)}</span><span class="bd-st ${st ? st[0] : ''}">${st ? st[1] : ''}</span></button>`;
   };
   // rings: each group against the sum of its category budgets (the ones of the Year view)
   const rings = CAT_GROUPS.slice(0, 4).map(n => ({ n, spent: mo.cats.filter(c => c.group === n).reduce((a, c) => a + c.total, 0), target: gr.cats.filter(c => c.group === n).reduce((a, c) => a + c.target, 0) })).map(g => ({ ...g, none: !gr.saved && g.target < 20 })); // a suggested budget of a few euros means: no regular spending
@@ -1575,17 +1590,20 @@ routes.budget = async function budget() {
           <div class="hero-num ${left != null && left < 0 ? 'neg' : ''}">${eur(left == null ? mo.expenses : Math.abs(left))}</div>
           <p class="bd-sub">${heroSub}</p>${projHtml}${limit}
           <div id="bd-wk"></div>
-          ${P ? `<div class="bar-meter"><span style="width:${Math.min(100, Math.max(0, mo.expenses / P.monthly * 100)).toFixed(1)}%;background:var(--${left < 0 ? 'crit' : 's1'})"></span></div>` : ''}
+          ${P ? (() => { const top = Math.max(mo.expenses, P.monthly, 1), h = v => Math.max(3, Math.abs(v) / top * 100), hs = [h(mo.expenses), h(P.monthly), h(left)], y = k => (100 - hs[k]).toFixed(1);
+            return `<div class="bd-st3" title="${eur(mo.expenses)} spent of ${eur(P.monthly)}"><div class="bars"><i class="sp" style="height:${hs[0].toFixed(1)}%"></i><i class="bu" style="height:${hs[1].toFixed(1)}%"></i><i class="${left < 0 ? 'ov' : 'lf'}" style="height:${hs[2].toFixed(1)}%"></i>
+              <svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 ${y(0)} C110 ${y(0)} 150 ${y(1)} 200 ${((+y(1) + +y(2)) / 2).toFixed(1)} S260 ${y(2)} 300 ${y(2)}"/></svg></div>
+              <div class="lbl"><span><small>Spent</small><b>${eur(mo.expenses)}</b></span><span><small>Budget</small><b>${eur(P.monthly)}</b></span><span><small>${left < 0 ? 'Over' : 'Left'}</small><b class="muted" title="The big number above">above</b></span></div></div>`; })() : ''}
           <div class="muted tiny bd-of"${P ? ` title="${eur(mo.expenses)} spent of ${eur(P.monthly)}"` : ''}><button class="link" id="bd-plan">${P ? 'Change the budget' : 'Set the plan'}</button></div>
           <form class="bd-planf" id="bd-planf" hidden></form></div>
-        <div class="bd-chart">${story ? `<p class="bd-story">${story}</p>` : ""}<div class="bd-ctop"><div class="legend" id="bd-lg"></div><div class="seg sm"><button type="button" data-ch="curve">Curve</button><button type="button" data-ch="cal">Calendar</button></div></div><div id="bd-pace"></div></div></div>
+        <div class="bd-chart">${insHtml}<div class="bd-ctop"><div class="legend" id="bd-lg"></div><div class="seg sm"><button type="button" data-ch="curve">Curve</button><button type="button" data-ch="cal">Calendar</button></div></div><div id="bd-pace"></div></div></div>
       <div class="card"><h2>Where the money went</h2>
         ${funnel}${bubbles}
         ${mo.transfers.length ? `<dl class="bd-flow">${mo.transfers.filter(t => !isSave(t)).map(t => `<div class="bd-mv"><dt>${MOVE[t.category][t.total > 0 ? 0 : 1]}</dt><dd>${signed(-t.total)}</dd></div>`).join('')}<div class="sum"><dt>Change in cash</dt><dd>${signed(mo.cash)}</dd></div></dl>` : ''}</div>
     </div>
     ${meta.toSort ? `<details class="card bd-sort" id="bd-sort" ${budgetOpen.sort ? 'open' : ''}><summary><b>To sort</b> <span class="muted">${meta.toSort} payment${meta.toSort > 1 ? 's' : ''} without a label: check the category once</span></summary><div id="bd-sortl"></div></details>` : ''}
     <div class="bd-low">
-      <div class="card"><div class="card-head" title="Click a category to see its transactions. The mark on a bar is the full-month average. Gauges: share of the category budgets set in the Year view."><h2>Categories</h2><span class="muted tiny">${mo.isNow ? 'vs usual at this date' : 'vs 3-month average'}</span></div>
+      <div class="card"><div class="card-head" title="Click a category to see its transactions. Ten segments = your usual spending at this date (3 previous months). Gauges: share of the category budgets set in the Year view."><h2>Categories</h2><span class="muted tiny">${mo.isNow ? 'vs usual at this date' : 'vs 3-month average'}</span></div>
         ${mo.cats.length ? ringBox + CAT_GROUPS.map(n => group(n, mo.cats.filter(c => c.group === n))).join('') : '<div class="empty">No expenses</div>'}</div>
       <div class="card flush"><form class="bd-add" id="bd-add" title="Joint Revolut: enter the full amount, only your share is counted">${entryFields(meta, { date: addDate, account: lastAcc, category: 'Groceries' })}<button>Add</button></form>
         <div class="bd-tools"><h2>${title}</h2><input id="bd-q" type="search" placeholder="Search label, account, amount" aria-label="Search transactions" value="${esc(budgetFilter.q)}"><span id="bd-n" class="muted tiny"></span></div>
@@ -1714,7 +1732,7 @@ function payoff(loans, date, extra) {
 }
 
 routes.patrimoine = async function patrimoine() {
-  const [w, moves] = await Promise.all([api('wealth'), api('movements?limit=1000')]);
+  const [w, moves, byr] = await Promise.all([api('wealth'), api('movements?limit=1000'), api('budget/year/' + today().slice(0, 4)).catch(() => null)]);
   if (current !== 'patrimoine') return;
   const { now, live } = w, month = today().slice(0, 7), past = w.history, prev = past.at(-1), hist = [...past, { month, ...now }];
   const lastBal = w.balances[0], own = now.trading + now.savings + now.cash;
@@ -1725,7 +1743,11 @@ routes.patrimoine = async function patrimoine() {
   // where the net worth is: one thin bar, the shares only (the amounts are in the tiles)
   const split = (() => { const p = ['trading', 'savings', 'cash'].map(k => ({ k, label: NW_SERIES[k][0], v: Math.max(0, now[k]), color: NW_SERIES[k][1] })), t = p.reduce((a, x) => a + x.v, 0); if (!t) return '';
     return `<div class="nw-split">${p.filter(x => x.v / t >= 0.005).map(x => `<i style="flex:${x.v / t};background:${x.color}" title="${x.label} ${pct(x.v / t, 0)}"></i>`).join('')}</div><div class="nw-lg">${p.map(x => `<div><i style="background:${x.color}"></i><span>${x.label}</span><b>${pct(x.v / t, 0)}</b></div>`).join('')}</div>`; })();
-  const last12 = hist.slice(-13), mini = k => `<div class="nw-sp" title="${fmonth(last12[0].month)}: ${eur(last12[0][k])}, today: ${eur(now[k])}. Lowest ${eur(Math.min(...last12.map(h => h[k])))}, highest ${eur(Math.max(...last12.map(h => h[k])))}">${spark(last12.map(h => h[k]), 180, 40, NW_SERIES[k][1])}</div>`;
+  const last12 = hist.slice(-13), mini = k => `<div class="nw-sp" title="${fmonth(last12[0].month)}: ${eur(last12[0][k])}, today: ${eur(now[k])}. Lowest ${eur(Math.min(...last12.map(h => h[k])))}, highest ${eur(Math.max(...last12.map(h => h[k])))}">${miniBars(last12.map(h => h[k]))}</div>`;
+  // one bar a month: blue, red when the month went down
+  const miniBars = v => { const hi = Math.max(0, ...v), lo = Math.min(0, ...v), span = hi - lo || 1, z = hi / span * 40, bw = 180 / v.length;
+    return `<svg class="nw-mb" viewBox="0 0 180 40" preserveAspectRatio="none" aria-hidden="true">${v.map((x, i) => { const hh = Math.max(1.5, Math.abs(x) / span * 40), y0 = x >= 0 ? z - hh : z, dn = i && x < v[i - 1] - 0.5;
+      return `<rect x="${(i * bw + 1.5).toFixed(1)}" y="${y0.toFixed(1)}" width="${(bw - 3).toFixed(1)}" height="${hh.toFixed(1)}" rx="2" class="${dn ? 'dn' : ''}${i === v.length - 1 ? ' now' : ''}"/>`; }).join('')}</svg>`; };
 
   // ---- debts: the last statement, against the one before
   const D = w.debts[0], P = w.debts[1], seen = new Set(), items = (D?.items || []).map((i, n) => { const o = P?.items.find(x => debtOf(x).label === debtOf(i).label) || (P?.items.length === D.items.length ? P.items[n] : null); if (o) seen.add(o); return { ...debtOf(i), before: o?.remaining ?? null }; });
@@ -1777,6 +1799,7 @@ routes.patrimoine = async function patrimoine() {
       <div class="nw-ds"><div><div class="eyebrow">You owe ${eur(owe)}</div><div class="nw-dl">${owed.map(debtRow).join('') + amexRow() || '<div class="empty">No debt</div>'}</div></div>
         <div>${due.length ? `<div class="eyebrow">Owed to you</div>${due.map(debtRow).join('')}` : ''}<div class="nw-net"><span>Net debt</span><b>${eur(now.debt)}</b></div></div></div><div id="debt-form"></div></div>
     <div class="card" style="margin-top:30px"><div class="card-head"><h2>Milestones</h2><span class="muted tiny">${badges.filter(b => b.on).length} of ${badges.length} reached</span></div><div class="bg-l">${badges.map(b => `<div class="bg ${b.on ? 'on' : ''}" title="${esc(b.tip || '')}"><div class="bg-i" style="--p:${b.on ? 100 : Math.max(0, Math.min(99, b.p * 100)).toFixed(0)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${b.icon}"/></svg></div><b>${b.name}</b><span>${b.sub}</span></div>`).join('')}</div></div>
+    <div class="card hs" style="margin-top:30px" id="health"></div>
     <div class="card" style="margin-top:30px" id="goals"></div>
     <div class="card nw-fs" style="margin-top:30px"><h2>Details</h2>
       ${fold('pos', 'Monthly positions', `${hist.length} months`, `<div class="scroll-box"><table><thead><tr><th>Month</th><th class="r">Trading</th><th class="r">Savings</th><th class="r">Cash</th><th class="r">Net worth</th><th class="r">Change</th><th class="r">Debts</th></tr></thead><tbody>${hist.map((r, i) => ({ ...r, d: i && hist[i - 1].total != null && r.total != null ? r.total - hist[i - 1].total : null })).reverse().map(r => `<tr><td>${fmonth(r.month)}${r.month === month ? ' <span class="muted">(today)</span>' : ''}</td><td class="r">${eur(r.trading)}</td><td class="r">${eur(r.savings)}</td><td class="r">${eur(r.cash)}</td><td class="r"><b>${eur(r.total)}</b></td><td class="r ${cls(r.d)}">${signed(r.d)}</td><td class="r">${eur(r.debt)}</td></tr>`).join('')}</tbody></table></div>`)}
@@ -1786,6 +1809,23 @@ routes.patrimoine = async function patrimoine() {
     </div>`;
 
   view.querySelectorAll('.nw-f').forEach(d => d.ontoggle = () => { d.open ? nwOpen.add(d.dataset.f) : nwOpen.delete(d.dataset.f); });
+
+  // ---- financial health: four parts of 25 points, from your own figures
+  { const done = (byr?.months || []).filter(m => m.month < month && m.income > 0).slice(-3), inc = done.reduce((t, m) => t + m.income, 0), saveRate = inc ? done.reduce((t, m) => t + m.net, 0) / inc : null, target = byr?.plan?.savings_rate || 0.25;
+    const ys = (byr?.months || []).filter(m => m.month < month), under = byr?.plan?.monthly ? ys.filter(m => m.expenses <= byr.plan.monthly).length : ys.filter(m => m.net >= 0).length;
+    const yearInc = done.length ? inc / done.length * 12 : null, eqAll = now.trading + (w.unrealised || 0), uShare = eqAll > 0 ? (w.unrealised || 0) / eqAll : null, cl = x => Math.max(0, Math.min(1, x));
+    const parts = [
+      { n: 'Savings rate', v: saveRate == null ? null : cl(saveRate / target), why: saveRate == null ? 'No complete month yet' : `${pct(saveRate, 0)} of income kept over the last ${done.length} months, target ${pct(target, 0)}` },
+      { n: 'Debt load', v: yearInc ? cl(1 - now.debt / yearInc) : null, why: yearInc ? `Net debt ${eur(now.debt)}, ${pct(now.debt / yearInc, 0)} of a year of income` : 'No income yet' },
+      { n: 'Budget kept', v: ys.length ? under / ys.length : null, why: ys.length ? `${under} of ${ys.length} months ${byr?.plan?.monthly ? 'within the budget' : 'without overspending'} this year` : 'No complete month yet' },
+      { n: 'Trading margin', v: uShare == null ? null : cl(1 - uShare / 0.65), why: uShare == null ? 'No trading equity' : `Unrealised loss ${pct(uShare, 0)} of equity; alert at 65%` }].filter(p => p.v != null);
+    const score = parts.length ? Math.round(parts.reduce((t, p) => t + p.v, 0) / parts.length * 100) : null, tone = score >= 70 ? 'pos' : score >= 45 ? 'warn' : 'neg';
+    const box = $('#health'); if (box) { if (score == null) box.remove(); else {
+      const n = 24, arc = Array.from({ length: n }, (_, i) => { const t = Math.PI * (1 + i / (n - 1)), c = Math.cos(t), s2 = Math.sin(t); return `<line x1="${(100 + 64 * c).toFixed(1)}" y1="${(96 + 64 * s2).toFixed(1)}" x2="${(100 + 84 * c).toFixed(1)}" y2="${(96 + 84 * s2).toFixed(1)}" class="${i < Math.round(score / 100 * n) ? 'f' : ''}"/>`; }).join('');
+      box.innerHTML = `<div class="card-head"><h2>Financial health</h2><span class="muted tiny">Click the gauge for the details</span></div>
+        <button class="hs-g ${tone}" type="button" aria-expanded="false"><svg viewBox="0 0 200 104" aria-hidden="true">${arc}</svg><b>${score}</b><span>out of 100</span></button>
+        <div class="hs-l" hidden>${parts.map(p => `<div title="${esc(p.why)}"><span>${p.n}</span><i><u style="width:${(p.v * 100).toFixed(0)}%" class="${p.v >= 0.7 ? 'pos' : p.v >= 0.45 ? 'warn' : 'neg'}"></u></i><b>${Math.round(p.v * 25)}/25</b><small class="muted">${esc(p.why)}</small></div>`).join('')}</div>`;
+      const g = box.querySelector('.hs-g'), l = box.querySelector('.hs-l'); g.onclick = () => { l.hidden = !l.hidden; g.setAttribute('aria-expanded', String(!l.hidden)); }; } } }
 
   // ---- goals: savings on the left, end of the debts on the right
   const G = w.goals, monthsTo = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
