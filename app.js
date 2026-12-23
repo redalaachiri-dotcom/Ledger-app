@@ -1066,11 +1066,11 @@ routes.positions = async function positions() {
             <td>${fdate(p.open_date)} <small class="muted">${p.days} d</small>${p.dir !== (i.side === 'sell' ? -1 : 1) ? ` <span class="side-tag ${p.dir < 0 ? 'sell' : 'buy'}">${p.dir < 0 ? 'Sell' : 'Buy'}</span>` : ''}</td>
             <td class="r">${num(p.qty, 2)}</td><td class="r">${px(p.entry_price)}</td>
             <td class="mvc">${moveBar(p.move)}<span class="${cls(p.move)}">${spct(p.move)}</span></td>
-            <td class="r ${cls(p.pnl)}"><b>${signed(p.pnl, 2)}</b></td>
+            <td class="r ${cls(p.pnl)}"><b>${signed(p.pnl, 2)}</b><small class="ph">${spct(p.move)}</small></td>
             <td class="r"><button class="ghost small" data-close="${p.id}" data-inst="${i.id}">Close</button></td></tr>
             ${posUi.rows.has(p.id) ? `<tr class="pdet"><td colspan="6"><div class="dt-grid">
               ${kv(`vs ${ref(i)}`, p.entry_price ? spct(p.entry_price / i.anchor - 1) : '–')}${kv('Margin', eur(p.margin, 2))}${kv('Price P/L', `<span class="${cls(p.pricePnl)}">${signed(p.pricePnl, 2)}</span>`)}${kv('Rollover', eur(p.rollover, 2))}
-              ${kv('Overnight', `<button class="link-btn" data-ovn="${p.id}" data-val="${Math.abs(p.overnight).toFixed(2)}" title="${p.overnightFromBroker ? 'From Plus500 (' + fdate(p.overnight_asof) + ') + nights since' : 'Estimated from the daily rate'} · click to set the Plus500 amount">${eur(p.overnight, 2)}</button> <small class="muted">${eur(-p.perNight, 2)}/night</small>`)}</div></td></tr>` : ''}`).join('')}</tbody>
+              ${kv('Overnight', `<button class="link-btn" data-ovn="${p.id}" data-val="${Math.abs(p.overnight).toFixed(2)}" title="${p.overnightFromBroker ? 'From Plus500 (' + fdate(p.overnight_asof) + ') + nights since' : 'Estimated from the daily rate'} · click to set the Plus500 amount">${eur(p.overnight, 2)}</button> <small class="muted">${eur(-p.perNight, 2)}/night</small>`)}<button class="ghost small ph" data-close="${p.id}" data-inst="${i.id}">Close</button></div></td></tr>` : ''}`).join('')}</tbody>
           <tfoot><tr><td>Total</td><td class="r">${num(Math.abs(i.netQty), 2)}</td><td class="r">${px(i.avg)}</td><td></td><td class="r ${cls(i.pnl)}"><b>${signed(i.pnl, 2)}</b></td><td></td></tr></tfoot>
         </table></div></section>`;
   };

@@ -560,7 +560,7 @@ body.live-on { overflow: hidden; }
 .kbar b, .kbar span, .kbar a, .pos, .neg { white-space: nowrap; }
 @media (max-width: 1250px) { .kbar { flex-wrap: wrap; padding: 10px 18px; gap: 8px; } .bd-strip { gap: 4px; } .bd-strip b { font-size: 11px; letter-spacing: -.03em; } }
 @media (max-width: 1350px) { .hm-grid i { padding: 7px 5px; } .hm-grid b { font-size: 11px; letter-spacing: -.02em; } }
-@media (max-width: 1250px) { .bd-add, .bd-edit { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 2000px) { .bd-add, .bd-edit { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .bd-add, .bd-edit { grid-template-columns: 1fr 1fr; } }
 /* monthly results */
 .mb-head { display: flex; align-items: flex-end; gap: 32px; flex-wrap: wrap; margin-bottom: 8px; } .mb-head > div > span { color: var(--ink-2); font-size: 12px; } .mb-head > div > b { display: block; font-size: 22px; font-weight: 500; white-space: nowrap; } .mb-head .legend { margin-left: auto; }
@@ -1588,6 +1588,16 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 .duck-b { position: relative; height: 8px; border-radius: 4px; background: rgba(126,190,255,.16); } .duck-b i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--c); } .duck-b u { position: absolute; top: -4px; width: 2px; height: 16px; background: #fff; }
 @media (max-width: 760px) { .duck { bottom: calc(76px + env(safe-area-inset-bottom)); } .duck.duck-top { bottom: auto; top: calc(10px + env(safe-area-inset-top)); } }
 
+/* Positions on a phone: opened, quantity, entry and P/L fit the width; the move goes under the P/L, Close into the breakdown */
+.pos-table .ph { display: none; }
+@media (max-width: 760px) {
+  .pos-table tr:not(.pdet) > :is(:nth-child(4), :nth-child(6)) { display: none; }
+  .grp-grid .pos-table :is(th, td) { padding: 9px 6px; } .grp-grid .pos-table :is(th, td):first-child { padding-left: 18px; } .grp-grid .pos-table tr:not(.pdet) > :nth-child(5) { padding-right: 18px; }
+  .pos-table tr:not(.pdet) td small { display: block; font-size: 12px; opacity: .85; }
+  .grp-grid .pos-table tr.pdet td { padding: 12px 18px 14px; white-space: normal; } .pos-table .pdet .dt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: center; } .pos-table .pdet small { display: block; }
+  .grp-grid .pos-table button.ph { display: block; padding: 9px 8px; }
+}
+
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
 .su { max-width: 460px; margin: 24px auto; display: grid; gap: 18px; } .su .form { display: grid; gap: 18px; } .su input { width: 100%; } .su input, .su button { font-size: 16px; }
@@ -1598,3 +1608,6 @@ html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adju
 input, select, textarea { font-size: 16px !important; }
 /* Net worth : ce qui se modifie seulement sur l'ordinateur n'est pas proposé ici */
 #gl-new, #gl-edit { display: none !important; } #ax-acc { pointer-events: none; opacity: 1; -webkit-appearance: none; appearance: none; border: 0; background: none; }
+
+/* fermer une position se fait sur l ordinateur : pas de bouton qui refuserait */
+.pos-table button.ph { display: none !important; }
