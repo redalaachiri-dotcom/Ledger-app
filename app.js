@@ -1801,19 +1801,8 @@ routes.patrimoine = async function patrimoine() {
   const stackChart = (el, rows, bars) => {
     const P = ['trading', 'savings', 'cash'], sum = (r, n) => P.slice(0, n).reduce((a, p) => a + Math.max(0, r[p] ?? 0), 0);
     const parts = P.map((p, n) => ({ name: NW_SERIES[p][0], color: NW_SERIES[p][1], ...(bars ? { bar: true } : { area: true, fill: 0.94, edge: '#061a2e', zero: true }), noLast: true, values: rows.map(r => Math.round(sum(r, n + 1) * 100) / 100), raw: rows.map(r => r[p] ?? null) })).reverse();
-    const ch = lineChart(el, { x: rows.map(r => r.date), height: 335, nav: false, range: { from: rows[0].date, to: rows.at(-1).date }, series: [...parts, { name: 'Debts', color: NW_SERIES.debt[1], dotted: true, noLast: true, values: rows.map(r => r.debt ?? null) }] });
-    $('#nw-key').innerHTML = `<span class="muted">${bars ? 'Top of each bar' : 'Top edge'} = net worth · dotted = debts, not stacked · parts below zero left out</span>`;
-    if (!ch?.made) return;
-    // names and amounts at the right end of the visible range, in the middle of each layer, pushed apart so they never overlap
-    const box = el.firstChild, tags = document.createElement('div'); tags.className = 'nw-tags'; box.appendChild(tags);
-    const items = [...P.map((p, n) => ({ name: NW_SERIES[p][0], color: NW_SERIES[p][1], s: ch.made[2 - n], at: r => (sum(r, n) + sum(r, n + 1)) / 2, v: r => r[p] })), { name: 'Debts', color: NW_SERIES.debt[1], s: ch.made[3], at: r => r.debt, v: r => r.debt }];
-    const place = () => { const lr = ch.timeScale().getVisibleLogicalRange(), r = rows[Math.max(0, Math.min(rows.length - 1, Math.floor(lr ? lr.to : rows.length - 1)))], h = box.clientHeight - 34;
-      const on = items.filter(t => r && t.v(r) != null && Math.abs(t.v(r)) >= 1).map(t => ({ ...t, y: t.s.priceToCoordinate(t.at(r)) })).filter(t => t.y != null).sort((a, b) => a.y - b.y);
-      for (let i = 1; i < on.length; i++) on[i].y = Math.max(on[i].y, on[i - 1].y + 20);
-      for (let i = on.length - 1; i >= 0; i--) on[i].y = Math.min(on[i].y, (i === on.length - 1 ? h : on[i + 1].y - 20));
-      tags.style.right = (ch.priceScale('right').width() + 6) + 'px';
-      tags.innerHTML = on.map(t => `<span style="top:${(t.y - 10).toFixed(0)}px;--c:${t.color}"><i></i>${t.name} <b>${eur(t.v(r))}</b></span>`).join(''); };
-    requestAnimationFrame(place); ch.timeScale().subscribeVisibleLogicalRangeChange(place); ch.timeScale().subscribeSizeChange(place);
+    lineChart(el, { x: rows.map(r => r.date), height: 335, nav: false, range: { from: rows[0].date, to: rows.at(-1).date }, series: [...parts, { name: 'Debts', color: NW_SERIES.debt[1], dotted: true, noLast: true, values: rows.map(r => r.debt ?? null) }] });
+    $('#nw-key').innerHTML = [...P.map(p => [NW_SERIES[p][0], NW_SERIES[p][1], '']), ['Debts (not stacked)', NW_SERIES.debt[1], 'dl']].map(([n, c, d]) => `<span class="${d}"><i style="--c:${c}"></i>${n}</span>`).join('') + `<span class="muted">${bars ? 'Top of each bar' : 'Top edge'} = net worth</span>`;
   };
   draw(); routes.patrimoine.redraw = draw;
   const pick = (id, key, set) => { $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; set(b.dataset[key]); $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); draw(); }; };

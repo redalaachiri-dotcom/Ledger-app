@@ -1370,11 +1370,7 @@ body.zoom-on { overflow: hidden; }
 .nw-key i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
 .nw-key .dl i { height: 0; border-radius: 0; background: none; border-top: 2px dotted var(--c); width: 14px; }
 
-/* Net worth, All: names at the right end of each layer */
 .nw-key span.muted { white-space: normal; text-align: center; }
-.nw-tags { position: absolute; top: 0; z-index: 3; pointer-events: none; }
-.nw-tags span { position: absolute; right: 0; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 2px 8px; border-radius: 8px; background: rgba(6,26,46,.86); border: 1px solid rgba(126,190,255,.16); font-size: 11.5px; color: var(--ink-2); }
-.nw-tags i { width: 8px; height: 8px; border-radius: 2px; background: var(--c); } .nw-tags b { color: var(--ink); font-weight: 600; }
 
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
