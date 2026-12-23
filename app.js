@@ -441,15 +441,16 @@ setInterval(async () => {
 let liveView = null;
 async function openLive() {
   if (liveView) return;
-  const el = document.createElement('div'), me = liveView = { el }; let lock = null, last = null, busy = false, sized;
+  const el = document.createElement('div'), me = liveView = { el }; let lock = null, last = null, busy = false, sized, events = [], dialAt = '';
   el.className = 'live'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Live');
-  el.innerHTML = `<header><span class="logo"></span><b>Live</b><span class="lv-st muted" id="lv-st">Loading…</span><span class="lv-ck" id="lv-ck"></span><button class="ghost small" id="lv-x">Exit <small class="muted">Esc</small></button></header>
+  el.innerHTML = `<header><span class="logo"></span><b>Live</b><span class="lv-st muted" id="lv-st">Loading…</span><span class="lv-ck"><span id="lv-ck"></span> <i>Paris</i></span><button class="ghost small" id="lv-x">Exit <small class="muted">Esc</small></button></header>
     <div class="lv-main"><section class="lv-box" id="lv-pos"></section>
-      <section class="lv-box lv-mid"><div id="lv-eq"></div><div id="lv-ch"></div></section>
-      <div class="lv-side"><section class="lv-box"><h2>Markets</h2><div id="lv-mk"></div></section><section class="lv-box lv-ev"><h2>Next events</h2><div id="lv-ev"></div></section></div></div>
+      <section class="lv-mid"><div class="dial"><div id="lv-dl"></div><div class="dl-c" id="lv-eq"></div></div><div class="lv-cw"><p id="lv-pl"><span id="lv-ml"></span><b id="lv-mo"></b></p><div id="lv-ch"></div></div></section>
+      <div class="lv-side"><section class="lv-box lv-ot"><h2>Other markets</h2><div id="lv-ot"></div></section><section class="lv-box lv-ev"><h2>Next events</h2><div id="lv-ev"></div></section></div></div>
     <div class="lv-foot" id="lv-ft"></div>`;
   document.body.append(el); document.body.classList.add('live-on');
-  const q = id => el.querySelector('#' + id), clock = () => { q('lv-ck').textContent = new Date().toLocaleTimeString(LOCALE, { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' Paris'; };
+  const q = id => el.querySelector('#' + id), clock = () => { q('lv-ck').textContent = new Date().toLocaleTimeString(LOCALE, { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
+  const dial = () => { const at = new Date().toISOString().slice(0, 16); if (at === dialAt) return; dialAt = at; const [svg, text, open] = sessionDial(events); q('lv-dl').innerHTML = svg; const t = q('lv-ses'); if (t) { t.textContent = text; t.classList.toggle('open', open); } };
   const close = () => {
     if (liveView !== me) return; liveView = null; clearInterval(t1); clearInterval(t2); clearTimeout(sized);
     document.removeEventListener('fullscreenchange', onFull); document.removeEventListener('keydown', onKey, true); document.removeEventListener('visibilitychange', wake); removeEventListener('hashchange', close); removeEventListener('resize', onSize);
@@ -475,10 +476,11 @@ async function openLive() {
     q('lv-pos').innerHTML = `<h2>Open positions</h2>${open.map(i => { const mc = mcPrice(i, p, k.equity), near = mc > 0 && Math.abs(mc / i.price - 1) < 0.1;
       return `<div class="lv-i"><div class="lv-ih"><b>${esc(i.id)}</b><span class="muted">${esc(i.name)}</span><span class="side-tag ${i.netQty < 0 ? 'sell' : 'buy'}">${i.netQty < 0 ? 'Sell' : 'Buy'}</span></div>
         <div class="lv-ip"><b data-pxk="live-${esc(i.id)}" data-pxv="${i.price}">${px(i.price)}</b><span class="${cls(i.dayChange)}">${spct(i.dayChange, 2)}</span></div>
-        <div class="lv-ik"><div><span>Unrealised P/L</span><b class="${cls(i.pnl)}">${signed(i.pnl)}</b></div><div title="If only this instrument moved"><span>Margin call at</span><b class="${near ? 'neg' : ''}">${mcText(i, mc)}</b></div></div></div>`; }).join('') || '<div class="empty">No open position</div>'}
-      <h2>Other markets</h2><div class="lv-o">${idle.map(i => `<div><span>${esc(i.name)}</span><b data-pxk="live-${esc(i.id)}" data-pxv="${i.price}">${px(i.price)}</b><em class="${cls(i.dayChange)}">${spct(i.dayChange, 2)}</em></div>`).join('')}</div>`;
-    q('lv-eq').innerHTML = `<div class="eyebrow">Real-time equity</div><div class="lv-big"><span data-pxk="live-rt" data-pxv="${k.realtime}">${eur(k.realtime)}</span></div>
-      <div class="lv-pl"><div><span>${dayPl(k, o.today).label} P/L</span><b class="${cls(dayPl(k, o.today).v)}">${signed(dayPl(k, o.today).v, 2)}</b></div><div><span>Real P/L, ${fmonth(o.today.slice(0, 7))}</span><b id="lv-mo"></b></div></div>`;
+        <div class="lv-ik"><div><span>Unrealised P/L</span><b class="${cls(i.pnl)}">${signed(i.pnl)}</b></div><div title="If only this instrument moved"><span>Margin call at</span><b class="${near ? 'neg' : ''}">${mcText(i, mc)}</b></div></div></div>`; }).join('') || '<div class="empty">No open position</div>'}`;
+    q('lv-ot').innerHTML = `<div class="lv-o">${idle.map(i => `<div><span>${esc(i.name)}</span><b data-pxk="live-${esc(i.id)}" data-pxv="${i.price}">${px(i.price)}</b><em class="${cls(i.dayChange)}">${spct(i.dayChange, 2)}</em></div>`).join('')}</div>`;
+    const dp = dayPl(k, o.today);
+    q('lv-eq').innerHTML = `<span>Real-time equity</span><b class="dl-n" data-pxk="live-rt" data-pxv="${k.realtime}">${eur(k.realtime)}</b><b class="dl-d ${cls(dp.v)}">${signed(dp.v, 2)} ${dp.label.toLowerCase()}</b><span class="dl-s" id="lv-ses"></span>`;
+    q('lv-ml').textContent = `Real P/L, ${fmonth(o.today.slice(0, 7))}`; events = ev || []; dialAt = '';  dial();
     const next = (ev || []).filter(e => e.ts * 1000 > Date.now()), box = q('lv-ev'); econEvents(box, next, p); if (box.querySelector('.empty')) box.innerHTML = `<div class="empty">${ev ? 'No important event today or tomorrow' : 'Events unavailable'}</div>`;
     const share = k.latentShare, tone = share >= k.alertCrit ? 'crit' : share >= k.alertWarn ? 'warn' : 'good', mg = k.realtime > 0 ? used / k.realtime : 1;
     q('lv-ft').innerHTML = `<section class="lv-box"><h2>Free margin</h2><b class="lv-n ${free < 0 ? 'neg' : ''}">${eur(free)}</b><div class="bar-meter"><span style="width:${Math.min(100, mg * 100).toFixed(1)}%;background:var(--${mg > 0.8 ? 'crit' : mg > 0.5 ? 'warn' : 'good'})"></span><i style="left:50%"></i><i style="left:80%"></i></div><small class="muted">${pct(mg, 0)} of real-time equity used</small></section>
@@ -494,9 +496,9 @@ async function openLive() {
   const load = async () => { const r = await Promise.all([api('overview'), api('positions'), api('calendar?from=' + Math.floor(Date.now() / 1000)).catch(() => null), api('alerts').catch(() => [])]); if (liveView === me) draw(...r); };
   const tick = async () => { if (busy || document.hidden || liveView !== me) return; busy = true;
     try { await api('quotes/refresh', { method: 'POST' }).catch(() => {}); await load(); } catch { if (liveView === me) { q('lv-st').textContent = 'Connection lost, trying again'; q('lv-st').classList.add('neg'); } } finally { busy = false; } };
-  const t1 = setInterval(clock, 1000), t2 = setInterval(tick, 30e3);
+  const t1 = setInterval(() => { clock(); dial(); }, 1000), t2 = setInterval(tick, 30e3);
   q('lv-x').onclick = close; document.addEventListener('keydown', onKey, true); document.addEventListener('visibilitychange', wake); addEventListener('hashchange', close); addEventListener('resize', onSize);
-  clock(); marketHours(q('lv-mk')); q('lv-x').focus();
+  clock(); dial(); q('lv-x').focus();
   // the data never waits for the full screen: refused or unanswered, the view still fills the window
   document.addEventListener('fullscreenchange', onFull);
   document.documentElement.requestFullscreen?.().then(() => { if (liveView !== me) document.exitFullscreen().catch(() => {}); }).catch(() => {});
@@ -520,18 +522,17 @@ function sessionState([, tz, open, close]) {
   if (weekday && min < open) return { open: false, left: open - min };
   for (let k = 1; k <= 7; k++) { const w = (wd + k) % 7; if (w >= 1 && w <= 5) return { open: false, left: k * 1440 + open - min }; }
 }
-function marketHours(el) {
-  if (!el) return;
-  const paris = wall('Europe/Paris').min;
-  const draw = () => {
-    if (!el.isConnected) return clearInterval(timer);
-    el.innerHTML = `<div class="hours">${SESSIONS.map(s => { const st = sessionState(s), off = paris - wall(s[1]).min;
-      return `<div class="hr ${st.open ? 'open' : ''}"><div class="hr-ic">${st.open ? '☀' : '☾'}</div>
-        <div class="hr-main"><b>${s[0]}</b><span class="muted tiny">${s[4].join(' · ')} · ${hm(s[2] + off)}–${hm(s[3] + off)} Paris</span>
-          <div class="hr-bar"><span style="width:${st.open ? (st.done * 100).toFixed(1) : 0}%"></span></div></div>
-        <div class="hr-st">${st.open ? `<b class="pos">Open</b><span class="muted tiny">closes in ${dur(st.left)}</span>` : `<b class="muted">Closed</b><span class="muted tiny">opens in ${dur(st.left)}</span>`}</div></div>`; }).join('')}</div>`;
-  };
-  const timer = setInterval(draw, 30e3); draw();
+// Live: a day of 24 hours, Paris time, midnight at the top. One arc per group of exchanges, in gold for the part of the open session already gone; a dot = an important event of the next 24 hours
+function sessionDial(events) {
+  const now = wall('Europe/Paris').min, C = 250, at = (m, r) => { const a = m / 720 * Math.PI - Math.PI / 2; return `${(C + Math.cos(a) * r).toFixed(1)} ${(C + Math.sin(a) * r).toFixed(1)}`; };
+  const arc = (a, b, r) => `M${at(a, r)}A${r} ${r} 0 ${b - a > 720 ? 1 : 0} 1 ${at(b, r)}`, tick = (m, r1, r2, c) => `<path class="${c}" d="M${at(m, r1)}L${at(m, r2)}"/>`;
+  const all = SPOTS.map((g, i) => { const s = SESSIONS.find(q => q[0] === g.names[0]), st = sessionState(s), a = ((s[2] + now - wall(s[1]).min) % 1440 + 1440) % 1440; return { ...st, name: g.names.length > 1 ? 'Europe' : g.names[0], a, b: a + s[3] - s[2], r: i === 2 ? 176 : 196 }; });
+  const ticks = Array.from({ length: 96 }, (_, i) => { const m = i * 15, big = m % 180 === 0, hour = m % 60 === 0; return tick(m, 219, big ? 206 : hour ? 211 : 215, (m <= now ? 'on ' : '') + (big ? 'h3' : hour ? 'h1' : '')); }).join('') + Array.from({ length: 8 }, (_, i) => { const [x, y] = at(i * 180, 235).split(' '); return `<text x="${x}" y="${+y + 5}">${String(i * 3).padStart(2, '0')}</text>`; }).join('');
+  const arcs = all.map((s, i) => { const mid = (s.a + s.b) / 2 % 1440, low = mid > 360 && mid < 1080, q = low ? s.r - 12 : s.r - 24, id = 'dl-' + i, done = arc(s.a, s.a + Math.max(1, (s.b - s.a) * (s.done || 0)), s.r); // the names at the bottom are turned to be read upright
+    return `<path class="ar" d="${arc(s.a, s.b, s.r)}"/>${s.open ? `<path class="gw" d="${done}"/><path class="gw two" d="${done}"/><path class="ar on" d="${done}"/>` : ''}<path id="${id}" fill="none" d="${low ? `M${at(s.b, q)}A${q} ${q} 0 0 0 ${at(s.a, q)}` : arc(s.a, s.b, q)}"/><text class="nm ${s.open ? 'on' : ''}"><textPath href="#${id}" startOffset="50%">${s.name}</textPath></text>`; }).join('');
+  const dots = (events || []).filter(e => e.impact === 'High' && e.country in CUR_INSTR && e.ts * 1000 > Date.now() && e.ts * 1000 < Date.now() + 864e5).map(e => { const t = new Date(e.ts * 1000), [x, y] = at(wall('Europe/Paris', t).min, 219).split(' '); return `<circle class="ev-d" cx="${x}" cy="${y}" r="6" data-tip="${esc(`${t.toLocaleTimeString(LOCALE, { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' })} · ${e.country} · ${e.title}`)}"/>`; }).join('');
+  const open = all.filter(s => s.open), s = (open.length ? open : all).reduce((a, b) => b.left < a.left ? b : a), [hx, hy] = at(now, 219).split(' '), text = `${s.name} ${s.open ? 'closes' : 'opens'} in ${dur(s.left)}`;
+  return [`<svg viewBox="0 0 500 500" role="img" aria-label="${text}"><defs><radialGradient id="dl-bg"><stop stop-color="#0f3a66" stop-opacity=".9"/><stop offset="1" stop-color="#04192c" stop-opacity=".2"/></radialGradient></defs><circle class="rim" cx="${C}" cy="${C}" r="222" fill="url(#dl-bg)"/>${ticks}${arcs}${tick(now, 219, 188, 'hand')}${dots}<circle class="now" cx="${hx}" cy="${hy}" r="5.5"/></svg>`, text, s.open];
 }
 // economic events (High/Medium impact) for today and tomorrow, tied to the traded instruments
 const CUR_INSTR = { USD: ['NSQ', 'DOW', 'SPX', 'OIL'], EUR: ['DAX', 'CAC'], GBP: ['UK'], JPY: ['JPN'], All: [] };
