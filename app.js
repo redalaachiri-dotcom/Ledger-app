@@ -2433,11 +2433,11 @@ function threadFace(cv, W, H, n, dark) {
         p.moveTo(X(x), Y(y)); p.lineTo(X(nx), Y(ny)); x = nx; y = ny; a += w * S; w += dw; if (Math.abs(w) > 7) dw = -dw; } } });
   for (const k of [1, 0]) P[k].forEach((p, l) => { c.lineWidth = 0.65; c.strokeStyle = k ? `rgba(64,124,190,${0.02 + l * 0.05})` : `rgba(226,241,255,${0.04 + l * 0.085})`; c.stroke(p); });
 }
-const lightCard = (l, s) => { const loss = Math.max(0, s.unrealised || 0), real = s.realised - loss, part = s.realised > 0 ? Math.max(0, real / s.realised) : 0, row = (c, name, n, v) => `<div class="lt-r"><i style="background:${c}"></i><span>${name}</span><span class="muted">${n} trade${n === 1 ? '' : 's'}</span><b>${v}</b></div>`;
+const lightCard = (l, s) => { const loss = Math.max(0, s.unrealised || 0), real = s.realised - loss, lit = l.n - l.dark, part = lit / l.n, row = (c, name, n, v) => `<div class="lt-r"><i style="background:${c}"></i><span>${name}</span><span class="muted">${n} trade${n === 1 ? '' : 's'}</span><b>${v}</b></div>`;
   return `<div class="card" id="pf-lt" style="margin-top:30px"><div class="card-head"><h2>Light and shadow</h2><span class="muted tiny">One thread = one closed trade</span></div><div class="lt">
-    <div class="lt-f" role="img" aria-label="${pct(part, 0)} of the profit is in the light"><canvas></canvas></div>
-    <div><span class="muted">In the light</span><div class="lt-v">${pct(part, 0)}</div><p class="muted">${real > 0 ? `${eur(real)} of ${eur(s.realised)} profit is left once the open losses are counted` : `The open losses are ${eur(-real)} above the profit of the closed trades`}</p>
-      ${real > 0 ? row('#e2f1ff', 'In the light', l.n - l.dark, eur(real)) : ''}${loss > 0 ? row('#467ab0', `In the shadow, since ${fdate(l.since)}`, l.dark, eur(loss)) : ''}
+    <div class="lt-f" role="img" aria-label="${pct(part, 0)} of the trades are in the light"><canvas></canvas></div>
+    <div><span class="muted">In the light</span><div class="lt-v">${pct(part, 0)}</div><p class="muted">${lit.toLocaleString('en-US')} of ${l.n.toLocaleString('en-US')} trades<br>${real > 0 ? `${eur(real)} of ${eur(s.realised)} profit is left once the open losses are counted` : `The open losses are ${eur(-real)} above the profit of the closed trades`}</p>
+      ${real > 0 ? row('#e2f1ff', 'In the light', lit, eur(real)) : ''}${loss > 0 ? row('#467ab0', `In the shadow, since ${fdate(l.since)}`, l.dark, eur(loss)) : ''}
       ${loss > 0 && l.avgWin > 0 ? `<p class="muted tiny">One average win is ${eur(l.avgWin, 2)}: ${Math.ceil(loss / l.avgWin)} of them to pay for the open losses.</p>` : ''}</div></div></div>`; };
 
 routes.performance = async function performance() {
