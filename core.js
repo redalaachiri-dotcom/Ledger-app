@@ -359,10 +359,11 @@ function jointShares() {
   const deposits = all('SELECT substr(date,1,7) month, person, amount FROM joint_deposits'), cache = {};
   return month => {
     if (month <= JOINT_HALF_UNTIL) return 0.5;
-    if (cache[month] != null) return cache[month];
-    let me = 0, total = 0;
-    for (const d of deposits) if (d.month <= month) { total += d.amount; if (d.person === 'me') me += d.amount; }
-    return cache[month] = total > 0 ? Math.min(1, Math.max(0, me / total)) : 0.5;
+    // one share for every month since: the one of all the deposits up to today
+    if (cache.now != null) return cache.now;
+    const nowM = localDate().slice(0, 7); let me = 0, total = 0;
+    for (const d of deposits) if (d.month <= nowM) { total += d.amount; if (d.person === 'me') me += d.amount; }
+    return cache.now = total > 0 ? Math.min(1, Math.max(0, me / total)) : 0.5;
   };
 }
 // entries with amount = the user's part; `full` = the amount paid, on joint accounts only

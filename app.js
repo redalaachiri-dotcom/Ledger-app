@@ -1517,7 +1517,7 @@ routes.budget = async function budget() {
         <p class="bx-sub">${f.amex > 0.5 ? `Amex purchases included: ${eur(f.amex)}` : 'No Amex purchase'}</p></div>
     </div>${flowBar(f)}</div>`;
   const lastAcc = localStorage.getItem('bdAccount') || meta.accounts[0], addDate = budgetMonthSel === nowM ? today() : budgetMonthSel + '-01';
-  const share = mo.joint.full ? `<span title="${mo.joint.half ? '50/50 until Oct 2026' : 'Each one’s part of all the joint deposits up to the end of this month'}. You count ${eur(mo.joint.mine)} of the ${eur(mo.joint.full)} paid.">Joint Revolut in ${title}: you ${pct(mo.joint.share, 1)}, Partner ${pct(1 - mo.joint.share, 1)}</span>` : 'Your share of every expense';
+  const share = mo.joint.full ? `<span title="${mo.joint.half ? '50/50 until Oct 2026' : 'Since Nov 2026, every month uses each one’s part of all the joint deposits up to today'}. You count ${eur(mo.joint.mine)} of the ${eur(mo.joint.full)} paid.">Joint Revolut in ${title}: you ${pct(mo.joint.share, 1)}, Partner ${pct(1 - mo.joint.share, 1)}</span>` : 'Your share of every expense';
   view.innerHTML = `
     <div class="head"><h1>Budget</h1><span class="note">${share}</span>${budgetToggle()}</div>
     ${budgetNav(fl, budgetMonthSel)}
