@@ -777,7 +777,7 @@ function targetLine(series, restart) {
   });
 }
 
-let dashView = 'real', dashRange = 'Since restart', eqRange = 'Since restart';
+let dashView = 'real', dashRange = 'Since restart', curveRange = 'Since restart', eqRange = 'Since restart';
 const RT_MODES = { monthly: 'Month', yearly: 'Year', total: 'Total' };
 let acctOpen = null; // line of the account gauge shown in full
 let rtMode = RT_MODES[localStorage.getItem('rtMode')] ? localStorage.getItem('rtMode') : 'total';
@@ -790,8 +790,9 @@ routes[''] = async function dashboard() {
   // realised P/L of a period, and real P/L = realised − change in the unrealised loss
   const stats = (from, to) => { const b = before(from), rows = d.series.filter(r => r.date >= from && r.date <= to), pl = rows.reduce((a, r) => a + r.pl, 0), z0 = from > d.cycle && b ? b.H - b.RT : 0, last = rows.at(-1), z1 = last ? last.H - last.RT : z0; return { pl, real: pl - (z1 - z0) }; };
   if (!yearKeys(d.cycle).includes(dashRange)) dashRange = 'Since restart';
-  const realSeries = () => {
-    const r = rangeOf(dashRange, d.cycle), b = before(r.from), z0 = r.from > d.cycle && b ? b.H - b.RT : 0, rows = d.series.filter(x => x.date >= r.from && x.date <= r.to); let c = 0; const realised = [], real = [];
+  if (!yearKeys(d.cycle).includes(curveRange)) curveRange = 'Since restart';
+  const realSeries = (range = dashRange) => {
+    const r = rangeOf(range, d.cycle), b = before(r.from), z0 = r.from > d.cycle && b ? b.H - b.RT : 0, rows = d.series.filter(x => x.date >= r.from && x.date <= r.to); let c = 0; const realised = [], real = [];
     for (const x of rows) { c += x.pl; realised.push(Math.round(c * 100) / 100); real.push(Math.round((c - (x.H - x.RT - z0)) * 100) / 100); }
     return { rows, x: rows.map(x => x.date), realised, real };
   };
@@ -800,9 +801,9 @@ routes[''] = async function dashboard() {
     dd.now = rs.real.length ? rs.real.at(-1) - dd.pk : 0; return dd; };
   const VIEWS = { real: 'Real P/L', equity: 'Equity' };
   view.innerHTML = `<div class="split"><div class="main">
-    <div class="head"><h1>Trading</h1><div class="row">${yearButtons('range', d.cycle, dashRange)}</div></div>
+    <div class="head"><h1>Trading</h1></div>
     <section class="frame ov-hero" id="hero"></section>
-    <section><div class="card-head"><div class="seg" id="views" style="margin-left:-9px">${Object.entries(VIEWS).map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('')}</div><div class="row"><div class="legend" id="rp-lg"></div><div id="eqr">${rangeButtons('eqrange', d.cycle, eqRange)}</div></div></div><div id="rp"></div></section>
+    <section><div class="card-head"><div class="seg" id="views" style="margin-left:-9px">${Object.entries(VIEWS).map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('')}</div><div class="row"><div class="legend" id="rp-lg"></div><div id="eqr">${rangeButtons('eqrange', d.cycle, eqRange)}</div><div id="rpr">${yearButtons('rprange', d.cycle, curveRange)}</div></div></div><div id="rp"></div></section>
     <section><h2>Account</h2><div class="acct" id="acct"></div></section></div>
     <aside class="rail"><section id="eq-now"></section><section><div class="card-head"><h2>Results</h2><a class="more" href="#/trading/journal">Journal</a></div><div id="steps" title="Realised P/L per month"></div><div class="stats" id="pls"></div></section>
       <section><div class="card-head"><h2>Markets</h2><a class="more" href="#/trading/positions/markets">Charts</a></div><div class="mkt" id="mlist"></div></section>
@@ -823,7 +824,7 @@ routes[''] = async function dashboard() {
     const ses = rs.rows.map((r, i) => ({ r, real: rs.real[i] })).filter(s => s.r.n > 0 || s.r.pl !== 0), lo = Math.min(0, ...rs.real), hi = Math.max(1, ...rs.real), trades = ses.reduce((a, s) => a + (s.r.n || 0), 0), last = ses.slice(-38), mx = Math.max(1, ...last.map(s => Math.abs(s.r.pl)));
     const kept = rt && h && h.gain > 0 ? rt.gain / h.gain : null, off = dd.now < -0.5;
     $('#hero').innerHTML = `<span class="tag ${off ? 'bad' : 'on'}" title="Highest real P/L: ${signed(dd.pk)} on ${fdate(dd.pkD)}">${off ? `${signed(dd.now)} from peak` : 'At peak'}</span>
-      <div class="top"><div class="bloom" id="bloom"></div><div class="fig"><div class="fh"><span title="Over ${ses.length} sessions. In the drawing, a ray is a session and a dot is a trade; the longer the ray, the higher the real P/L.">${dashRange}</span></div>
+      <div class="top"><div class="bloom" id="bloom"></div><div class="fig"><div class="fh" title="Over ${ses.length} sessions. In the drawing, a ray is a session and a dot is a trade; the longer the ray, the higher the real P/L.">${yearButtons('range', d.cycle, dashRange).replace('class="seg"', 'class="seg sm"')}</div>
         <div class="f2"><div class="f1">${levelGauge((real - lo) / (hi - lo), real < 0 ? 'neg' : 'accent', 'Between the lowest and the highest point of the period')}<div><b class="big ${cls(real)}">${signed(real)}</b><small>Real P/L<u title="Change since Monday ${fdate(monday)}">${signed(wk)} this week</u></small></div></div>
           <div class="f1">${levelGauge(kept, 'ink-2', 'Part of the closed gains left after the unrealised loss')}<div><b class="big" title="Money-weighted return">${rate(rt)}</b><div class="seg sm" id="rt-mode">${Object.entries(RT_MODES).map(([m, t]) => `<button data-m="${m}" class="${m === rtMode ? 'on' : ''}">${t}</button>`).join('')}</div></div></div></div>
         <div class="fl"><span title="Without the unrealised loss: realised P/L and its money-weighted return">Closed trades only<br><b>${signed(rs.realised.at(-1) ?? 0)}</b> · ${rate(h)}</span>
@@ -836,27 +837,28 @@ routes[''] = async function dashboard() {
       return { a0: angle(m.i0 - 0.5), a1: angle(m.i1 + 0.5), label: MON[+m.m.slice(5) - 1], tone: z - was < 0 ? 'down' : 'up', last: m.m === d.today.slice(0, 7), tip: `<div class="t">${fmonth(m.m)}</div>` + tipLine('', 'Real P/L', signed(z - was)) + tipLine('', 'Realised P/L', signed(pl)) }; });
     bloom($('#bloom'), ses.map((s, i) => ({ a: angle(i), r: 0.3 + 0.7 * (s.real - lo) / (hi - lo), dots: Math.max(1, s.r.n || 1), tone: s.real < 0 ? 'down' : 'up', last: i === ses.length - 1,
       tip: `<div class="t">${fdate(s.r.date)}</div>` + tipLine('', 'Real P/L', signed(s.real)) + tipLine('', 'That day', signed(s.r.pl, 2)) + tipLine('', 'Trades', s.r.n || 0) })), { bend: 0.45, spread: 0.2, ring });
+    $('#range').onclick = e => { const b = e.target.closest('button'); if (!b || b.textContent === dashRange) return; dashRange = b.textContent; drawHero(); };
   };
 
   // ---- curve: real P/L or equity
   const lg = (c, t) => `<span><i style="background:var(--${c})"></i>${t}</span>`, ex = d.series.map(r => r.date); let eqChart;
   const drawCurve = () => {
     view.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === dashView));
-    const eq = dashView === 'equity'; $('#eqr').hidden = !eq;
+    const eq = dashView === 'equity'; $('#eqr').hidden = !eq; $('#rpr').hidden = eq;
     if (eq) {
       $('#rp-lg').innerHTML = lg('s1', 'Equity') + lg('s2', 'Real-time') + lg('ink-2', 'Capital');
       eqChart = lineChart($('#rp'), { x: ex, height: 300, range: rangeOf(eqRange, d.cycle), series: [{ name: 'Equity', color: 'var(--s1)', area: true, values: d.series.map(r => r.H) }, { name: 'Real-time', color: 'var(--s2)', values: d.series.map(r => r.RT) }, { name: 'Capital', color: 'var(--ink-2)', values: d.series.map(r => r.L), dash: true }] });
       return;
     }
     $('#rp-lg').innerHTML = lg('pos-fill', 'Real') + lg('ink-2', 'Realised') + '<span title="Gap between the two"><i class="sq" style="background:rgba(244,215,122,.25)"></i>Unrealised loss</span>';
-    const { x, realised, real } = realSeries(), dd = ddOf({ x, real });
+    const { x, realised, real } = realSeries(curveRange), dd = ddOf({ x, real });
     lineChart($('#rp'), { x, height: 330, nav: false, gap: [1, 0, 'rgba(244,215,122,.045)', 'rgba(244,215,122,.1)'], series: [
       { name: 'Real P/L', color: 'var(--neg-fill)', baseline: true, noFill: true, values: real, peak: 'quiet', marks: dd.max < 0 ? [{ time: dd.maxD, value: dd.maxV, cls: 'trough', html: `Max drawdown ${signed(dd.max)}<small>${fdate(dd.maxD)}</small>` }] : [] },
       { name: 'Realised P/L', color: 'var(--ink-2)', values: realised, dash: true }] });
   };
   const draw = () => { drawHero(); drawCurve(); }; draw(); routes[''].redraw = draw;
   const pick = (id, fn) => { $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); fn(b); }; };
-  pick('#range', b => { dashRange = b.textContent; drawHero(); if (dashView === 'real') drawCurve(); });
+  pick('#rprange', b => { curveRange = b.textContent; drawCurve(); });
   pick('#views', b => { dashView = b.dataset.v; drawCurve(); });
   pick('#eqrange', b => { eqRange = b.textContent; if (eqChart) showRange(eqChart, ex, rangeOf(eqRange, d.cycle)); });
 
