@@ -1223,7 +1223,7 @@ async function fillLog(focus) {
         <label class="field">Instrument<select name="instrument">${INSTR_OPTS}</select></label>
         <button>Add trade</button></form>
       <div class="lg-list">${tr.map(t => `<div><span>${esc(t.instrument || '–')}<small class="muted"> · ${esc(t.source)}</small></span><b class="num ${cls(t.amount)}">${signed(t.amount, 2)}</b>${t.source === 'manual' ? `<button class="icon" title="Delete" data-dt="${t.id}">✕</button>` : '<i></i>'}</div>`).join('')}
-        <div class="tot"><span>${tr.length} trade${tr.length === 1 ? '' : 's'}</span><b class="num ${cls(tot)}">${signed(tot, 2)}</b><i></i></div></div>
+        <div class="tot"><span>Day total<small class="muted"> · ${tr.length} trade${tr.length === 1 ? '' : 's'}</small></span><b class="num ${cls(tot)}">${signed(tot, 2)}</b><i></i></div></div>
       <form class="form" id="lg-day">
         <label class="field">Unrealised loss (€)<input name="unrealised_loss" inputmode="decimal" size="8" value="${cur.unrealised_loss ?? ''}" placeholder="${day.carriedUnrealised}"></label>
         <label class="field">Deposit<input name="deposit" inputmode="decimal" size="7" value="${cur.deposit || ''}"></label>
@@ -1287,7 +1287,7 @@ async function fillQuick(focus) {
       <input id="qk-label" placeholder="Label (optional)" value="${esc(quick.label)}" autocomplete="off" enterkeyhint="done">`}
       <div class="qk-k">${['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map(x => `<button type="button" data-k="${x}"${x === '⌫' ? ' aria-label="Delete last digit"' : ''}>${x}</button>`).join('')}</div>
       <div class="qk-b"><button type="button" id="qk-sign" aria-pressed="${quick.plus}">${trade ? 'Loss' : 'Money in'}</button><button type="button" class="qk-go" id="qk-add"${value && !quick.busy ? '' : ' disabled'}>${quick.busy ? 'Saving…' : `Add ${shown}`}</button></div>
-      <div class="lg-list">${list.map(([a, s, v, c, d, id]) => `<div><span>${esc(a)}${s ? `<small class="muted"> · ${esc(s)}</small>` : ''}</span><b class="num ${c}">${v}</b>${d ? `<button type="button" class="icon" aria-label="Delete" data-${d}="${id}">✕</button>` : '<i></i>'}</div>`).join('')}${trade && tr.length ? `<div class="tot"><span>${tr.length} trade${tr.length > 1 ? 's' : ''}</span><b class="num ${cls(tot)}">${signed(tot, 2)}</b><i></i></div>` : ''}</div>`}</div>`;
+      <div class="lg-list">${list.map(([a, s, v, c, d, id]) => `<div><span>${esc(a)}${s ? `<small class="muted"> · ${esc(s)}</small>` : ''}</span><b class="num ${c}">${v}</b>${d ? `<button type="button" class="icon" aria-label="Delete" data-${d}="${id}">✕</button>` : '<i></i>'}</div>`).join('')}${trade && tr.length ? `<div class="tot"><span>Day total<small class="muted"> · ${tr.length} trade${tr.length > 1 ? 's' : ''}</small></span><b class="num ${cls(tot)}">${signed(tot, 2)}</b><i></i></div>` : ''}</div>`}</div>`;
     box.scrollTop = y; const r = box.querySelector('.qk-r'), on = r?.querySelector('.on'); if (on) r.scrollLeft = Math.max(0, on.offsetLeft - r.offsetLeft - 60);
     const lab = box.querySelector('#qk-label'); if (lab) { lab.oninput = () => { quick.label = lab.value; }; lab.onkeydown = e => { if (e.key === 'Enter') lab.blur(); }; }
     const more = box.querySelector('#qk-more'); if (more) more.onchange = () => setCat(more.value);
