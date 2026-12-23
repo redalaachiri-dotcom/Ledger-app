@@ -1904,16 +1904,16 @@ routes.patrimoine = async function patrimoine() {
   const best = k => hist.reduce((a, h) => h[k] != null && h[k] > (a?.[k] ?? -Infinity) ? h : a, null), when = (k, v) => hist.find(h => h[k] != null && h[k] >= v)?.month;
   // a debt is paid off when it leaves the list and the list gets shorter (same count: the debts were only renamed)
   const paidOff = (() => { const out = []; for (let s = w.debts.length - 1; s > 0; s--) { const was = w.debts[s].items.filter(i => i.remaining > 0), is = w.debts[s - 1].items.filter(i => i.remaining > 0), gone = was.filter(i => !is.some(x => debtOf(x).label === debtOf(i).label)); for (const i of gone.sort((a, b) => a.remaining - b.remaining).slice(0, Math.max(0, was.length - is.length))) out.push({ label: debtOf(i).label, date: w.debts[s - 1].date, full: debtOf(i).full || i.remaining }); } return out; })();
-  const smallest = owed.length ? owed.reduce((a, i) => i.remaining < a.remaining ? i : a) : null, eqTop = best('trading');
-  // a trading record counts once and for all: one month above every month before it
-  const record = (() => { let top = null, hit = false; for (const h of hist) { if (h.trading == null) continue; if (top != null && h.trading > top + 0.5) hit = true; top = Math.max(top ?? h.trading, h.trading); } return hit; })();
-  const ICON = { loan: 'M4 12l5 5L20 6', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', save: 'M5 10h14v9H5zM8 10V7a4 4 0 0 1 8 0v3', peak: 'M3 18l6-7 4 4 8-9', down: 'M4 6l6 6 4-4 6 6M20 14v-4' };
+  const left = owed.reduce((a, i) => a + i.remaining, 0), full = owed.reduce((a, i) => a + Math.max(i.full || 0, i.remaining), 0) + paidOff.reduce((a, i) => a + i.full, 0);
+  // profit left in the account ÷ total equity, as on Overview. The part of today, never a past one: right after the restart it says nothing
+  const part = now.equity > 0 ? (now.equity - now.capital) / now.equity : 0, need80 = now.capital / 0.2;
+  const ICON = { pie: 'M12 3a9 9 0 1 0 9 9h-9zM15.5 3.7a9 9 0 0 1 4.8 4.8h-4.8z', loan: 'M4 12l5 5L20 6', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', save: 'M5 10h14v9H5zM8 10V7a4 4 0 0 1 8 0v3', peak: 'M3 18l6-7 4 4 8-9' };
   const badges = [
-    { name: 'Loan paid off', icon: ICON.loan, on: paidOff.length > 0, p: smallest?.full ? 1 - smallest.remaining / smallest.full : 0, sub: paidOff.length ? `${esc(paidOff[0].label)}, ${fmonth(paidOff[0].date.slice(0, 7))}` : smallest ? `Next: ${esc(smallest.label)}, ${eur(smallest.remaining)} left` : 'No loan', tip: paidOff.map(o => `${o.label}: paid off by ${fdate(o.date)}`).join('\n') },
-    { name: 'Debts under €5k', icon: ICON.down, on: now.debt < 5000, p: now.debt > 0 ? Math.min(1, 5000 / now.debt) : 1, sub: now.debt < 5000 ? 'Reached' : `${eur(now.debt - 5000)} to go` },
-    { name: 'Net worth €10k', icon: ICON.star, on: !!when('total', 10000), p: now.total / 10000, sub: when('total', 10000) ? fmonth(when('total', 10000)) : `${eur(10000 - now.total)} to go` },
-    { name: 'Savings €5k', icon: ICON.save, on: !!when('savings', 5000), p: now.savings / 5000, sub: when('savings', 5000) ? fmonth(when('savings', 5000)) : `${eur(5000 - now.savings)} to go`, tip: `Highest: ${eur(best('savings')?.savings || 0)}` },
-    { name: 'Trading record', icon: ICON.peak, on: record, p: eqTop?.trading > 0 ? now.trading / eqTop.trading : 0, sub: eqTop && now.trading >= eqTop.trading - 0.5 ? 'At its highest today' : `${eur(eqTop.trading - now.trading)} under ${fmonth(eqTop.month)}` },
+    { name: 'Total equity €20k', icon: ICON.peak, on: now.equityTop?.v >= 20000, p: now.equity / 20000, sub: now.equityTop?.v >= 20000 ? 'Reached' : `${eur(20000 - now.equity)} to go`, tip: `Total equity: ${eur(now.equity)}, unrealised loss not deducted` },
+    { name: 'Debt-free', icon: ICON.loan, on: !!D && left < 0.5, p: full > 0 ? 1 - left / full : 0, sub: !D ? 'No debt statement' : left < 0.5 ? 'Reached' : `${eur(left)} to go`, tip: 'Loans only, without the Amex card' },
+    { name: 'Net worth €20k', icon: ICON.star, on: !!when('total', 20000), p: now.total / 20000, sub: when('total', 20000) ? fmonth(when('total', 20000)) : `${eur(20000 - now.total)} to go`, tip: `Highest: ${eur(best('total')?.total || 0)}` },
+    { name: 'Savings €10k', icon: ICON.save, on: !!when('savings', 10000), p: now.savings / 10000, sub: when('savings', 10000) ? fmonth(when('savings', 10000)) : `${eur(10000 - now.savings)} to go`, tip: `Highest: ${eur(best('savings')?.savings || 0)}` },
+    { name: 'Profit above 80%', icon: ICON.pie, on: part > 0.8, p: part / 0.8, sub: `${pct(part, 0)} of total equity`, tip: `Profit left in the account: ${eur(now.equity - now.capital)} of ${eur(now.equity)}.${part > 0.8 ? '' : ` With the same capital, 80% means a total equity of ${eur(need80)}`}` },
   ];
   // ---- joint account: who paid in
   const paid = p => w.joint.filter(j => j.person === p).reduce((a, j) => a + j.amount, 0), me = paid('me'), other = paid('other');
@@ -1972,7 +1972,7 @@ routes.patrimoine = async function patrimoine() {
   // ---- goals: savings on the left, end of the debts on the right
   const G = w.goals, monthsTo = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
   const saveGoals = async (g, msg) => { await api('goals', { method: 'PUT', body: g }); toast(msg); const y = scrollY; await render(); scrollTo(0, y); };
-  const drawClimb = st => { const el = $('#climb'); if (!el) return; const left = owed.reduce((a, i) => a + i.remaining, 0), full = owed.reduce((a, i) => a + Math.max(i.full || 0, i.remaining), 0) + paidOff.reduce((a, i) => a + i.full, 0);
+  const drawClimb = st => { const el = $('#climb'); if (!el) return; 
     climbScene(el, full, left, st); $('#cl-v').textContent = payExtra ? `+${eur(payExtra)}/mo` : '€0/mo'; };
   const drawLoans = () => {
     const a = payoff(loans, D.date, 0), b = payoff(loans, D.date, payExtra), on = payExtra > 0, ends = a.filter(l => l.end), last = r => r.filter((l, i) => a[i].end).map(l => l.end).sort().at(-1), sum = r => r.reduce((t, l, i) => t + (a[i].end ? l.interest : 0), 0);
