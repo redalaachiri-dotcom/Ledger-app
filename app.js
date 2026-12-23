@@ -1023,9 +1023,11 @@ routes.positions = async function positions() {
     if (v === null) return;
     try { await api(`positions/${b.dataset.ovn}/overnight`, { method: 'PUT', body: { amount: clean(v) } }); toast('Overnight updated'); kpiAt = 0; render(); } catch (err) { toast(err.message); }
   });
-  view.querySelectorAll('[data-close]').forEach(b => b.onclick = () => {
-    const i = d.instruments.find(x => x.id === b.dataset.inst), p = i.positions.find(x => x.id === +b.dataset.close);
-    closePosition(i, p);
+  // Close only removes the line: no trade is recorded (the day's P/L goes in the Log). A second tap within 3 s confirms.
+  view.querySelectorAll('[data-close]').forEach(b => b.onclick = async () => {
+    if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Sure?'; clearTimeout(b.t); b.t = setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Close'; }, 3000); return; }
+    clearTimeout(b.t); b.disabled = true;
+    try { await api(`positions/${b.dataset.close}/close`, { method: 'POST', body: { date: today(), pnl: '' } }); toast('Position closed'); kpiAt = 0; render(); } catch (err) { b.disabled = false; toast(err.message); }
   });
 };
 
