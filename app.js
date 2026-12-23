@@ -286,7 +286,7 @@ function wealthChart(el, { x, values, name, color, months, height = 335 }) {
     axis.innerHTML = x.map((t, i) => { const m = +t.slice(5, 7), jan = m === 1; return `${(last - i) % each ? '' : `<span class="${i === last ? 'on' : ''}" style="left:${X(i)}px">${long ? MON[m - 1] : MON[m - 1][0]}</span>`}${jan ? `<small style="left:${X(i)}px">${t.slice(0, 4)}</small>` : ''}`; }).join('');
   };
   const again = () => requestAnimationFrame(() => { if (!liveCharts.has(chart)) return; fit(); requestAnimationFrame(place); });
-  ts.subscribeSizeChange(again); for (const t of [30, 300]) setTimeout(place, t);
+  ts.subscribeSizeChange(again); { const ro = new ResizeObserver(() => { if (!box.isConnected) return ro.disconnect(); again(); }); ro.observe(box); } for (const t of [30, 300]) setTimeout(place, t);
   const html = i => { const p = known[known.indexOf(i) - 1]; return `<div class="t">${months ? fmonth(x[i].slice(0, 7)) : fdate(x[i])}</div>` + tipLine(color, name, values[i] == null ? '–' : eur(values[i], 2)) + (values[i] != null && p != null ? tipLine('', 'Change', signed(values[i] - values[p]) + (values[p] ? ` <span class="muted">${pct((values[i] - values[p]) / Math.abs(values[p]))}</span>` : '')) : ''); };
   attachTip(chart, el, x, html);
   chart.subscribeClick(p => { const i = p.logical; if (!PHONE.matches || !p.point || values[i] == null) return; const r = el.getBoundingClientRect(); showTip({ clientX: r.left + ts.logicalToCoordinate(i), clientY: r.top + s.priceToCoordinate(values[i]) }, html(i)); clearTimeout(wealthChart.h); wealthChart.h = setTimeout(hideTip, 3000); });
@@ -2292,5 +2292,38 @@ routes.outlook = async function outlook() {
 $('#btn-backup').onclick = async e => { const btn = e.currentTarget; btn.disabled = true; try { const r = await api('backup', { method: 'POST' }); toast('Backup: ' + r.file); loadStatus(); } catch (err) { toast(err.message); } btn.disabled = false; };
 async function loadStatus() { try { const s = await api('status'); $('#status').textContent = 'Last backup: ' + (s.latestBackup || 'none') + syncText(s.sync); if (s.sync && !loadStatus.on) { loadStatus.on = true; setInterval(loadStatus, 60e3); } } catch {} }
 const syncText = y => !y ? '' : ' · iPhone: ' + (y.error ? 'not synced (' + y.error + ')' : y.at ? 'synced ' + new Date(y.at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : 'syncing…') + (y.failed ? ` · ${y.failed} not applied` : '');
+// full-screen charts: a button at the top right of every card that holds a chart
+const ZOOM_CH = '.tv-lightweight-charts, .steps, .mb, #nw-chart, #pf-wd > .wd, .jd, .bd-bub';
+const ZOOM_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>';
+const ZOOM_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+let zoomed = null;
+function addZooms() {
+  view.querySelectorAll(ZOOM_CH).forEach(ch => {
+    const card = ch.closest('.card, .frame, main section'); if (!card || card === zoomed || card.querySelector(':scope > .zoom-btn')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'zoom-btn'; b.title = 'Full screen'; b.setAttribute('aria-label', 'Full screen'); b.innerHTML = ZOOM_IC;
+    b.onclick = e => { e.stopPropagation(); zoomed === card ? unzoom() : zoomIn(card); };
+    card.classList.add('has-zoom'); card.appendChild(b);
+  });
+}
+function zoomIn(card) {
+  if (zoomed) unzoom();
+  card.querySelectorAll(ZOOM_CH).forEach(ch => {
+    const box = ch.classList.contains('tv-lightweight-charts') ? ch.parentElement : ch; box.classList.add('zbox');
+    for (let p = box.parentElement; p && p !== card; p = p.parentElement) p.classList.add('zgrow');
+  });
+  card._ph = document.createComment('zoom'); card.before(card._ph); document.body.appendChild(card);
+  card.classList.add('zoomed'); document.body.classList.add('zoom-on'); zoomed = card;
+  const b = card.querySelector(':scope > .zoom-btn'); b.innerHTML = ZOOM_X; b.title = 'Close'; b.setAttribute('aria-label', 'Close full screen');
+}
+function unzoom() {
+  const card = zoomed; if (!card) return; zoomed = null;
+  card.classList.remove('zoomed'); document.body.classList.remove('zoom-on');
+  card.querySelectorAll('.zbox, .zgrow').forEach(e => e.classList.remove('zbox', 'zgrow'));
+  const b = card.querySelector(':scope > .zoom-btn'); b.innerHTML = ZOOM_IC; b.title = 'Full screen'; b.setAttribute('aria-label', 'Full screen');
+  if (card._ph?.isConnected) card._ph.replaceWith(card); else card.remove();
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && zoomed) { e.preventDefault(); unzoom(); } });
+addEventListener('hashchange', () => { if (zoomed) unzoom(); });
+{ let pend = 0; new MutationObserver(() => { if (!pend) pend = requestAnimationFrame(() => { pend = 0; addZooms(); }); }).observe(view, { childList: true, subtree: true }); }
 loadStatus();
 render();

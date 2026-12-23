@@ -1190,6 +1190,25 @@ button, .seg button, .seg.sm button, .seg.tabs a, #sidenav a { font-weight: 500;
 .pill.dep, .nw-pill.up, .side-tag { background: rgba(47,191,113,.14); color: var(--pos); }
 .sc-head.ok { border-color: rgba(47,191,113,.5); --c: var(--pos); --fill: linear-gradient(0deg, rgba(47,191,113,.22), transparent 70%); }
 
+/* full-screen charts */
+.has-zoom { position: relative; }
+.has-zoom > .card-head, .has-zoom > .jd-head, .has-zoom > h2 { padding-right: 46px; }
+.zoom-btn { position: absolute; top: 14px; right: 14px; z-index: 3; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border-radius: 50% !important; background: rgba(126,190,255,.1) !important; border: 1px solid rgba(126,190,255,.2) !important; color: var(--ink-2) !important; }
+.zoom-btn:hover { color: var(--ink) !important; background: rgba(126,190,255,.2) !important; }
+.zoom-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+body.zoom-on { overflow: hidden; }
+.zoomed { position: fixed !important; inset: 0; z-index: 300; margin: 0 !important; width: auto !important; height: auto !important; max-width: none !important; border-radius: 0 !important; display: flex !important; flex-direction: column; gap: 12px; overflow: auto; padding: max(22px, env(safe-area-inset-top)) max(26px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left)) !important; background: radial-gradient(900px 500px at 10% -10%, rgba(38,128,190,.35), transparent 60%), #041a30 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.zoomed > .zoom-btn { top: max(16px, env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right)); width: 38px; height: 38px; }
+.zoomed .zgrow { flex: 1 1 auto; min-height: 0; display: flex !important; flex-direction: column; }
+.zoomed .zbox { flex: 1 1 auto; min-height: 220px; height: auto !important; }
+.zoomed .zbox > svg { width: 100%; height: 100%; }
+@media (max-width: 760px) and (orientation: portrait) {
+  .zoomed { inset: auto; top: 0; left: 0; width: 100vh !important; height: 100vw !important; width: 100dvh !important; height: 100dvw !important; transform-origin: top left; transform: translateX(100vw) rotate(90deg); }
+  /* a turned page would put a tap on the wrong date: values come back once the phone itself is turned */
+  .zoomed .zbox { pointer-events: none; }
+  .zoomed::after { content: "Turn your phone to read the values"; order: 9; text-align: center; font-size: 12px; color: var(--ink-2); }
+}
+
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
 .su { max-width: 460px; margin: 24px auto; display: grid; gap: 18px; } .su .form { display: grid; gap: 18px; } .su input { width: 100%; } .su input, .su button { font-size: 16px; }
