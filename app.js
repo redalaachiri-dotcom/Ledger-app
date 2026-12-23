@@ -1433,28 +1433,26 @@ const budgetNav = (fl, sel) => `<div class="card bx-navc"><div class="row bx-yr"
     return f ? `<button class="bx-m ${f.left >= 0 ? 'up' : 'dn'}${m === sel ? ' sel' : ''}" data-m="${m}" aria-pressed="${m === sel}" title="${fmonth(m)}: ${f.left >= 0 ? `${eur(f.left)} left` : `${eur(-f.left)} excess`}"><span>${MONTHS[n]}</span><i></i></button>`
       : `<button class="bx-m none" disabled><span>${MONTHS[n]}</span><i></i></button>`; }).join('')}</div></div>`;
 // one long bar: last month's deficit, each family, then what is left (or the excess, past the income mark)
-// money in, by source (the big number above is the income: work, meal vouchers, trading profit)
+// ---- the month in two lines on one scale: what came in, what went out; the gap is what is left (or the excess)
 const IN_SRC = [['salary', 'Work income', '--pos-fill'], ['vouchers', 'Meal vouchers', '--mv'], ['tradingIncome', 'Trading profit', '--s1'], ['borrowed', 'Borrowed', '--warn'], ['savingsBack', 'Taken from savings', '--sv'], ['tradingBack', 'Capital from trading', '--tr']];
-function inBar(f) {
-  const segs = IN_SRC.map(([k, n, c]) => [k, n, Math.max(0, f[k] || 0), c]).filter(x => x[2] > 0.5);
-  if (f.carry > 0.5) segs.push(['kept', 'Left from last month', f.carry, '--pos']);
-  const tot = segs.reduce((s, x) => s + x[2], 0) || 1, debt = f.carry < -0.5 ? -f.carry : 0, scale = Math.max(tot, debt), w = v => (v / scale * 100).toFixed(2);
-  return `<div class="bx-in"><div class="bx-bar sm" role="img" aria-label="${esc(segs.map(x => `${x[1]} ${eur(x[2])}`).join(', '))}" style="width:${w(tot)}%">${segs.map(([k, n, v, c]) => `<i class="in-${k}" style="flex:${v.toFixed(2)} 1 0;--c:var(${c})" title="${n}: ${eur(v)}, ${pct(v / tot, 0)} of the money in"><span>${pct(v / tot, 0)}</span></i>`).join('')}</div>
-    ${debt ? `<div class="bx-under" style="width:${w(debt)}%" title="Deficit from last month: ${eur(debt)}"></div>` : ''}
-    <div class="bx-lg">${segs.map(([k, n, v, c]) => `<span><i style="--c:var(${c})"></i>${n} <b>${eur(v)}</b></span>`).join('')}${debt ? '<span class="carry"><i></i>Deficit from last month</span>' : ''}</div></div>`;
+function ioBars(f) {
+  const ins = IN_SRC.map(([k, n, c]) => [k, n, Math.max(0, f[k] || 0), c]).filter(x => x[2] > 0.5);
+  if (f.carry > 0.5) ins.push(['kept', 'Left from last month', f.carry, '--pos-fill']);
+  const outs = [...(f.carry < -0.5 ? [['carry', 'Last month’s deficit', -f.carry, FAM.carry[1]]] : []), ...['Fixed', 'Everyday', 'Lifestyle', 'Savings', 'Trading'].filter(k => f.families[k] > 0.5).map(k => [k, FAM[k][0], f.families[k], FAM[k][1]])];
+  const tIn = ins.reduce((s, x) => s + x[2], 0), tOut = outs.reduce((s, x) => s + x[2], 0), base = Math.max(1, tIn);
+  if (f.left > 0.5) outs.push(['left', 'Left', f.left, '--pos-fill']); else if (f.left < -0.5) ins.push(['over', 'Excess: money missing', -f.left, '--neg-fill']);
+  const piece = ([k, n, v, c]) => `<i class="${k}" style="flex:${v.toFixed(2)} 1 0;--c:var(${c})" data-tip="${esc(n)}: ${eur(v)}" aria-label="${esc(n)} ${eur(v)}"><span><b>${esc(n)}</b> ${pct(v / base, 0)}</span></i>`;
+  return `<div class="bx-io">
+    <div class="bx-row"><span class="bx-rl">In</span><div class="bx-bar">${ins.map(piece).join('')}</div></div>
+    <div class="bx-row"><span class="bx-rl">Out</span><div class="bx-bar">${outs.map(piece).join('')}</div></div>
+    <p class="muted tiny bx-pcn">% of all the money in (${eur(tIn)}) · hover a piece for its amount</p></div>`;
 }
-// spending: last month's deficit first, then each family, then what is left (or the excess past what came in)
-function flowBar(f) {
-  const debt = f.carry < -0.5 ? -f.carry : 0, end = f.left >= 0 ? ['left', f.left] : ['over', -f.left];
-  const segs = [...(debt ? [['carry', debt]] : []), ...['Fixed', 'Everyday', 'Lifestyle', 'Savings', 'Trading'].filter(k => f.families[k] > 0.5).map(k => [k, f.families[k]]), end].filter(x => x[1] > 0.5);
-  const tot = segs.reduce((s, x) => s + x[1], 0) || 1, inc = Math.max(1, f.income), more = Math.max(0, f.extra) + Math.max(0, f.carry);
-  const mark = Math.min(1, f.income / tot), mark2 = Math.min(1, (f.income + more) / tot), now = f.cash != null;
-  const name = k => k === 'left' ? (now ? 'Left today' : 'Left') : k === 'over' ? (now ? 'Excess today' : 'Excess') : FAM[k][0];
-  const tip = now ? ` (cash today ${eur(f.cash, 2)} − Amex not paid yet ${eur(f.amexDue, 2)})` : '';
-  return `<div class="bx-flow"><div class="bx-bar" role="img" aria-label="${esc(segs.map(([k, v]) => `${name(k)} ${eur(v)}`).join(', '))}">${segs.map(([k, v]) => `<i class="${k}" style="flex:${v.toFixed(2)} 1 0;--c:var(${FAM[k][1]})" title="${name(k)}: ${eur(v)}, ${pct(v / inc, 0)} of the income${k === 'left' || k === 'over' ? tip : ''}"><span>${pct(v / inc, 0)}</span></i>`).join('')}</div>
-    <div class="bx-marks">${f.left < 0 || more > 0.5 ? `<u style="left:${(mark * 100).toFixed(2)}%" title="Income ${eur(f.income)}"><em>Income</em></u>` : ''}${more > 0.5 && mark2 < 0.999 ? `<u class="lent" style="left:${(mark2 * 100).toFixed(2)}%" title="All the money in: ${eur(f.income + more)}"><em>+ other money in</em></u>` : ''}</div>
-    <div class="bx-lg">${segs.map(([k, v]) => `<span class="${k}"><i style="--c:var(${FAM[k][1]})"></i>${name(k)}${['carry', 'left', 'over'].includes(k) ? ` <b>${eur(v)}</b>` : ''}</span>`).join('')}</div></div>`;
-}
+// one tooltip for every piece: mouse over, or tap on a phone
+if (!window.bxTip) { window.bxTip = true; const tip = document.createElement('div'); tip.className = 'bx-tip'; tip.hidden = true; document.body.appendChild(tip);
+  const show = (el, x, y) => { tip.textContent = el.dataset.tip; tip.hidden = false; const w = tip.offsetWidth; tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, x - w / 2)) + 'px'; tip.style.top = (y - 44) + 'px'; };
+  document.addEventListener('mousemove', e => { const el = e.target.closest?.('[data-tip]'); if (el) show(el, e.clientX, e.clientY); else tip.hidden = true; });
+  document.addEventListener('click', e => { const el = e.target.closest?.('[data-tip]'); if (!el) { tip.hidden = true; return; } show(el, e.clientX, e.clientY); clearTimeout(tip.t); tip.t = setTimeout(() => tip.hidden = true, 2500); });
+  addEventListener('scroll', () => tip.hidden = true, { passive: true }); }
 
 // ---- Year view: the year to date against the targets, then month by month
 async function budgetYearPage() {
@@ -1523,10 +1521,12 @@ routes.budget = async function budget() {
   const hero = !f ? `<div class="card bx-hero"><div class="empty">No transactions in ${title}</div></div>` : `<div class="card bx-hero">
     <div class="bx-kps">
       <div class="bx-kp"><div class="eyebrow">Income · ${title}</div><div class="hero-num pos">${eur(f.income)}</div>
-        ${inBar(f)}</div>
+        <p class="bx-sub">Work, meal vouchers and trading profit</p></div>
       <div class="bx-kp"><div class="eyebrow">Expenses</div><div class="hero-num">${eur(f.expenses)}</div>
         <p class="bx-sub">${f.amex > 0.5 ? `Amex purchases included: ${eur(f.amex)}` : 'No Amex purchase'}</p></div>
-    </div>${flowBar(f)}</div>`;
+      <div class="bx-kp"><div class="eyebrow">${f.left >= 0 ? 'Left' : 'Excess'}${f.cash != null ? ' today' : ' at the end'}</div><div class="hero-num ${f.left >= 0 ? 'pos' : 'neg'}">${signed(f.left)}</div>
+        <p class="bx-sub">${f.cash != null ? `Cash ${eur(f.cash, 2)} − Amex due ${eur(f.amexDue, 2)}` : 'All money in − all money out, with last month’s balance'}</p></div>
+    </div>${ioBars(f)}</div>`;
   const lastAcc = localStorage.getItem('bdAccount') || meta.accounts[0], addDate = budgetMonthSel === nowM ? today() : budgetMonthSel + '-01';
   const share = mo.joint.full ? `<span title="${mo.joint.half ? '50/50 until Oct 2026' : 'Since Nov 2026, every month uses each one’s part of all the joint deposits up to today'}. You count ${eur(mo.joint.mine)} of the ${eur(mo.joint.full)} paid.">Joint Revolut in ${title}: you ${pct(mo.joint.share, 1)}, Partner ${pct(1 - mo.joint.share, 1)}</span>` : 'Your share of every expense';
   view.innerHTML = `
