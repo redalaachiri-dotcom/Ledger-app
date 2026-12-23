@@ -1867,6 +1867,9 @@ function climbScene(el, full, left, st) {
   el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${pct(done, 0)} of the debts repaid, ${eur(left)} left">${s}</svg><div class="cl-l"><span>Left to repay</span><b>${eur(left)}</b></div><div class="cl-r"><b>${pct(done, 0)} climbed</b><span>${eur(full - left)} of ${eur(full)} repaid</span></div>`;
 }
 
+// ---- the statue of the milestones: one more part out of the stone each time one is reached (public/statue/0 to 5)
+const carved = (n, of) => `<div class="ms-s" role="img" aria-label="${n} of ${of} milestones reached">${Array.from({ length: 46 }, (_, k) => `<i style="left:${(k * 37.7 % 100).toFixed(1)}%;top:${(k * 23.3 % 80).toFixed(1)}%;opacity:${(0.12 + k % 5 * 0.07).toFixed(2)}"></i>`).join('')}<img src="statue/${Math.min(5, Math.round(n / of * 5))}.webp" width="600" height="800" alt=""><div><span>Carved so far</span><b>${n}<small> of ${of}</small></b></div></div>`;
+
 routes.patrimoine = async function patrimoine() {
   const [w, moves, byr] = await Promise.all([api('wealth'), api('movements?limit=1000'), api('budget/year/' + today().slice(0, 4)).catch(() => null)]);
   if (current !== 'patrimoine') return;
@@ -1902,13 +1905,15 @@ routes.patrimoine = async function patrimoine() {
   // a debt is paid off when it leaves the list and the list gets shorter (same count: the debts were only renamed)
   const paidOff = (() => { const out = []; for (let s = w.debts.length - 1; s > 0; s--) { const was = w.debts[s].items.filter(i => i.remaining > 0), is = w.debts[s - 1].items.filter(i => i.remaining > 0), gone = was.filter(i => !is.some(x => debtOf(x).label === debtOf(i).label)); for (const i of gone.sort((a, b) => a.remaining - b.remaining).slice(0, Math.max(0, was.length - is.length))) out.push({ label: debtOf(i).label, date: w.debts[s - 1].date, full: debtOf(i).full || i.remaining }); } return out; })();
   const smallest = owed.length ? owed.reduce((a, i) => i.remaining < a.remaining ? i : a) : null, eqTop = best('trading');
+  // a trading record counts once and for all: one month above every month before it
+  const record = (() => { let top = null, hit = false; for (const h of hist) { if (h.trading == null) continue; if (top != null && h.trading > top + 0.5) hit = true; top = Math.max(top ?? h.trading, h.trading); } return hit; })();
   const ICON = { loan: 'M4 12l5 5L20 6', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', save: 'M5 10h14v9H5zM8 10V7a4 4 0 0 1 8 0v3', peak: 'M3 18l6-7 4 4 8-9', down: 'M4 6l6 6 4-4 6 6M20 14v-4' };
   const badges = [
     { name: 'Loan paid off', icon: ICON.loan, on: paidOff.length > 0, p: smallest?.full ? 1 - smallest.remaining / smallest.full : 0, sub: paidOff.length ? `${esc(paidOff[0].label)}, ${fmonth(paidOff[0].date.slice(0, 7))}` : smallest ? `Next: ${esc(smallest.label)}, ${eur(smallest.remaining)} left` : 'No loan', tip: paidOff.map(o => `${o.label}: paid off by ${fdate(o.date)}`).join('\n') },
     { name: 'Debts under €5k', icon: ICON.down, on: now.debt < 5000, p: now.debt > 0 ? Math.min(1, 5000 / now.debt) : 1, sub: now.debt < 5000 ? 'Reached' : `${eur(now.debt - 5000)} to go` },
     { name: 'Net worth €10k', icon: ICON.star, on: !!when('total', 10000), p: now.total / 10000, sub: when('total', 10000) ? fmonth(when('total', 10000)) : `${eur(10000 - now.total)} to go` },
     { name: 'Savings €5k', icon: ICON.save, on: !!when('savings', 5000), p: now.savings / 5000, sub: when('savings', 5000) ? fmonth(when('savings', 5000)) : `${eur(5000 - now.savings)} to go`, tip: `Highest: ${eur(best('savings')?.savings || 0)}` },
-    { name: 'Trading record', icon: ICON.peak, on: !!eqTop && now.trading >= eqTop.trading - 0.5, p: eqTop?.trading > 0 ? now.trading / eqTop.trading : 0, sub: eqTop && now.trading >= eqTop.trading - 0.5 ? 'At its highest today' : `${eur(eqTop.trading - now.trading)} under ${fmonth(eqTop.month)}` },
+    { name: 'Trading record', icon: ICON.peak, on: record, p: eqTop?.trading > 0 ? now.trading / eqTop.trading : 0, sub: eqTop && now.trading >= eqTop.trading - 0.5 ? 'At its highest today' : `${eur(eqTop.trading - now.trading)} under ${fmonth(eqTop.month)}` },
   ];
   // ---- joint account: who paid in
   const paid = p => w.joint.filter(j => j.person === p).reduce((a, j) => a + j.amount, 0), me = paid('me'), other = paid('other');
@@ -1935,7 +1940,7 @@ routes.patrimoine = async function patrimoine() {
     <div class="card" style="margin-top:30px"><div class="card-head"><h2>Debts</h2><span class="muted tiny">${D ? `As of ${fdate(D.date)}${repaid > 0.5 ? ` · <b class="pos">${eur(repaid)} repaid</b> since ${sdate(P.date)}` : ''}` : 'Nothing entered'}</span><button class="ghost small" id="debt-edit">Update debts</button></div>
       <div class="nw-dg">${loans.length ? `<div class="nw-cl"><div class="climb" id="climb" title="Amex and money owed to you are left out"></div><div class="gl-x"><label for="cl-in">Pay extra</label><input type="range" id="cl-in" min="0" max="500" step="10" value="${Math.min(500, payExtra)}"><b id="cl-v"></b></div></div>` : ''}<div class="nw-ds"><div><div class="eyebrow">You owe ${eur(owe)}</div><div class="nw-dl">${owed.map(debtRow).join('') + amexRow() || '<div class="empty">No debt</div>'}</div></div>
         <div>${due.length ? `<div class="eyebrow">Owed to you</div>${due.map(debtRow).join('')}` : ''}<div class="nw-net"><span>Net debt</span><b>${eur(now.debt)}</b></div></div></div></div><div id="debt-form"></div></div>
-    <div class="card" style="margin-top:30px"><div class="card-head"><h2>Milestones</h2><span class="muted tiny">${badges.filter(b => b.on).length} of ${badges.length} reached</span></div><div class="bg-l">${badges.map(b => `<div class="bg ${b.on ? 'on' : ''}" title="${esc(b.tip || '')}"><div class="bg-i" style="--p:${b.on ? 100 : Math.max(0, Math.min(99, b.p * 100)).toFixed(0)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${b.icon}"/></svg></div><b>${b.name}</b><span>${b.sub}</span></div>`).join('')}</div></div>
+    <div class="card" style="margin-top:30px"><div class="card-head"><h2>Milestones</h2></div><div class="ms-g">${carved(badges.filter(b => b.on).length, badges.length)}<div class="bg-l">${badges.map(b => `<div class="bg ${b.on ? 'on' : ''}" title="${esc(b.tip || '')}"><div class="bg-i" style="--p:${b.on ? 100 : Math.max(0, Math.min(99, b.p * 100)).toFixed(0)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${b.icon}"/></svg></div><b>${b.name}</b><span>${b.sub}</span></div>`).join('')}</div></div></div>
     <div class="card hs" style="margin-top:30px" id="health"></div>
     <div class="card" style="margin-top:30px" id="goals"></div>
     <div class="card nw-fs" style="margin-top:30px"><h2>Details</h2>
