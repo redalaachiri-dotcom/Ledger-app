@@ -672,11 +672,11 @@ const tickGauge = (v, tone = 'accent', text) => {
   return `<svg class="tg" viewBox="0 0 64 64" style="--t:var(--${tone})" role="img" aria-label="${text ?? pct(v, 0)}">${Array.from({ length: n }, (_, k) => { const a = k / n * 2 * Math.PI - Math.PI / 2, p = r => `${(32 + Math.cos(a) * r).toFixed(1)}" y?="${(32 + Math.sin(a) * r).toFixed(1)}`; return `<line class="${k < f ? 'f' : ''}" x1="${p(21).replace('y?', 'y1')}" x2="${p(30).replace('y?', 'y2')}"/>`; }).join('')}<text x="32" y="32.5">${text ?? pct(v, 0)}</text></svg>`;
 };
 // half-circle of ticks: the whole arc is the equity, the lit part the real-time equity
-const equityArc = k => {
-  const n = 90, share = k.equity > 0 ? Math.max(0, Math.min(1, k.realtime / k.equity)) : 0, tone = k.latentShare >= k.alertCrit ? 'neg' : k.latentShare >= k.alertWarn ? 'lime' : 'accent';
+const equityArc = (k, top) => {
+  const n = 90, share = top > k.capital ? Math.max(0, Math.min(1, (k.realtime - k.capital) / (top - k.capital))) : 0, tone = k.latentShare >= k.alertCrit ? 'neg' : k.latentShare >= k.alertWarn ? 'lime' : 'accent';
   const at = (f, r) => { const a = Math.PI * (1 - f); return [(160 + Math.cos(a) * r).toFixed(1), (158 - Math.sin(a) * r).toFixed(1)]; }, line = (f, r1, r2, c) => { const [x1, y1] = at(f, r1), [x2, y2] = at(f, r2); return `<line class="${c}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; };
   const arc = (a, b, c) => b > a ? `<path class="${c}" d="M${at(a, 126).join(' ')}A126 126 0 0 1 ${at(b, 126).join(' ')}"/>` : '', [px1, py1] = at(share, 118);
-  return `<svg viewBox="0 0 320 170" style="--t:var(--${tone})" aria-hidden="true">${Array.from({ length: n + 1 }, (_, i) => line(i / n, 136, 148, i / n <= share ? 'f' : '')).join('')}${[0.25, 0.5, 0.75].map(f => line(f, 152, 157, 'm')).join('')}${arc(0, share, 'f')}${arc(share, 1, '')}<path class="p" d="M0 -5L4.5 4H-4.5Z" transform="translate(${px1} ${py1}) rotate(${(share * 180 - 90).toFixed(1)})"/></svg>`;
+  return `<svg viewBox="0 0 320 170" style="--t:var(--${tone})" aria-hidden="true">${Array.from({ length: n + 1 }, (_, i) => line(i / n, 136, 148, i / n <= share ? 'f' : '')).join('')}${[0, 1].map(f => line(f, 152, 158, 'm')).join('')}${arc(0, share, 'f')}${arc(share, 1, '')}<path class="p" d="M0 -5L4.5 4H-4.5Z" transform="translate(${px1} ${py1}) rotate(${(share * 180 - 90).toFixed(1)})"/></svg>`;
 };
 // stacked lines, filled from the bottom
 const levelGauge = (v, tone, title) => { const n = 10, f = Math.round(Math.max(0, Math.min(1, v || 0)) * n); return `<span class="lg" style="--t:var(--${tone})" title="${title}">${Array.from({ length: n }, (_, k) => `<i class="${n - k <= f ? 'f' : ''} ${n - k === f ? 'top' : ''}"></i>`).join('')}</span>`; };
@@ -811,8 +811,11 @@ routes[''] = async function dashboard() {
       <section><h2>Can I open?</h2><div id="can-open"></div></section></aside></div>`;
 
   // ---- equity now: real-time inside the arc, equity under it; beside the page, or above the hero when there is no rail
-  $('#eq-now').innerHTML = `<div class="eq-arc">${equityArc(k)}<div><b class="big">${eur(k.realtime)}</b><span class="label">Real-time equity</span></div></div>
-    <div class="stats"><div><span class="label">Capital</span><b>${eur(k.capital)}</b></div><div title="Real-time equity − capital"><span class="label">Profit</span><b class="${k.realtime - k.capital < 0 ? 'neg' : 'pos'}">${signed(k.realtime - k.capital)}</b></div></div>`;
+  const since = d.series.filter(r => r.date >= d.cycle), pk = since.reduce((a, r) => r.RT > a.RT ? r : a, { RT: -Infinity }), top = Math.max(pk.RT, k.realtime, k.capital + 1), profit = k.realtime - k.capital;
+  const L = d.series.at(-1), P = d.series.at(-2), move = L && P ? L.RT - P.RT - (L.dep || 0) + (L.cw || 0) + (L.pw || 0) : 0, when = L?.date === d.today ? 'Today' : L ? sdate(L.date) : 'Today';
+  $('#eq-now').innerHTML = `<div class="eq-arc">${equityArc(k, top)}<div><b class="big">${eur(k.realtime)}</b><span class="label">Real-time equity</span></div></div>
+    <div class="eq-ends"><span title="Start of the arc">Capital <b>${eur(k.capital)}</b></span><span title="Highest real-time equity since restart${pk.date ? `, on ${fdate(pk.date)}` : ''}">Peak <b>${eur(top)}</b></span></div>
+    <div class="stats"><div title="Real-time equity − capital"><span class="label">Profit</span><b class="${cls(profit)}">${signed(profit)}</b><small class="${cls(profit)}">${k.capital > 0 ? spct(profit / k.capital, 0) : ''}</small></div><div title="Change in real-time equity, deposits and withdrawals left out"><span class="label">${when}</span><b class="${cls(move)}">${signed(move)}</b><small class="muted">${P && k.realtime - move ? spct(move / (k.realtime - move), 1) : ''}</small></div></div>`;
   $('#eq-now').title = `Equity − unrealised loss (${eur(k.unrealised)}) = real-time equity`;
   const narrow = matchMedia('(max-width: 1240px)'), box0 = $('#eq-now'), rail = view.querySelector('.rail'), seat = () => { if (!box0.isConnected) return narrow.removeEventListener('change', seat); if (narrow.matches) $('#hero').before(box0); else rail.prepend(box0); };
   narrow.addEventListener('change', seat); seat();

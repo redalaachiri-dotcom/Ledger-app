@@ -1408,6 +1408,12 @@ body.zoom-on { overflow: hidden; }
 .qk .qk-ar { width: 44px; padding: 0; font-size: 22px; } .qk .qk-ar:disabled { opacity: .3; }
 .qk .qk-h .qk-d { flex: 0 1 auto; min-width: 0; }
 
+/* Real-time equity card: bigger arc, labelled ends, % under the figures */
+#eq-now .eq-arc { max-width: 380px; width: 100%; }
+.eq-ends { display: flex; justify-content: space-between; width: 100%; max-width: 380px; box-sizing: border-box; margin: 6px auto 0; padding: 0 2px; font-size: 12px; color: var(--ink-2); }
+.eq-ends b { display: block; font: 500 14px var(--display); color: var(--ink); margin-top: 2px; } .eq-ends span:last-child { text-align: right; }
+#eq-now .stats small { display: block; font-size: 13px; margin-top: 2px; }
+
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
 .su { max-width: 460px; margin: 24px auto; display: grid; gap: 18px; } .su .form { display: grid; gap: 18px; } .su input { width: 100%; } .su input, .su button { font-size: 16px; }
