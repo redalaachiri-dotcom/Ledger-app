@@ -703,7 +703,7 @@ function pillChart(el, rows, fmt) {
   el.innerHTML = `<div class="pills" style="--h:${top + H + bot}px;--z:${zero.toFixed(1)}px">${rows.map((r, i) => { const h = r.v ? Math.max(5, Math.abs(r.v) / span * H) : 2, neg = r.v < 0;
     return `<div class="${i === rows.length - 1 ? 'on' : ''}${neg ? ' neg' : ''}" data-tip="${esc(r.tip)}"><p><b style="bottom:${(neg ? zero - h - 20 : zero + h + 4).toFixed(1)}px">${fmt(r.v)}</b><i class="${h >= 24 ? 'dot' : ''}" style="height:${h.toFixed(1)}px;bottom:${(neg ? zero - h : zero).toFixed(1)}px"></i></p><span>${r.l}</span></div>`; }).join('')}</div>`;
 }
-// Overview › Market hours: world map made of dots, lighter where it is day, with the exchanges and their next opening or closing
+// Overview › Market hours: a globe made of dots, lighter where it is day, with the exchanges, their next opening or closing and the open positions. LAND = outlines of the land, lon,lat
 const LAND = `-168,66 -162,70 -156,71 -141,70 -128,70 -115,68 -108,68 -95,68 -94,72 -85,69 -82,67 -87,64 -94,61 -94,58 -88,56 -82,55 -80,51 -78,53 -77,57 -78,62 -72,62 -69,59 -64,60 -61,56 -56,52 -60,50 -66,50 -65,48 -61,46 -66,44 -70,43 -70,41 -74,40 -76,37 -76,35 -81,31 -80,26 -81,25 -83,29 -89,30 -94,29 -97,27 -97,22 -95,18 -91,18 -90,21 -87,21 -88,16 -83,15 -83,10 -79,9 -77,8 -80,7 -84,9 -87,13 -94,16 -102,18 -106,22 -110,27 -114,31 -115,30 -110,23 -113,26 -117,33 -121,35 -124,40 -124,48 -130,54 -136,59 -146,61 -152,59 -160,56 -164,54 -158,58 -162,60 -166,62 -161,64
 -80,73 -70,70 -62,66 -66,62 -72,64 -78,65 -74,68 -88,71 -89,73
 -117,73 -105,73 -102,69 -115,69
@@ -730,39 +730,83 @@ const LAND = `-168,66 -162,70 -156,71 -141,70 -128,70 -115,68 -108,68 -95,68 -94
 144,-41 149,-41 147,-44
 173,-35 179,-38 175,-41.5
 172,-41 175,-42 168,-47 166,-46`.split('\n').map(l => l.split(' ').map(p => p.split(',').map(Number)));
-const MAP = { w: 340, h: 196, x: lon => (lon + 170) / 350 * 340, y: lat => 28 + (78 - lat) * 1.18 };
-let mapDots = null; // land points of the grid, worked out once
+const RAD = Math.PI / 180, onSphere = (lon, lat) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)], dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+let globeDots = null; // points spread evenly over the land, worked out once
 function landDots() {
-  if (mapDots) return mapDots;
+  if (globeDots) return globeDots;
   const inside = (p, lon, lat) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [a, b] = p[i], [d, e] = p[j]; if (b > lat !== e > lat && lon < (d - a) * (lat - b) / (e - b) + a) c = !c; } return c; };
-  mapDots = []; const step = 3.3, caspian = [[48, 46], [53, 46], [53, 37], [49, 38]];
-  for (let r = 0, y = 29.5; y < 187; r++, y += step * 0.87) for (let x = r % 2 ? step / 2 : 0; x <= 340; x += step) { const lon = x / 340 * 350 - 170, lat = 78 - (y - 28) / 1.18; if (LAND.some(p => inside(p, lon, lat)) && !inside(caspian, lon, lat)) mapDots.push([x, y, lon, lat]); }
-  return mapDots;
+  globeDots = []; const N = 26000, caspian = [[48, 46], [53, 46], [53, 37], [49, 38]];
+  for (let i = 0; i < N; i++) { const lat = Math.asin(1 - 2 * (i + 0.5) / N) / RAD, lon = i * 137.50776 % 360 - 180; if (LAND.some(p => inside(p, lon, lat)) && !inside(caspian, lon, lat)) globeDots.push({ v: onSphere(lon, lat), n: (i * 7919 % 101) / 101 }); }
+  return globeDots;
 }
-// markets close together share one label: [sessions, label x, label y, text anchor, end of the leader line]
-const MAP_SPOTS = [[['New York'], 100, 102, 'start', 94], [['London', 'Frankfurt', 'Paris'], 168, 10, 'middle', 26], [['Tokyo'], 340, 118, 'end', 108]];
-const MAP_CITY = { 'New York': [-74, 40.7], London: [-0.1, 51.5], Frankfurt: [8.7, 50.1], Paris: [2.3, 48.9], Tokyo: [139.7, 35.7] };
-function marketMap(now = new Date()) {
-  const rad = Math.PI / 180, day = (now - Date.UTC(now.getUTCFullYear(), 0, 0)) / 864e5, dec = -23.44 * Math.cos(2 * Math.PI * (day + 10) / 365.25), sun = 180 - (now.getUTCHours() + now.getUTCMinutes() / 60) * 15;
-  const light = ([, , lon, lat]) => Math.sin(lat * rad) * Math.sin(dec * rad) + Math.cos(lat * rad) * Math.cos(dec * rad) * Math.cos((lon - sun) * rad) > 0;
-  const dots = l => l.map(([x, y]) => `M${x.toFixed(1)} ${y.toFixed(1)}h0`).join(''), all = landDots(), at = MAP_SPOTS.map(([names]) => { const s = SESSIONS.find(q => q[0] === names[0]), st = sessionState(s); return { names, st, t: new Date((Math.floor(Date.now() / 6e4) + st.left) * 6e4), ins: SESSIONS.filter(q => names.includes(q[0])).flatMap(q => q[4]) }; });
-  const next = at.reduce((a, b) => b.st.left < a.st.left ? b : a), hm = t => t.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }), today = t => t.toDateString() === new Date().toDateString();
-  const spots = at.map((m, i) => {
-    const [, lx, ly, anchor, end] = MAP_SPOTS[i], pts = m.names.map(n => [MAP.x(MAP_CITY[n][0]), MAP.y(MAP_CITY[n][1])]), [px0, py0] = [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
-    const when = m.st.open ? `to ${hm(m.t)}` : `${today(m.t) ? '' : m.t.toLocaleDateString(LOCALE, { weekday: 'short' }) + ' '}${hm(m.t)}`;
-    return `<g class="${m.st.open ? 'open' : m === next ? 'next' : ''}"><title>${m.names.join(', ')} (${m.ins.join(', ')}) ${m.st.open ? 'closes' : 'opens'} in ${dur(m.st.left)}</title><circle class="halo" cx="${px0.toFixed(1)}" cy="${py0.toFixed(1)}" r="11"/>
-      <line x1="${px0.toFixed(1)}" x2="${px0.toFixed(1)}" y1="${py0.toFixed(1)}" y2="${end}"/>${pts.map(([x, y]) => `<rect x="${(x - 1.7).toFixed(1)}" y="${(y - 1.7).toFixed(1)}" width="3.4" height="3.4"/>`).join('')}
-      <text x="${lx}" y="${ly}" text-anchor="${anchor}">${m.names.join(', ')}${i === 1 ? `<tspan class="t" dx="7">${when}</tspan>` : `<tspan class="t" x="${lx}" dy="13">${when}</tspan>`}</text></g>`;
-  }).join('');
-  return `<svg class="wmap" viewBox="0 0 ${MAP.w} ${MAP.h}" role="img" aria-label="${at.map(m => `${m.names.join(', ')} ${m.st.open ? 'open' : 'closed'}`).join('; ')}"><path class="night" d="${dots(all.filter(p => !light(p)))}"/><path class="day" d="${dots(all.filter(light))}"/>${spots}</svg>`;
+// markets close together share one label; in the order in which they open. ins = instruments without an exchange in SESSIONS
+const SPOTS = [{ names: ['Tokyo'], c: 'tl' }, { names: ['London', 'Frankfurt', 'Paris'], c: 'tr' }, { names: ['New York'], c: 'bl', ins: ['OIL'] }];
+const CITY = { 'New York': [-74, 40.7], London: [-0.1, 51.5], Frankfurt: [8.7, 50.1], Paris: [2.3, 48.9], Tokyo: [139.7, 35.7] };
+const GLOBE_AT = [[122, 24], [-14, 30], [-38, 26]]; // view for each spot: [lon, lat] in the middle
+let globeView = null; // where the globe was left: { key, lon, lat }
+function marketGlobe(el, pos) {
+  el.innerHTML = '<div class="globe"><canvas role="img"></canvas>' + SPOTS.map(s => `<div class="gl-c ${s.c}"></div>`).join('') + '</div>';
+  const box = el.firstChild, cv = box.firstChild, cards = [...box.querySelectorAll('.gl-c')], c = cv.getContext('2d'), cities = SPOTS.map(s => s.names.map(n => onSphere(...CITY[n])));
+  let W = 0, H = 0, spots = [], sun = [1, 0, 0], cur = 0, frame = 0;
+  const state = () => {
+    const now = new Date(), day = (now - Date.UTC(now.getUTCFullYear(), 0, 0)) / 864e5; sun = onSphere(180 - (now.getUTCHours() + now.getUTCMinutes() / 60) * 15, -23.44 * Math.cos(2 * Math.PI * (day + 10) / 365.25));
+    const at = (left, wd) => new Date((Math.floor(Date.now() / 6e4) + left) * 6e4).toLocaleString(LOCALE, { ...(wd ? { weekday: 'short' } : {}), hour: '2-digit', minute: '2-digit' }), today = left => new Date(Date.now() + left * 6e4).toDateString() === now.toDateString();
+    spots = SPOTS.map(s => { const st = sessionState(SESSIONS.find(q => q[0] === s.names[0])), ids = [...SESSIONS.filter(q => s.names.includes(q[0])).flatMap(q => q[4]), ...(s.ins || [])];
+      return { ...st, names: s.names, when: st.open ? `open, to ${at(st.left)}` : `opens ${at(st.left, !today(st.left))}`, held: (pos?.instruments || []).filter(i => ids.includes(i.id) && i.positions.length) }; });
+    const open = spots.map((s, i) => s.open ? i : -1).filter(i => i >= 0), next = spots.reduce((a, s, i) => !s.open && (a < 0 || s.left < spots[a].left) ? i : a, -1);
+    cur = open.length ? open.at(-1) : (next + 2) % 3; // the last market to have opened; all closed: the one before the next to open
+    spots.forEach((s, i) => { cards[i].classList.toggle('open', s.open);
+      cards[i].innerHTML = `<b>${s.names.join(', ')}</b><small title="${s.open ? 'Closes' : 'Opens'} in ${dur(s.left)}">${s.when}</small>${s.held.map(i => `<a href="#/trading/positions">${esc(i.id)} <span>${i.positions.length} open</span> ${i.pnl == null ? '' : `<b class="${cls(i.pnl)}">${signed(i.pnl)}</b>`}</a>`).join('')}`; });
+    cv.setAttribute('aria-label', spots.map(s => `${s.names.join(', ')} ${s.when}`).join('; '));
+    const look = open.length ? cur : next; return { key: spots.map(s => +s.open).join(''), lon: GLOBE_AT[look][0], lat: GLOBE_AT[look][1] };
+  };
+  const draw = () => {
+    if (!W || !globeView) return;
+    const R = Math.min(W / 2.42, H * 0.42), cx = W / 2, cy = H / 2, l0 = globeView.lon * RAD, p0 = globeView.lat * RAD, right = [-Math.sin(l0), Math.cos(l0), 0], up = [-Math.sin(p0) * Math.cos(l0), -Math.sin(p0) * Math.sin(l0), Math.cos(p0)], front = onSphere(globeView.lon, globeView.lat);
+    const to = v => [cx + R * dot3(v, right), cy - R * dot3(v, up), dot3(v, front)], disc = (x, y, r, fill) => { c.fillStyle = fill; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
+    const glow = (x, y, r0, r1, stops) => { const g = c.createRadialGradient(x, y, r0, x, y, r1); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); return g; };
+    const path = (n, f) => { c.beginPath(); let on = false; for (let i = 0; i <= n; i++) { const [x, y, z] = to(f(i / n)), seen = z > 0 || Math.hypot(x - cx, y - cy) > R; if (seen) on ? c.lineTo(x, y) : c.moveTo(x, y); on = seen; } c.stroke(); };
+    c.clearRect(0, 0, W, H); c.setLineDash([]);
+    disc(cx, cy, R * 1.2, glow(cx, cy, R * 0.92, R * 1.2, ['rgba(77,163,255,.42)', 'rgba(77,163,255,0)'])); disc(cx, cy, R, glow(cx - R * 0.2, cy - R * 0.25, R * 0.1, R * 1.25, ['#0d3157', '#061c33', '#0c3a68']));
+    c.strokeStyle = 'rgba(126,190,255,.09)'; c.lineWidth = 0.7; for (let a = -180; a < 180; a += 20) path(60, t => onSphere(a, -90 + 180 * t)); for (let a = -60; a <= 60; a += 20) path(80, t => onSphere(-180 + 360 * t, a));
+    const lit = cities.filter((_, i) => spots[i].open).flat(), s1 = R / 116, layers = [[], [], []];
+    for (const { v, n } of landDots()) { const z = dot3(v, front); if (z < 0.03) continue; const near = lit.some(q => dot3(v, q) > Math.cos((3 + n * 22) * RAD)); layers[near ? 2 : dot3(v, sun) > 0 ? 1 : 0].push(v); }
+    ['rgba(82,136,192,.62)', 'rgba(170,210,250,.8)', 'rgba(255,208,115,.85)'].forEach((color, k) => { const s = k === 2 ? s1 * 1.3 : s1; c.fillStyle = color; for (const v of layers[k]) c.fillRect(cx + R * dot3(v, right) - s / 2, cy - R * dot3(v, up) - s / 2, s, s); });
+    c.strokeStyle = 'rgba(130,195,255,.8)'; c.lineWidth = 1.2; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.stroke();
+    // the relay: a full line from the market before, dashes to the one after
+    const arc = (a, b, color, dash) => { const w = Math.acos(Math.max(-1, Math.min(1, dot3(a, b)))); c.strokeStyle = color; c.lineWidth = 1.5; c.setLineDash(dash); path(60, t => { const k = 1 + 0.22 * Math.sin(Math.PI * t), m = Math.sin((1 - t) * w) / Math.sin(w) * k, q = Math.sin(t * w) / Math.sin(w) * k; return a.map((x, i) => x * m + b[i] * q); }); c.setLineDash([]); };
+    if (spots[cur].open) arc(cities[(cur + 2) % 3][0], cities[cur][0], 'rgba(130,200,255,.9)', []);
+    arc(cities[cur][0], cities[(cur + 1) % 3][0], 'rgba(244,207,130,.95)', [5, 4]);
+    spots.forEach((s, i) => {
+      const pts = cities[i].map(to), [x, y, z] = pts[0];
+      if (z > 0.2) { const d = cards[i], l = d.offsetLeft, t = d.offsetTop, b = t + d.offsetHeight; c.strokeStyle = s.open ? 'rgba(244,207,130,.75)' : 'rgba(130,190,250,.5)'; c.lineWidth = 1; c.beginPath(); c.moveTo(Math.max(l + 10, Math.min(l + d.offsetWidth - 10, x)), t > y ? t : b); c.lineTo(x, y); c.stroke(); }
+      for (const [x, y, z] of pts) if (z > 0) { const r = s.open ? 20 : 9; disc(x, y, r, glow(x, y, 0, r, s.open ? ['rgba(255,215,130,.85)', 'rgba(255,215,130,0)'] : ['rgba(160,210,255,.7)', 'rgba(160,210,255,0)'])); disc(x, y, 2.3, '#fff'); }
+    });
+  };
+  const redraw = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(draw); };
+  const turn = goal => { // turns once to the market of the moment, then stays still
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches, from = globeView || { lon: goal.lon - 70, lat: 10 }, dl = ((goal.lon - from.lon) % 360 + 540) % 360 - 180, t0 = performance.now();
+    const step = t => { if (!cv.isConnected) return; const k = still ? 1 : Math.max(0, Math.min(1, (t - t0) / 1100)), e = 1 - (1 - k) ** 3; globeView = { key: goal.key, lon: from.lon + dl * e, lat: from.lat + (goal.lat - from.lat) * e }; draw(); if (k < 1) frame = requestAnimationFrame(step); };
+    cancelAnimationFrame(frame); step(t0);
+  };
+  const size = () => { const w = box.clientWidth, h = box.clientHeight, dpr = Math.min(3, devicePixelRatio || 1); if (!w || !h || (w === W && h === H)) return; W = w; H = h; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); c.setTransform(dpr, 0, 0, dpr, 0, 0); draw(); };
+  let hold = null;
+  cv.onpointerdown = e => { cancelAnimationFrame(frame); hold = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
+  cv.onpointermove = e => { if (!hold) return; const k = 60 / Math.max(80, H * 0.42); globeView.lon -= (e.clientX - hold[0]) * k; globeView.lat = Math.max(-60, Math.min(70, globeView.lat + (e.clientY - hold[1]) * k)); hold = [e.clientX, e.clientY]; redraw(); };
+  cv.onpointerup = cv.onpointercancel = () => { hold = null; };
+  const update = () => { const goal = state(); if (globeView?.key !== goal.key) turn(goal); else redraw(); };
+  update(); size(); new ResizeObserver(size).observe(box);
+  return update;
 }
 function nextList(el, events, pos) {
   if (!el) return;
   const open = new Set((pos?.instruments || []).filter(i => i.positions.length).map(i => i.id)), end = new Date(); end.setHours(0, 0, 0, 0); end.setDate(end.getDate() + 2);
+  el.innerHTML = '<div></div><div></div>'; const [map, list] = el.children, globe = marketGlobe(map, pos); let first = true;
   const draw = () => {
     if (!el.isConnected) return clearInterval(timer);
     const rows = (events || []).filter(e => e.ts * 1000 > Date.now() && e.ts * 1000 < end && e.country in CUR_INSTR).sort((a, b) => a.ts - b.ts); let day = new Date().toDateString();
-    el.innerHTML = marketMap() + (rows.length ? `<div class="trace">${rows.map(e => {
+    if (first) first = false; else globe();
+    list.innerHTML = (rows.length ? `<div class="trace">${rows.map(e => {
       const d = new Date(e.ts * 1000), hit = CUR_INSTR[e.country].filter(i => open.has(i)), h = d.toDateString() === day ? '' : `<div class="day"><time></time><i></i><p>${d.toLocaleDateString(LOCALE, { weekday: 'long' })}</p></div>`; day = d.toDateString();
       return `${h}<div class="${e.impact === 'High' ? 'hi' : ''}" title="${esc(`${e.impact} impact · forecast ${e.forecast ?? '–'}, previous ${e.previous ?? '–'}${hit.length ? ` · open: ${hit.join(', ')}` : ''}`)}"><time>${d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}</time><i></i><p>${esc(e.title)}<small>${esc(e.country)}</small></p></div>`; }).join('')}</div>` : '');
   };
