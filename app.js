@@ -1618,7 +1618,7 @@ routes.patrimoine = async function patrimoine() {
   const lastBal = w.balances[0], own = now.trading + now.savings + now.cash;
   const bank = a => { const b = BANKS.find(([re]) => re.test(a)); return b ? { cls: b[1], name: b[2] } : { cls: 'other', name: a }; };
   const cardPos = i => (CARDS.indexOf(i.account) + 1) || 99, cards = (live?.items || []).slice().sort((a, b) => cardPos(a) - cardPos(b) || a.account.localeCompare(b.account));
-  const pill = k => { if (k === 'total' || prev?.[k] == null) return ''; const d = now[k] - prev[k]; return Math.abs(d) < 1 ? '<span class="nw-pill">= no change</span>' : `<span class="nw-pill ${d > 0 ? 'up' : 'dn'}" title="Since the saved ${fmonth(prev.month)} position">${d > 0 ? '↑' : '↓'} ${eur(Math.abs(d))}</span>`; };
+  const pill = k => { if (prev?.[k] == null) return ''; const d = now[k] - prev[k]; return Math.abs(d) < 1 ? '<span class="nw-pill">= no change</span>' : `<span class="nw-pill ${d > 0 ? 'up' : 'dn'}" title="Since the saved ${fmonth(prev.month)} position">${d > 0 ? '↑' : '↓'} ${eur(Math.abs(d))}</span>`; };
   const kpi = (k, label, foot, extra = '') => `<div class="card nw-k ${k === 'total' ? 'main' : ''}"><div class="nw-kt"><span>${label}</span>${pill(k)}</div><div class="nw-v ${now[k] < 0 ? 'neg' : ''}">${money(now[k], { sign: false })}</div>${extra}<p class="muted tiny">${foot}</p></div>`;
   const last12 = hist.slice(-13), mini = k => `<div class="nw-sp" title="${fmonth(last12[0].month)}: ${eur(last12[0][k])}, today: ${eur(now[k])}. Lowest ${eur(Math.min(...last12.map(h => h[k])))}, highest ${eur(Math.max(...last12.map(h => h[k])))}">${spark(last12.map(h => h[k]), 180, 40, NW_SERIES[k][1])}</div>`;
 
