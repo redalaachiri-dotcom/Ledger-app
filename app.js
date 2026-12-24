@@ -14,6 +14,8 @@ const money = (x, { sign = true } = {}) => { if (x == null || Number.isNaN(x)) r
 const cls = x => x > 0 ? 'pos' : x < 0 ? 'neg' : '';
 const spct = (x, d = 1) => { const t = pct(x, d); return (x > 0 && /[1-9]/.test(t) ? '+' : '') + t; };
 const pct = (x, d = 1) => x == null ? '–' : (x * 100).toLocaleString(LOCALE, { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/^-(?=0\.?0*$)/, '').replace('-', '−') + '%'; // same minus sign as the amounts, never "−0.00%"
+const share = (n, of) => { const x = of ? n / of : null; return x == null ? '–' : pct(x, x > 0.995 && x < 1 ? 1 : 0) === '100.0%' ? '99.9%' : pct(x, x > 0.995 && x < 1 ? 1 : 0); }; // wins: never 100% when there was a loss
+const TAP = matchMedia('(hover: none)').matches ? 'tap' : 'click';
 const num = (x, d = 2) => x == null ? '–' : x.toLocaleString(LOCALE, { maximumFractionDigits: d });
 // prices as the broker shows them: always 2 decimals
 const px = x => x == null || Number.isNaN(x) ? '–' : x.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -514,7 +516,6 @@ function wall(tz, t = new Date()) { // weekday and minutes since midnight in a t
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map(x => [x.type, x.value]));
   return { wd: WD[p.weekday], min: +p.hour * 60 + +p.minute };
 }
-const hm = m => `${String(Math.floor(((m % 1440) + 1440) % 1440 / 60)).padStart(2, '0')}:${String(((m % 60) + 60) % 60).padStart(2, '0')}`;
 const dur = m => m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h` : m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`;
 function sessionState([, tz, open, close]) {
   const { wd, min } = wall(tz), weekday = wd >= 1 && wd <= 5;
@@ -683,20 +684,6 @@ const priceRule = i => {
     ${es.map(v => tick(f(v), 1003, 1009, 'en')).join('')}${marks.map(m => tick(f(m[0]), 984, 1012, m[2], `${m[1]} ${px(m[0])}`)).join('')}${shown.map(q => { const t = f(q.v), [x, y] = at(t, 1022); return `<text x="${t < 0.12 ? Math.max(4, x - 16) : t > 0.88 ? Math.min(W - 4, x + 16) : x}" y="${y}" text-anchor="${t < 0.12 ? 'start' : t > 0.88 ? 'end' : 'middle'}">${q.t}<title>${q.tip}</title></text>`; }).join('')}
     <path class="nd" d="M0 -18L6 2H-6Z" transform="translate(${nx} ${ny}) rotate(${((f(i.price) - 0.5) * span * 180 / Math.PI).toFixed(1)})"/></svg>${left == null ? '' : `<small><b>${pct(left, 1)}</b> to the stress price</small>`}</div>`;
 };
-// radial gauge made of ticks, percentage in the middle
-const tickGauge = (v, tone = 'accent', text) => {
-  const n = 24, f = Math.round(Math.max(0, Math.min(1, v || 0)) * n);
-  return `<svg class="tg" viewBox="0 0 64 64" style="--t:var(--${tone})" role="img" aria-label="${text ?? pct(v, 0)}">${Array.from({ length: n }, (_, k) => { const a = k / n * 2 * Math.PI - Math.PI / 2, p = r => `${(32 + Math.cos(a) * r).toFixed(1)}" y?="${(32 + Math.sin(a) * r).toFixed(1)}`; return `<line class="${k < f ? 'f' : ''}" x1="${p(21).replace('y?', 'y1')}" x2="${p(30).replace('y?', 'y2')}"/>`; }).join('')}<text x="32" y="32.5">${text ?? pct(v, 0)}</text></svg>`;
-};
-// half-circle of ticks: the whole arc is the equity, the lit part the real-time equity
-const equityArc = (k, top) => {
-  const n = 90, share = top > k.capital ? Math.max(0, Math.min(1, (k.realtime - k.capital) / (top - k.capital))) : 0, tone = k.latentShare >= k.alertCrit ? 'neg' : k.latentShare >= k.alertWarn ? 'lime' : 'accent';
-  const at = (f, r) => { const a = Math.PI * (1 - f); return [(160 + Math.cos(a) * r).toFixed(1), (158 - Math.sin(a) * r).toFixed(1)]; }, line = (f, r1, r2, c) => { const [x1, y1] = at(f, r1), [x2, y2] = at(f, r2); return `<line class="${c}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; };
-  const arc = (a, b, c) => b > a ? `<path class="${c}" d="M${at(a, 126).join(' ')}A126 126 0 0 1 ${at(b, 126).join(' ')}"/>` : '', [px1, py1] = at(share, 118);
-  return `<svg viewBox="0 0 320 170" style="--t:var(--${tone})" aria-hidden="true">${Array.from({ length: n + 1 }, (_, i) => line(i / n, 136, 148, i / n <= share ? 'f' : '')).join('')}${[0, 1].map(f => line(f, 152, 158, 'm')).join('')}${arc(0, share, 'f')}${arc(share, 1, '')}<path class="p" d="M0 -5L4.5 4H-4.5Z" transform="translate(${px1} ${py1}) rotate(${(share * 180 - 90).toFixed(1)})"/></svg>`;
-};
-// stacked lines, filled from the bottom
-const levelGauge = (v, tone, title) => { const n = 10, f = Math.round(Math.max(0, Math.min(1, v || 0)) * n); return `<span class="lg" style="--t:var(--${tone})" title="${title}">${Array.from({ length: n }, (_, k) => `<i class="${n - k <= f ? 'f' : ''} ${n - k === f ? 'top' : ''}"></i>`).join('')}</span>`; };
 // one rounded bar per month, the last one in gold; losses hang in red under the zero line. rows = [{ l, v, tip }]
 function pillChart(el, rows, fmt) {
   if (!rows.length) return;
@@ -1197,27 +1184,6 @@ function newPosition(d, rt, used, buffer, preset = {}) {
   };
 }
 
-function closePosition(i, p) {
-  const box = openPanel(`
-    <div class="drawer-head"><div><div class="eyebrow">${esc(i.id)} · ${esc(i.name)}</div><h2>Close position</h2></div><button class="icon close" title="Close (Esc)" onclick="closePanel()">✕</button></div>
-    <div class="np-out">
-      <div><span>Opened</span><b>${fdate(p.open_date)} <small class="muted">${p.days} d</small></b></div>
-      <div><span>Quantity · entry</span><b>${num(p.qty, 2)} @ ${px(p.entry_price)}</b></div>
-      <div><span>Price P/L</span><b class="${cls(p.pricePnl)}">${signed(p.pricePnl, 2)}</b></div>
-      <div><span>Rollover + overnight</span><b>${eur((p.rollover || 0) + p.overnight, 2)}</b></div>
-      <div><span>Estimated net P/L</span><b class="${cls(p.pnl)}">${signed(p.pnl, 2)}</b></div></div>
-    <form class="form" id="cp">
-      <label class="field">Date<input type="date" name="date" value="${today()}" max="${today()}" required></label>
-      <label class="field">Realised P/L (€)<input name="pnl" inputmode="decimal" value="${p.pnl ?? ''}"></label>
-      <button class="wide">Close and record the trade</button></form>
-    <p class="muted tiny">Type the P/L Plus500 shows after closing. Leave it empty to close without recording a trade.</p>`);
-  const f = box.querySelector('#cp'); f.pnl.select();
-  f.onsubmit = async e => {
-    e.preventDefault(); const b = formData(f); b.pnl = clean(b.pnl);
-    try { await api(`positions/${p.id}/close`, { method: 'POST', body: b }); toast('Position closed'); closePanel(); kpiAt = 0; render(); } catch (err) { toast(err.message); }
-  };
-}
-
 // ============================================================ journal
 const INSTR_OPTS = '<option value="NSQ">NSQ</option><option value="OIL">OIL</option><option value="DAX">DAX</option><option value="JPN">JPN</option><option value="CAC">CAC</option><option value="UK">UK</option><option value="DOW">DOW</option><option value="SPX">SPX</option><option value="">–</option>';
 const journalHead = () => `<div class="head"><h1>Journal</h1>${tabsHtml}</div>`;
@@ -1558,6 +1524,7 @@ async function journalPeriod(period) {
   const recent = traded.slice(0, period === 'year' ? traded.length : 12);
   const avg = recent.length ? recent.reduce((a, r) => a + r.pl, 0) / recent.length : null;
   const winShare = recent.length ? recent.filter(r => r.pl > 0).length / recent.length : null;
+  const ret = g => period !== 'year' ? g.ret : g.startH + g.dep > 0 ? g.pl / (g.startH + g.dep) : null; // a year: over the equity at the start plus the deposits, or a year begun near zero shows thousands of %
   const best = traded.reduce((b, r) => (b == null || r.pl > b.pl ? r : b), null);
   const isWeek = period === 'week', wKeys = [today().slice(0, 4), '6M', '4W'];
   if (isWeek && !wKeys.includes(weekRange)) weekRange = '6M';
@@ -1565,16 +1532,16 @@ async function journalPeriod(period) {
   const dna = ov ? dnaMonths(ov) : [];
   view.innerHTML = journalHead() + `${dna.length ? `<div class="card dna-card"><div class="card-head"><h2>Trading DNA</h2><span class="muted tiny">Real P/L, unrealised loss included · 1 loop = 1 month, 1 bar = 1 day</span></div><div id="dna"></div></div>` : ''}
     <div class="strip">
-      <div title="${period === 'year' ? 'All years traded' : `Last ${recent.length} ${P.unit}s traded`}"><div class="label">Average</div><div class="value">${signed(avg)}</div><div class="foot">${pct(winShare, 0)} positive</div></div>
-      <div><div class="label">Best</div><div class="value">${signed(best?.pl)}</div><div class="foot">${best ? P.name(best) : ''}</div></div>
+      <div title="${period === 'year' ? 'All years traded' : `Last ${recent.length} ${P.unit}s traded`}"><div class="label">Average</div><div class="value">${signed(avg)}</div><div class="foot">${pct(winShare, 0)} positive${period === 'year' ? '' : `, last ${recent.length} ${P.unit}s`}</div></div>
+      <div><div class="label">Best</div><div class="value">${signed(best?.pl)}</div><div class="foot">${best ? `${P.name(best)}, since ${traded.at(-1).key.slice(0, 4)}` : ''}</div></div>
     </div>
     <div class="card" style="margin-top:30px"><div class="card-head"><div><h2>P/L per ${P.unit}</h2><span class="muted tiny" id="jch-sub"></span></div>
       ${isWeek ? `<div class="seg sm" id="wrange">${wKeys.map(k => `<button class="${k === weekRange ? 'on' : ''}">${k}</button>`).join('')}</div>` : `<span class="muted tiny">${period === 'year' ? 'All years' : `Last ${chartRows.length} ${P.unit}s`}</span>`}</div><div id="jch"></div></div>
-    <div class="card flush" style="margin-top:30px"><h2>By ${P.unit}</h2><div class="table-wrap"><table>
-      <thead><tr><th>${P.title.replace(/ly$/, '').replace('Annual', 'Year')}</th><th class="r">Sessions</th><th class="r">Trades</th><th class="r">P/L</th><th class="r">Return</th><th class="r">Win days</th><th class="r">Best day</th><th class="r">Worst day</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">End equity</th><th class="r">End real-time</th></tr></thead>
+    <div class="card flush" style="margin-top:30px"><h2>By ${P.unit}</h2><div class="table-wrap"><table class="j-tbl">
+      <thead><tr><th>${P.title.replace(/ly$/, '').replace('Annual', 'Year')}</th><th class="r">Sessions</th><th class="r">Trades</th><th class="r">P/L</th><th class="r" title="${period === 'year' ? 'P/L over the equity at the start of the year plus its deposits' : 'P/L over the equity at the start'}">Return</th><th class="r">Win days</th><th class="r">Best day</th><th class="r">Worst day</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">End equity</th><th class="r">End real-time</th></tr></thead>
       <tbody>${rows.map(g => `<tr><td><b>${esc(P.name(g))}</b>${P.range(g) ? ` <span class="muted tiny">${P.range(g)}</span>` : ''}</td>
-        <td class="r">${g.sessions || ''}</td><td class="r">${g.trades || ''}</td><td class="r ${cls(g.pl)}">${g.pl ? signed(g.pl, 2) : '–'}</td><td class="r ${cls(g.ret)}">${g.ret == null || !g.pl ? '–' : pct(g.ret)}</td>
-        <td class="r">${g.sessions ? pct(g.wins / g.sessions, 0) : '–'}</td><td class="r ${cls(g.best)}">${g.best == null ? '–' : signed(g.best, 2)}</td><td class="r ${cls(g.worst)}">${g.worst == null ? '–' : signed(g.worst, 2)}</td>
+        <td class="r">${g.sessions || ''}</td><td class="r">${g.trades || ''}</td><td class="r ${cls(g.pl)}">${g.pl ? signed(g.pl, 2) : '–'}</td><td class="r ${cls(ret(g))}">${ret(g) == null || !g.pl ? '–' : pct(ret(g))}</td>
+        <td class="r">${share(g.wins, g.sessions)}</td><td class="r ${cls(g.best)}">${g.best == null ? '–' : signed(g.best, 2)}</td><td class="r ${cls(g.worst)}">${g.worst == null ? '–' : signed(g.worst, 2)}</td>
         <td class="r">${g.dep ? eur(g.dep) : ''}</td><td class="r">${g.wd ? eur(g.wd) : ''}</td><td class="r">${eur(g.H)}</td><td class="r">${eur(g.RT)}</td></tr>`).join('')}</tbody></table></div></div>`;
   const draw = () => { if (isWeek) { const tot = chartRows.reduce((a, r) => a + r.pl, 0); $('#jch-sub').innerHTML = chartRows.length ? `${chartRows.length} weeks · ${fdate(chartRows[0].from)} – ${fdate(chartRows.at(-1).to)} · <b class="${cls(tot)}">${signed(tot, 2)}</b>` : 'No week in this range'; }
     barChart($('#jch'), { x: chartRows.map(P.time), values: chartRows.map(r => r.pl), title: (_, i) => P.name(chartRows[i]) + (P.range(chartRows[i]) ? ' · ' + P.range(chartRows[i]) : ''),
@@ -1631,7 +1598,7 @@ function ioBars(f) {
   return `<div class="bx-io">
     <div class="bx-row"><span class="bx-rl">In</span><div class="bx-bar">${ins.map(piece).join('')}</div></div>
     <div class="bx-row"><span class="bx-rl">Out</span><div class="bx-bar">${outs.map(piece).join('')}</div></div>
-    <p class="muted tiny bx-pcn">% of all the money in (${eur(tIn)}) · hover a piece for its amount</p></div>`;
+    <p class="muted tiny bx-pcn">% of all the money in (${eur(tIn)}) · ${TAP === 'tap' ? 'tap' : 'hover'} a piece for its amount</p></div>`;
 }
 // one tooltip for every piece: mouse over, or tap on a phone
 if (!window.bxTip) { window.bxTip = true; const tip = document.createElement('div'); tip.className = 'bx-tip'; tip.hidden = true; document.body.appendChild(tip);
@@ -1730,7 +1697,7 @@ async function budgetYearPage() {
   const T = fl.targets, ms = fl.months, inc = ms.reduce((t, m) => t + m.income, 0), last = ms.at(-1)?.month;
   const span = ms.length ? `${MONTHS[+ms[0].month.slice(5) - 1]} to ${MONTHS[+last.slice(5) - 1]} ${year}${year === +fl.now.slice(0, 4) ? ', to date' : ''}` : '';
   const rows = TARGET_FAMS.map(([name, keys, hint]) => { const v = ms.reduce((t, m) => t + famVal(m, keys), 0), tgt = ms.reduce((t, m) => t + m.income * T[name], 0); return { name, keys, hint, v, tgt, g: gapOf(name, v, tgt) }; });
-  const top = Math.max(1, ...rows.map(r => Math.max(r.v, r.tgt)));
+  const top = Math.max(1, ...rows.map(r => Math.max(r.v, r.tgt))), gap = v => PHONE.matches ? signed(v).replace('€', '') : signed(v); // seven columns on a phone
   view.innerHTML = `
     <div class="head"><h1>Budget</h1><span class="note">Targets are shares of each month’s income. Balance today = cash − Amex not paid yet; earlier months are worked back from it.</span>${budgetToggle()}</div>
     ${budgetNav(fl, null)}
@@ -1740,10 +1707,10 @@ async function budgetYearPage() {
         <b>${eur(r.v)}</b><span class="bx-gap ${r.g.bad ? 'bad' : 'ok'}">${r.g.txt}</span></div>`).join('')}
       <p class="muted tiny bx-note">White mark = target (50/30/20: needs 35 + 15, wants 30, saving 20). Saving and investments = personal saving + trading deposits, less what was taken back.</p></div>
     ${travelCard(year, ms, inc)}
-    <div class="card flush bx-mt"><div class="card-head"><h2>Month by month</h2><span class="muted tiny">Gap to each target · click a month</span></div>
-      <div class="scroll-box"><table class="bx-tbl"><thead><tr><th>Month</th><th class="r">Income</th>${TARGET_FAMS.map(([n]) => `<th class="r">${famName(n)}</th>`).join('')}<th class="r">Left</th></tr></thead>
+    <div class="card flush bx-mt"><div class="card-head"><h2>Month by month</h2><span class="muted tiny">Gap to each target${PHONE.matches ? ', in €' : ''} · ${TAP} a month</span></div>
+      <div class="scroll-box"><table class="bx-tbl"><thead><tr><th>Month</th><th class="r">Income</th>${TARGET_FAMS.map(([n]) => `<th class="r">${n === 'Saving' && PHONE.matches ? 'Saving' : famName(n)}</th>`).join('')}<th class="r">Left</th></tr></thead>
       <tbody>${ms.map(m => `<tr data-go="${m.month}" tabindex="0"><td>${MONTHS[+m.month.slice(5) - 1]}</td><td class="r">${eur(m.income)}</td>${TARGET_FAMS.map(([n, keys]) => { const v = famVal(m, keys), g = gapOf(n, v, m.income * T[n]);
-        return `<td class="r ${g.bad ? 'neg' : 'pos'}" title="${n}: ${eur(v)} for a target of ${eur(m.income * T[n])}">${Math.abs(g.d) < 0.5 ? '=' : signed(g.d)}</td>`; }).join('')}<td class="r ${m.left < 0 ? 'neg' : 'pos'}" title="${m.carry < -0.5 ? `After last month’s deficit of ${eur(-m.carry)}` : ''}">${signed(m.left)}</td></tr>`).join('')}</tbody></table></div></div>`}`;
+        return `<td class="r ${g.bad ? 'neg' : 'pos'}" title="${n}: ${eur(v)} for a target of ${eur(m.income * T[n])}">${Math.abs(g.d) < 0.5 ? '=' : gap(g.d)}</td>`; }).join('')}<td class="r ${m.left < 0 ? 'neg' : 'pos'}" title="${m.carry < -0.5 ? `After last month’s deficit of ${eur(-m.carry)}` : ''}">${gap(m.left)}</td></tr>`).join('')}</tbody></table></div></div>`}`;
   const tv = view.querySelector('.tv canvas'); if (tv) walker(tv);
   bindToggle();
   view.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { budgetYearSel = year + +b.dataset.y; render(); });
@@ -2090,7 +2057,7 @@ routes.patrimoine = async function patrimoine() {
     const score = parts.length ? Math.round(parts.reduce((t, p) => t + p.v, 0) / parts.length * 100) : null, tone = score >= 70 ? 'pos' : score >= 45 ? 'warn' : 'neg';
     const box = $('#health'); if (box) { if (score == null) box.remove(); else {
       const n = 24, arc = Array.from({ length: n }, (_, i) => { const t = Math.PI * (1 + i / (n - 1)), c = Math.cos(t), s2 = Math.sin(t); return `<line x1="${(100 + 64 * c).toFixed(1)}" y1="${(96 + 64 * s2).toFixed(1)}" x2="${(100 + 84 * c).toFixed(1)}" y2="${(96 + 84 * s2).toFixed(1)}" class="${i < Math.round(score / 100 * n) ? 'f' : ''}"/>`; }).join('');
-      box.innerHTML = `<div class="card-head"><h2>Financial health</h2><span class="muted tiny">Click the gauge for the details</span></div>
+      box.innerHTML = `<div class="card-head"><h2>Financial health</h2><span class="muted tiny">${TAP === 'tap' ? 'Tap' : 'Click'} the gauge for the details</span></div>
         <button class="hs-g ${tone}" type="button" aria-expanded="false"><svg viewBox="0 0 200 104" aria-hidden="true">${arc}</svg><b>${score}</b><span>out of 100</span></button>
         <div class="hs-l" hidden>${parts.map(p => `<div title="${esc(p.why)}"><span>${p.n}</span><i><u style="width:${(p.v * 100).toFixed(0)}%" class="${p.v >= 0.7 ? 'pos' : p.v >= 0.45 ? 'warn' : 'neg'}"></u></i><b>${Math.round(p.v * 25)}/25</b><small class="muted">${esc(p.why)}</small></div>`).join('')}</div>`;
       const g = box.querySelector('.hs-g'), l = box.querySelector('.hs-l'); g.onclick = () => { l.hidden = !l.hidden; g.setAttribute('aria-expanded', String(!l.hidden)); }; } } }
@@ -2107,7 +2074,7 @@ routes.patrimoine = async function patrimoine() {
     const less = Math.max(0, sum(a) - sum(b)), start = month, far = e0, len = far ? Math.max(1, monthsTo(start, far)) : 1, x = m => Math.min(1, Math.max(0, monthsTo(start, m)) / len) * 100; // fixed scale: the bars shorten when the extra grows
     $('#gl-sum').innerHTML = !e0 ? '<span class="muted">Add the monthly payments</span>' : `<b title="Last loan paid off. Debts without a payment are left out.">${fmonth(e1)}</b>${won > 0 ? `<span class="nw-pill up">−${won} months</span>` : ''}<span class="${on ? 'pos' : 'muted'}" title="Estimate${on ? ', compared with no extra' : ''}">${on ? `−${eur(less)} interest` : `${eur(sum(a))} interest left`}</span>`;
     const years = []; if (far) for (let y = +start.slice(0, 4) + 1; y <= +far.slice(0, 4); y++) if (x(y + '-01') < 97) years.push(y);
-    const step = Math.ceil(years.length / (PHONE.matches ? 3 : 7)), rows = a.map((l, i) => ({ l, b: b[i] })).sort((p, q) => (p.l.end || '9999').localeCompare(q.l.end || '9999') || q.l.rate - p.l.rate);
+    const step = Math.ceil(years.length / Math.max(2, Math.floor(($('#gl-tab').clientWidth - 160) / 46))), rows = a.map((l, i) => ({ l, b: b[i] })).sort((p, q) => (p.l.end || '9999').localeCompare(q.l.end || '9999') || q.l.rate - p.l.rate);
     $('#gl-tab').innerHTML = `<div class="gl-t">${rows.map(({ l, b: k }, i) => { const end = on ? k.end : l.end, gain = on && l.end && k.end ? monthsTo(k.end, l.end) : 0;
       return `<div class="gl-r" data-i="${i}"><span>${esc(l.label)}</span><div class="gl-tr">${years.map(y => `<u style="left:${x(y + '-01').toFixed(2)}%"></u>`).join('')}${gain > 0 ? `<i class="won" style="left:${x(k.end).toFixed(2)}%;width:${(x(l.end) - x(k.end)).toFixed(2)}%"></i>` : ''}${end ? `<i class="${l.end ? '' : 'plan'}" style="width:${Math.max(1, x(end)).toFixed(2)}%"></i>` : ''}</div><b>${end ? fmonth(end) : '<span class="muted">' + (l.pay ? 'never' : 'no date') + '</span>'}${gain > 0 ? `<small class="pos">−${gain} mo</small>` : ''}</b></div>`; }).join('')}
       <div class="gl-r gl-ax"><span></span><div class="gl-tr">${years.map((y, i) => i % step ? '' : `<em style="left:${x(y + '-01').toFixed(2)}%">${y}</em>`).join('')}</div><b></b></div></div>`;
@@ -2308,13 +2275,13 @@ routes.plus500 = async function plus500() {
     <div class="grid g3">
       <div class="card tile"><div class="label">Cumulative net result</div><div class="value ${cls(total)}">${signed(total)}</div></div>
       <div class="card tile"><div class="label">Positions</div><div class="value">${nf0.format(n)}</div></div>
-      <div class="card tile"><div class="label">Win rate</div><div class="value">${pct(n ? wins / n : null, 0)}</div></div>
+      <div class="card tile"><div class="label">Win rate</div><div class="value">${share(wins, n)}</div></div>
     </div>
     <div class="card" style="margin-top:30px"><h2>Net result by month</h2><div id="p5m"></div></div>
-    <div class="card flush" style="margin-top:30px"><h2>By instrument</h2><div class="table-wrap"><table>
+    <div class="card flush" style="margin-top:30px"><h2>By instrument</h2><div class="table-wrap"><table class="p5-i">
       <thead><tr><th>Instrument</th><th class="r">Positions</th><th class="r">Winners</th><th class="r">Net</th><th class="r">Average</th><th class="r">Overnight</th><th class="r">Avg duration</th></tr></thead>
-      <tbody>${p.byInstrument.map(r => `<tr><td>${esc(r.instrument)}</td><td class="r">${r.n}</td><td class="r">${pct(r.wins / r.n, 0)}</td><td class="r ${cls(r.net)}">${signed(r.net, 2)}</td><td class="r">${signed(r.avg, 2)}</td><td class="r">${eur(r.overnight, 2)}</td><td class="r">${num(r.hours, 1)} h</td></tr>`).join('')}</tbody></table></div></div>
-    <div class="card flush" style="margin-top:30px"><h2>Latest positions</h2><div class="table-wrap"><table>
+      <tbody>${p.byInstrument.map(r => `<tr><td>${esc(r.instrument)}</td><td class="r">${r.n}</td><td class="r">${share(r.wins, r.n)}</td><td class="r ${cls(r.net)}">${signed(r.net, 2)}</td><td class="r">${signed(r.avg, 2)}</td><td class="r">${eur(r.overnight, 2)}</td><td class="r">${num(r.hours, 1)} h</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card flush" style="margin-top:30px"><h2>Latest positions</h2><div class="table-wrap"><table class="p5-l">
       <thead><tr><th>Closed</th><th>Instrument</th><th>Side</th><th class="r">Qty</th><th class="r">Open</th><th class="r">Close</th><th class="r">Net</th><th>Reason</th></tr></thead>
       <tbody>${p.recent.map(r => `<tr><td>${esc(r.close_time.slice(0, 16))}</td><td>${esc(r.instrument)}</td><td>${esc(r.side)}</td><td class="r">${num(r.qty, 2)}</td><td class="r">${px(r.open_rate)}</td><td class="r">${px(r.close_rate)}</td><td class="r ${cls(r.net)}">${signed(r.net, 2)}</td><td class="muted">${esc(r.close_reason || '')}</td></tr>`).join('')}</tbody></table></div></div>`;
   const draw = () => barChart($('#p5m'), { x: p.byMonth.map(m => m.month + '-01'), values: p.byMonth.map(m => m.net), title: (_, i) => fmonth(p.byMonth[i].month), extra: i => tipLine('', 'Positions', p.byMonth[i].n) });
@@ -2597,7 +2564,7 @@ routes.performance = async function performance() {
 
   const drawMonths = () => { if (d.months.some(r => r.real == null)) { $('#pf-m').innerHTML = '<div class="empty">Restart Ledger to see the monthly results</div>'; return; }
     const l = d.months.filter(r => r.month.startsWith(monthYear));
-    $('#pf-m').innerHTML = `<div class="mb-head"><div class="legend"><span><i style="background:var(--pos-fill)"></i>Gain</span><span><i style="background:var(--neg-fill)"></i>Loss</span><span><i style="background:var(--lime)"></i>Realised P/L</span></div></div>${monthBars(d.months, monthYear, { val: r => r.real, tick: r => r.realised, fmt: v => signed(v) })}`;
+    $('#pf-m').innerHTML = `<div class="mb-head"><div class="legend"><span><i style="background:var(--pos-fill)"></i>Gain</span><span><i style="background:var(--neg-fill)"></i>Loss</span><span><i style="background:var(--lime)"></i>Realised P/L</span>${PHONE.matches ? '<span>in €</span>' : ''}</div></div>${monthBars(d.months, monthYear, { val: r => r.real, tick: r => r.realised, fmt: v => !PHONE.matches ? signed(v) : `${v < 0 ? '−' : ''}${Math.abs(v) >= 999.5 ? num(Math.abs(v) / 1000, 1) + 'k' : Math.round(Math.abs(v))}` })}`;
   };
   drawMonths();
   const lt = $('#pf-lt .lt-f'); if (lt) onWidth(lt, () => threadFace(lt.firstElementChild, lt.clientWidth, lt.clientHeight, d.light.n, d.light.dark));
@@ -2625,7 +2592,7 @@ routes.performance = async function performance() {
     lineChart($('#pf-z'), { x: s.map(r => r.date), height: 240, fmt: v => pct(v, 0), series: [{ name: 'Unrealised / equity', color: 'var(--s2)', values: s.map(r => r.zShare),
       levels: [{ price: d.alertWarn, color: 'var(--warn)', title: 'Warn' }, { price: d.alertCrit, color: 'var(--neg-fill)', title: 'Critical' }] }] }); };
   const drawInst = async () => { const p = await dataFor(perfRanges.inst), li = p.instruments, max = Math.max(1, ...li.map(i => Math.abs(i.pl)));
-    $('#pf-inst').innerHTML = (li.length ? `<div class="in-list">${li.map((i, n) => `<div class="in-row" title="${esc(i.instrument)}: ${signed(i.pl, 2)}"><span class="in-n">${n + 1}</span><div class="in-t"><b>${esc(i.instrument)}</b><div><span class="in-tag" style="--w:${(i.wins / i.n * 100).toFixed(0)}%">${pct(i.wins / i.n, 0)} won</span><span class="muted tiny">${i.n} position${i.n === 1 ? '' : 's'}</span></div></div><span class="in-v ${cls(i.pl)}" style="--k:${(0.12 + Math.abs(i.pl) / max * 0.4).toFixed(2)}">${i.pl < 0 ? '−' : '+'}${shortNum(Math.abs(i.pl))}</span></div>`).join('')}</div>` : '<div class="empty">No closed positions in this range</div>'); };
+    $('#pf-inst').innerHTML = (li.length ? `<div class="in-list">${li.map((i, n) => `<div class="in-row" title="${esc(i.instrument)}: ${signed(i.pl, 2)}"><span class="in-n">${n + 1}</span><div class="in-t"><b>${esc(i.instrument)}</b><div><span class="in-tag" style="--w:${(i.wins / i.n * 100).toFixed(0)}%">${share(i.wins, i.n)} won</span><span class="muted tiny">${i.n}<em class="in-w"> position${i.n === 1 ? '' : 's'}</em></span></div></div><span class="in-v ${cls(i.pl)}" style="--k:${(0.12 + Math.abs(i.pl) / max * 0.4).toFixed(2)}">${i.pl < 0 ? '−' : '+'}${shortNum(Math.abs(i.pl))}</span></div>`).join('')}</div>` : '<div class="empty">No closed positions in this range</div>'); };
   // P/L by weekday: one pill per day, gains filled from the top, losses hatched under; the best day labelled
   const drawWd = async () => { const r = rangeOf(perfRanges.wd, restart), rows = ov.series.filter(x => x.date >= r.from && x.date <= r.to && x.pl);
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(name => ({ name, up: 0, down: 0, n: 0 }));
@@ -2705,7 +2672,7 @@ routes.outlook = async function outlook() {
       <div class="checks"${s.date < old ? ' style="opacity:.5"' : ''}>${(s.payload?.checks || []).filter(c => !/^(margin used|stress test)$/i.test(c.label)).map(c => `<div class="check" title="${esc(c.rule || '')}"><b>${esc(c.label)}</b><span class="badge ${c.light}">${esc(c.value)}</span></div>`).join('')}</div>
       </div>`).join('') : '<div class="card empty" style="margin-bottom:16px">No strategy reading saved.</div>'}
     <div class="card"><h2 title="Medium and high impact">Economic calendar</h2>
-      ${Object.keys(days).length ? Object.entries(days).map(([d, evs]) => `<h2 class="muted" style="margin:14px 0 6px;font-size:13px">${esc(d)}</h2><table><tbody>${evs.map(e => `<tr><td style="width:60px">${new Date(e.ts * 1000).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}</td><td style="width:50px"><b>${esc(e.country)}</b></td><td>${esc(e.title)}</td><td><span class="badge ${e.impact === 'High' ? 'nogo' : 'wait'}">${esc(e.impact)}</span></td><td class="r muted">fcst ${esc(e.forecast || '–')} · prev ${esc(e.previous || '–')}</td></tr>`).join('')}</tbody></table>`).join('') : '<div class="empty">No upcoming events saved. Click “Refresh calendar”.</div>'}</div>`;
+      ${Object.keys(days).length ? Object.entries(days).map(([d, evs]) => `<h2 class="muted" style="margin:14px 0 6px;font-size:13px">${esc(d)}</h2><table><tbody>${evs.map(e => `<tr><td style="width:60px">${new Date(e.ts * 1000).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}</td><td style="width:50px"><b>${esc(e.country)}</b></td><td>${esc(e.title)}</td><td><span class="badge ${e.impact === 'High' ? 'nogo' : 'wait'}">${esc(e.impact)}</span></td><td class="r muted">fcst ${esc(e.forecast || '–')} · prev ${esc(e.previous || '–')}</td></tr>`).join('')}</tbody></table>`).join('') : `<div class="empty">No upcoming events saved. ${TAP === 'tap' ? 'Tap' : 'Click'} “Refresh calendar”.</div>`}</div>`;
   bindAnalysisButtons();
 };
 

@@ -423,7 +423,8 @@ function budgetMonth(month) {
     .filter(c => c.n || c.avg).sort((a, b) => b.total - a.total || (b.avg || 0) - (a.avg || 0));
   const income = round(-total(of(entries, 'income'))), expenses = round(total(exp)), moved = of(entries, 'transfer');
   const pace = Array.from({ length: days }, (_, n) => ({ date: month + '-' + String(n + 1).padStart(2, '0'), spent: n < day ? round(total(exp.filter(e => upTo(e, n + 1)))) : null, avg: avg(e => upTo(e, n + 1 === days ? 31 : n + 1)) }));
-  const joint = entries.filter(e => e.full != null), plan = planFor(income);
+  const joint = entries.filter(e => e.full != null), // the plan follows the real income: money borrowed or capital taken back from trading does not raise the budget
+    plan = planFor(budgetFlow(+month.slice(0, 4)).months.find(m => m.month === month)?.income ?? income);
   // what the bank accounts allow until the end of the month: cash today less the Amex bill still to be paid this month
   const live = isNow ? liveBalances() : null, bill = live && amexBills().bills.find(b => b.due.slice(0, 7) === month);
   const limit = live ? { cash: round(live.total), amex: bill?.amount || 0, due: bill?.due || null, left: round(live.total - (bill?.amount || 0)) } : null;

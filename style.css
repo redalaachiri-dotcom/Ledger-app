@@ -1608,6 +1608,21 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 @media (max-width: 760px) { .tv svg { padding: 0; } .tv text { font-size: 12px; } .tv text.v { font-size: 12.5px; } .tv-a { max-width: none; grid-template-columns: 170px minmax(0, 1fr); gap: 0; } }
 @media (max-width: 375px) { .tv-t b { font-size: 34px; } }
 
+/* quality pass: same rounded corners everywhere, no text broken in two, tables that show the P/L first on a phone */
+.strip, .mk-cards { border-radius: 18px; overflow: hidden; } .ladder, .ld-plan { border-radius: 12px; } .mk-cards { border-width: 1px; } .card.mk { margin: 0 -1px -1px 0; }
+.seg button, .in-tag, .in-t .muted { white-space: nowrap; } .in-t { min-width: 0; } .in-w { font-style: normal; } @media (min-width: 1000px) and (max-width: 1700px) { .in-w { display: none; } } .mb-head { gap: 14px 32px; }
+@media (max-width: 760px) {
+  .seg button { position: relative; } .seg button::after { content: ''; position: absolute; inset: -6px -2px; }
+  .j-tbl :is(th, td) { padding-left: 7px !important; padding-right: 7px !important; } .j-tbl :is(th, td):first-child { padding-left: 14px !important; } .j-tbl :is(th, td):nth-child(2) { display: none; } .j-tbl td:first-child .tiny { display: block; }
+  .p5-i :is(th, td), .p5-l :is(th, td) { padding-left: 7px !important; padding-right: 7px !important; } .p5-i :is(th, td):first-child, .p5-l :is(th, td):first-child { padding-left: 14px !important; } .p5-l :is(th, td):is(:nth-child(n+3):nth-child(-n+6)) { display: none; }
+  .bx-tbl th, .bx-tbl td { padding: 9px 3px; font-size: 11.5px; letter-spacing: -.02em; } .bx-tbl :is(th, td):first-child { padding-left: 12px; } .bx-tbl :is(th, td):last-child { padding-right: 12px; }
+  .bx-fn small { white-space: normal; } .ov-hero .fig { margin-top: -56px; position: relative; } .mb-p b { font-size: 11px; }
+}
+@media (max-width: 760px) { .bx-tbl th, .bx-tbl td { padding: 9px 2px; font-size: 11px !important; } .bx-tbl :is(th, td):first-child { padding-left: 10px; } .bx-tbl :is(th, td):last-child { padding-right: 10px; } }
+@media (max-width: 375px) { .in-w { display: none; } .j-tbl, .p5-l { font-size: 12px; } .j-tbl .tiny, .p5-l :is(th, td) { font-size: 11px !important; letter-spacing: -.02em; } .j-tbl :is(th, td), .p5-l :is(th, td) { padding-left: 4px !important; padding-right: 4px !important; } .mb-p b { font-size: 10px; } }
+.bx-bar i > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 375px) { .p5-l :is(th, td):first-child { white-space: normal; width: 84px; } }
+
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
 .su { max-width: 460px; margin: 24px auto; display: grid; gap: 18px; } .su .form { display: grid; gap: 18px; } .su input { width: 100%; } .su input, .su button { font-size: 16px; }
