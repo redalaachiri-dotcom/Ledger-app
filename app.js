@@ -1640,6 +1640,88 @@ if (!window.bxTip) { window.bxTip = true; const tip = document.createElement('di
   document.addEventListener('click', e => { const el = e.target.closest?.('[data-tip]'); if (!el) { tip.hidden = true; return; } show(el, e.clientX, e.clientY); clearTimeout(tip.t); tip.t = setTimeout(() => tip.hidden = true, 2500); });
   addEventListener('scroll', () => tip.hidden = true, { passive: true }); }
 
+// ---- the traveller: what the year's trips cost, month after month
+function travelCard(year, ms, inc) {
+  const v = Array.from({ length: 12 }, (_, i) => ms.find(m => +m.month.slice(5) === i + 1)?.cats.Trip || 0), tot = v.reduce((a, x) => a + x, 0), max = Math.max(...v); if (tot < 1) return '';
+  const ph = PHONE.matches, W = ph ? 351 : 720, H = ph ? 122 : 230, k = ph ? 1 : 1.7, pt = v.map((_, i) => [22 * k + i * (W - 44 * k) / 11, H * 0.5 + Math.sin(i * 0.95 + 0.4) * H * 0.14]);
+  // amounts of the biggest months, never two side by side
+  const top = v.map((x, i) => [x, i]).sort((a, b) => b[0] - a[0]).reduce((l, [x, i]) => x >= 1 && l.length < 3 && l.every(j => Math.abs(j - i) > 1) ? [...l, i] : l, []);
+  const road = pt.map(([x, y], i) => { if (!i) return `M${x} ${y}`; const [a, b] = pt[i - 1], m = (a + x) / 2; return `C${m} ${b} ${m} ${y} ${x} ${y}`; }).join('');
+  return `<section class="card tv"><div class="tv-a"><canvas width="600" height="1120" role="img" aria-label="A traveller with a bag and a rolled map"></canvas><div class="tv-t"><span>Travel in ${year}</span><b>${eur(tot)}</b>${inc > 0 ? `<span>${pct(tot / inc, 0)} of the year’s income</span>` : ''}<hr><b>${eur(tot / ms.length)}</b><span>a month to set aside for a year like this</span></div></div>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Travel month by month"><path d="${road}"/>${pt.map(([x, y], i) => { const on = v[i] >= 1, r = k * (on ? 4 + Math.sqrt(v[i] / max) * 10 : 2.6);
+      return `<circle class="${on ? 'on' : ''}" cx="${x}" cy="${y}" r="${r}"/>${top.includes(i) ? `<text class="v" x="${Math.max(24 * k, Math.min(W - 24 * k, x))}" y="${y - r - 7}">${eur(v[i])}</text>` : ''}<text class="${on ? 'on' : ''}" x="${x}" y="${H - 10}">${ph ? MONTHS[i][0] : MONTHS[i]}</text><rect x="${x - W / 24}" width="${W / 12}" height="${H}" data-tip="${MONTHS[i]} ${year}: ${on ? eur(v[i]) : v[i] <= -1 ? `${eur(-v[i])} refunded` : 'no trip'}"/>`; }).join('')}</svg></section>`;
+}
+// the traveller, drawn on a 600 x 1120 canvas (300 x 560 units)
+function walker(cv) {
+  const g = cv.getContext('2d'), K = cv.width / 300; g.scale(K, K);
+  let sd = 7, p; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647, rr = (a, b) => a + R() * (b - a);
+  const P = (d, f) => { const p = new Path2D(d); if (f) { g.fillStyle = f; g.fill(p); } return p; };
+  const L = (x1, y1, x2, y2, c) => { const q = g.createLinearGradient(x1, y1, x2, y2); c.forEach((k, i) => q.addColorStop(i / (c.length - 1), k)); return q; };
+  // cloth: short woven strokes, lit from the left, inside a shape
+  const cloth = (p, box, n, lit, a0 = 1.45, len = 5) => { g.save(); g.clip(p); g.lineWidth = .8; const [x0, y0, x1, y1] = box;
+    for (let i = 0; i < n; i++) { const x = rr(x0, x1), y = rr(y0, y1), u = (x - x0) / (x1 - x0), v = Math.max(0, Math.min(1, lit(u, (y - y0) / (y1 - y0)) + rr(-.22, .22))), a = a0 + (R() > .5 ? 1.5 : 0) + rr(-.3, .3), l = rr(2, len);
+      g.strokeStyle = `rgba(${40 + v * 135 | 0},${82 + v * 135 | 0},${120 + v * 118 | 0},.5)`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } g.restore(); };
+  const stitch = (d, c = 'rgba(214,232,244,.55)', w = 1) => { g.save(); g.setLineDash([3, 3]); g.strokeStyle = c; g.lineWidth = w; g.stroke(new Path2D(d)); g.restore(); };
+  // soft shadow: Safari has no canvas blur, so the shape is drawn far outside and only its shadow falls here
+  const soft = (d, blur, c) => { g.shadowColor = c; g.shadowBlur = blur * 2 * K; g.shadowOffsetX = 2000 * K; g.translate(-2000, 0); P(d, '#000'); };
+  const shade = (p, d, blur, c) => { g.save(); g.clip(p); soft(d, blur, c); g.restore(); };
+  g.lineCap = g.lineJoin = 'round';
+  // ground shadow
+  g.save(); soft('M45 546a120 10 0 1 0 240 0a120 10 0 1 0 -240 0', 9, 'rgba(0,6,14,.75)'); g.restore();
+  // ---- backpack and bedroll
+  p = P('M176 214C214 200 246 208 250 236L258 392C258 420 226 428 196 420L176 404Z', L(176, 0, 258, 0, ['#16405f', '#2f6a90', '#123450'])); cloth(p, [176, 205, 260, 425], 1500, (u, v) => .5 - Math.abs(u - .55) * .7 - v * .12);
+  shade(p, 'M170 200H200V430H170Z', 8, 'rgba(2,14,26,.8)');
+  p = P('M200 252L246 250L248 296L202 298Z', L(200, 250, 248, 298, ['#7a5a34', '#4e3820'])); stitch('M203 255L243 253L245 293L205 295Z', 'rgba(255,226,170,.6)');
+  p = P('M196 330C214 322 240 322 252 330L254 398C240 414 208 414 196 400Z', L(196, 0, 254, 0, ['#1f5274', '#3a7aa0', '#194461'])); cloth(p, [194, 322, 256, 412], 700, u => .62 - Math.abs(u - .5) * .8); stitch('M200 336V396M250 336V394');
+  P('M194 326C212 318 242 318 254 327L254 350C238 358 210 358 195 350Z', L(0, 318, 0, 358, ['#94703f', '#5e4427'])); stitch('M198 346C212 353 238 353 251 346', 'rgba(255,226,170,.6)'); P('M221 346h8v22h-8z', '#6b4d2b'); g.strokeStyle = '#f4d77a'; g.lineWidth = 2; g.strokeRect(219, 357, 12, 9);
+  p = P('M168 172C190 152 236 150 250 170C264 192 256 222 232 226C206 230 180 222 170 204Z', L(170, 150, 250, 228, ['#4f87ab', '#255674', '#0f3049'])); cloth(p, [166, 150, 262, 230], 1100, (u, v) => .72 - v * .6);
+  g.lineWidth = 3; for (let i = 0; i < 5; i++) { g.strokeStyle = i % 2 ? '#0e2f48' : '#7db0cf'; g.beginPath(); g.ellipse(228, 189, 31 - i * 6, 34 - i * 6.6, .15, 0, 7); g.stroke(); } P('M223 186a5 6 0 1 0 10 1a5 6 0 1 0 -10 -1', '#04121f');
+  // charms hanging from the bag
+  for (const [x, y, l, k] of [[258, 250, 96, 1], [266, 262, 142, 1.15], [274, 256, 70, .85]]) { g.strokeStyle = '#b08d57'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(250, 238); g.quadraticCurveTo(x + 4, y, x, y + l); g.stroke();
+    const b = (yy, r, c) => { const q = g.createRadialGradient(x - r * .4, yy - r * .4, .5, x, yy, r); q.addColorStop(0, '#fff6da'); q.addColorStop(.4, c); q.addColorStop(1, '#4a3513'); g.fillStyle = q; g.beginPath(); g.arc(x, yy, r, 0, 7); g.fill(); }; b(y + l, 4 * k, '#9cc7e0'); b(y + l + 10 * k, 8 * k, '#f4d77a'); b(y + l + 21 * k, 4 * k, '#d79a45'); }
+  // ---- legs and boots
+  P('M110 470L128 470L126 520L112 520Z', '#0c2a40'); P('M146 470L164 470L163 522L149 522Z', '#0f3049');
+  for (const [x, y, s] of [[92, 0, 1], [128, 3, 1.08]]) { g.save(); g.translate(x, 502 + y); g.scale(s, s);
+    p = P('M18 -6C28 -10 38 -8 41 -4L43 24C46 34 44 40 42 41L-8 41C-16 36 -14 20 0 17C10 15 17 10 18 -6Z', L(-10, 0, 45, 40, ['#b98a50', '#7c5a32', '#3c2a17'])); g.strokeStyle = '#2a1c0e'; g.lineWidth = 1; g.stroke(p); P('M-13 37H45C47 43 45 45 43 45H-10C-14 45 -15 41 -13 37Z', '#2c1e10');
+    g.strokeStyle = 'rgba(255,226,170,.75)'; g.lineWidth = 1.3; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(13 + i * 2.2 - 3, 14 - i * 5.4); g.lineTo(24 + i, 11 - i * 5.4); g.stroke(); } stitch('M2 21C10 22 14 28 13 36', 'rgba(255,226,170,.55)'); g.restore(); }
+  // ---- far arm, coat
+  p = P('M92 196C78 226 66 280 58 336L84 344L104 260Z', L(58, 0, 104, 0, ['#2b5f82', '#143a56'])); cloth(p, [56, 196, 106, 346], 800, u => .42 - u * .3);
+  p = P('M96 176C118 160 158 160 176 182C188 220 194 300 204 380L214 484C176 498 112 498 70 486C74 420 80 330 86 260Z', L(70, 0, 214, 0, ['#3d7698', '#2f6789', '#1d4e6e', '#0f334d']));
+  cloth(p, [68, 162, 216, 498], 7500, (u, v) => .74 - Math.abs(u - .3) * .8 - v * .1);
+  shade(p, 'M196 180L222 180V500H190Z', 12, 'rgba(1,12,24,.75)'); shade(p, 'M66 470H220V505H66Z', 9, 'rgba(1,12,24,.6)');
+  shade(p, 'M121 230L126 230L129 498L113 498Z', 2.5, 'rgba(1,12,24,.75)'); g.strokeStyle = 'rgba(190,222,240,.35)'; g.lineWidth = 1.2; g.stroke(new Path2D('M119 226L111 492')); stitch('M72 478C112 490 176 490 212 476');
+  for (const y of [268, 322, 376]) { P(`M139 ${y}a8 8 0 1 0 .1 0`, '#3f2b14'); P(`M139 ${y + 1}a6.6 6.6 0 1 0 .1 0`, L(132, y, 146, y + 14, ['#e0b56d', '#7d5a2c'])); g.fillStyle = '#23170a'; for (const [a, b] of [[-2, 5], [2, 5], [-2, 9], [2, 9]]) { g.beginPath(); g.arc(139 + a, y + 1 + b - .5, 1, 0, 7); g.fill(); } }
+  // strap and purse
+  g.strokeStyle = '#3a2814'; g.lineWidth = 10; g.stroke(new Path2D('M108 206C132 236 160 268 184 306')); g.strokeStyle = '#94703f'; g.lineWidth = 7.5; g.stroke(new Path2D('M108 206C132 236 160 268 184 306')); stitch('M108 206C132 236 160 268 184 306', 'rgba(255,226,170,.6)');
+  g.strokeStyle = '#b08d57'; g.lineWidth = 1.6; g.stroke(new Path2D('M108 206C98 236 94 262 92 288')); p = P('M92 286C108 286 114 304 112 318C110 334 78 334 75 316C73 300 80 286 92 286Z', L(74, 286, 112, 334, ['#c79a5b', '#6e4f2a'])); stitch('M77 306C88 312 102 312 111 306', 'rgba(255,240,205,.75)');
+  // rolled map under the far arm
+  p = P('M34 318L76 316L72 474C60 480 38 480 28 474Z', L(28, 0, 76, 0, ['#d9bd84', '#ffe9b8', '#d8b878', '#8a6a3a'])); g.save(); g.clip(p); g.strokeStyle = 'rgba(90,58,20,.6)'; g.lineWidth = .9;
+  for (let i = 0; i < 7; i++) { let x = rr(30, 60), y = 326 + i * 21; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 9; k++) g.lineTo(x += rr(-3, 7), y += rr(-5, 6)); g.stroke(); } g.setLineDash([3, 3]); g.strokeStyle = '#c23b34'; g.lineWidth = 1.6; g.stroke(new Path2D('M40 460C70 430 30 410 56 384C74 364 40 352 58 334')); g.restore(); P('M55 318a21 4 0 1 0 .1 0', '#8a6a3a'); g.fillStyle = '#ffe9b8'; g.beginPath(); g.ellipse(55, 317, 20.5, 4.4, -.04, 0, 7); g.fill(); g.strokeStyle = '#8a6a3a'; g.lineWidth = 1; for (const k of [15, 9, 4]) { g.beginPath(); g.ellipse(55, 317, k, k / 4.6, -.04, 0, 7); g.stroke(); }
+  P('M46 384C38 384 28 386 27 391C27 397 36 397 46 396C48 392 48 388 46 384Z', '#a8703f'); g.strokeStyle = '#5b3717'; g.lineWidth = 1; g.stroke(new Path2D('M28 389H44M28 393H44'));
+  // near arm
+  p = P('M158 186C184 180 194 214 196 252C200 300 202 330 200 362L164 366C158 320 152 260 150 220Z', L(150, 0, 202, 0, ['#2f6789', '#4c88ab', '#1a4a69'])); cloth(p, [148, 184, 204, 368], 2300, u => .78 - Math.abs(u - .42) * 1.05); shade(p, 'M190 190H210V370H194Z', 6, 'rgba(1,12,24,.6)'); g.strokeStyle = 'rgba(3,18,32,.8)'; g.lineWidth = 1.6; g.stroke(new Path2D('M150 222C152 262 158 320 164 366')); stitch('M166 350L199 346');
+  P('M172 364L194 362C197 380 193 396 186 398C176 398 171 382 172 364Z', L(172, 362, 194, 398, ['#c98a55', '#7a4a26'])); g.strokeStyle = '#5b3717'; g.stroke(new Path2D('M180 376L181 396M187 375L188 396'));
+  // ---- collar behind the head
+  p = P('M92 150C84 172 88 190 104 200C128 212 160 206 178 190C186 176 182 150 174 142C150 160 118 166 92 150Z', L(88, 140, 182, 206, ['#5e97b9', '#2f6789', '#143a56'])); cloth(p, [86, 140, 186, 208], 1500, (u, v) => .82 - u * .5 - v * .1); g.strokeStyle = 'rgba(200,228,244,.4)'; g.lineWidth = 1.6; g.stroke(new Path2D('M92 150C118 166 150 160 174 142'));
+  // ---- head, tilted
+  g.save(); g.translate(134, 108); g.rotate(-.13);
+  const strand = (x, y, a, l, w, c, curl) => { g.strokeStyle = c; g.lineWidth = w; const b = a + curl, x1 = x + Math.cos(a) * l * .55, y1 = y + Math.sin(a) * l * .55; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x1, y1, x1 + Math.cos(b) * l * .35, y1 + Math.sin(b) * l * .35, x1 + Math.cos(b + curl) * l * .5, y1 + Math.sin(b + curl) * l * .5); g.stroke(); };
+  const tint = v => `rgba(${120 + v * 125 | 0},${155 + v * 95 | 0},${180 + v * 72 | 0},${.45 + v * .45})`;
+  for (let i = 0; i < 620; i++) { const a = rr(Math.PI * .93, Math.PI * 2.07), k = i / 620; strand(Math.cos(a) * rr(16, 34), -10 + Math.sin(a) * rr(16, 32), a + rr(-.35, .35), rr(28, 72) * (1 - k * .25), rr(.5, 1.3), tint(k * .7 + R() * .3), rr(-.8, .8)); }
+  for (const s of [-1, 1]) { P(`M${s * 34} -2C${s * 50} -10 ${s * 52} 14 ${s * 40} 20C${s * 34} 22 ${s * 32} 14 ${s * 32} 8Z`, L(-50, 0, 50, 0, ['#d99a68', '#a86a3e'])); g.strokeStyle = '#6b3d1f'; g.lineWidth = 1.2; g.stroke(new Path2D(`M${s * 38} 3C${s * 45} 0 ${s * 45} 10 ${s * 39} 14`)); }
+  p = P('M-34 -8C-34 -36 34 -36 35 -8C37 14 30 34 0 36C-30 34 -37 14 -34 -8Z', L(-34, -30, 36, 34, ['#eab586', '#cf8f5e', '#8a5430']));
+  g.strokeStyle = 'rgba(90,48,22,.55)'; g.lineWidth = 1; for (const d of ['M-22 -23C-8 -28 8 -28 22 -22', 'M-19 -18C-7 -22 7 -22 19 -17', 'M-31 8L-25 10M-31 13L-25 13M-30 18L-25 16', 'M31 8L25 10M31 13L25 13M30 18L25 16']) g.stroke(new Path2D(d));
+  for (const s of [-1, 1]) { const x = s * 17; g.fillStyle = 'rgba(80,38,16,.45)'; g.beginPath(); g.ellipse(x, 1, 11, 9, 0, 0, 7); g.fill(); g.fillStyle = '#fff6e4'; g.beginPath(); g.ellipse(x, 1, 8, 5.6, 0, 0, 7); g.fill(); g.fillStyle = '#4b7ea1'; g.beginPath(); g.arc(x + 1.5, 1, 4.1, 0, 7); g.fill(); g.fillStyle = '#06121d'; g.beginPath(); g.arc(x + 1.5, 1, 2.1, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x + 3, -.8, 1.1, 0, 7); g.fill();
+    P(`M${x - 10} 0C${x - 6} -9 ${x + 6} -9 ${x + 10} 0C${x + 5} -4 ${x - 5} -4 ${x - 10} 0Z`, '#d09463'); g.strokeStyle = 'rgba(80,38,16,.8)'; g.lineWidth = 1.2; g.stroke(new Path2D(`M${x - 9} 0C${x - 5} -4 ${x + 5} -4 ${x + 9} 0M${x - 8} 8C${x - 3} 11 ${x + 3} 11 ${x + 8} 7`));
+    for (let i = 0; i < 34; i++) strand(x + rr(-10, 10), -10 + rr(-2, 2), s > 0 ? rr(-.7, .3) : Math.PI - rr(-.7, .3), rr(6, 13), 1, tint(rr(.5, 1)), rr(-.4, .4)); }
+  // beard then nose
+  for (let i = 0; i < 620; i++) { const k = i / 620, x = rr(-27, 27), a = Math.PI / 2 - x * .008 + rr(-.13, .13); strand(x, 24 + Math.abs(x) * -.28 + rr(-3, 5), a, rr(28, 84) * (1 - Math.abs(x) / 60), rr(.6, 1.4), tint(k * .65 + R() * .35), rr(-.22, .22)); }
+  g.strokeStyle = '#5b2c17'; g.lineWidth = 2; g.stroke(new Path2D('M-9 35C-3 38 5 38 11 33'));
+  for (let i = 0; i < 150; i++) { const s = R() > .5 ? 1 : -1; strand(s * rr(0, 6), 25 + rr(-2, 3), s > 0 ? rr(.1, .6) : Math.PI - rr(.1, .6), rr(14, 30), 1.1, tint(rr(.5, 1)), s * .35); }
+  g.save(); g.shadowColor = 'rgba(50,20,4,.7)'; g.shadowBlur = 3.5 * K; g.shadowOffsetY = 1.5 * K; const q = g.createRadialGradient(-5, 8, 1, 0, 14, 22); q.addColorStop(0, '#ffdcb8'); q.addColorStop(.45, '#e09c6c'); q.addColorStop(1, '#a05c34'); P('M-5 -12C-3 -15 4 -15 6 -12C8 0 18 6 17 17C15 31 -15 31 -16 17C-17 6 -7 0 -5 -12Z', q); g.restore(); g.fillStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.ellipse(-5, 11, 3.4, 5, .4, 0, 7); g.fill();
+  g.restore();
+}
+
 // ---- Year view: the year to date against the targets, then month by month
 async function budgetYearPage() {
   budgetMonthSel = budgetMonthSel || today().slice(0, 7);
@@ -1657,10 +1739,12 @@ async function budgetYearPage() {
         <span class="bx-cum" title="${eur(r.v)} for a target of ${eur(r.tgt)}"><i class="${r.g.bad ? 'bad' : ''}" style="width:${(Math.max(0, r.v) / top * 100).toFixed(1)}%"></i><u style="left:${(r.tgt / top * 100).toFixed(1)}%"></u></span>
         <b>${eur(r.v)}</b><span class="bx-gap ${r.g.bad ? 'bad' : 'ok'}">${r.g.txt}</span></div>`).join('')}
       <p class="muted tiny bx-note">White mark = target (50/30/20: needs 35 + 15, wants 30, saving 20). Saving and investments = personal saving + trading deposits, less what was taken back.</p></div>
+    ${travelCard(year, ms, inc)}
     <div class="card flush bx-mt"><div class="card-head"><h2>Month by month</h2><span class="muted tiny">Gap to each target · click a month</span></div>
       <div class="scroll-box"><table class="bx-tbl"><thead><tr><th>Month</th><th class="r">Income</th>${TARGET_FAMS.map(([n]) => `<th class="r">${famName(n)}</th>`).join('')}<th class="r">Left</th></tr></thead>
       <tbody>${ms.map(m => `<tr data-go="${m.month}" tabindex="0"><td>${MONTHS[+m.month.slice(5) - 1]}</td><td class="r">${eur(m.income)}</td>${TARGET_FAMS.map(([n, keys]) => { const v = famVal(m, keys), g = gapOf(n, v, m.income * T[n]);
         return `<td class="r ${g.bad ? 'neg' : 'pos'}" title="${n}: ${eur(v)} for a target of ${eur(m.income * T[n])}">${Math.abs(g.d) < 0.5 ? '=' : signed(g.d)}</td>`; }).join('')}<td class="r ${m.left < 0 ? 'neg' : 'pos'}" title="${m.carry < -0.5 ? `After last month’s deficit of ${eur(-m.carry)}` : ''}">${signed(m.left)}</td></tr>`).join('')}</tbody></table></div></div>`}`;
+  const tv = view.querySelector('.tv canvas'); if (tv) walker(tv);
   bindToggle();
   view.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { budgetYearSel = year + +b.dataset.y; render(); });
   const go = m => { budgetView = 'month'; budgetMonthSel = m; budgetYearSel = null; budgetFilter = { cat: '', q: '' }; render().then(() => scrollTo(0, 0)); };

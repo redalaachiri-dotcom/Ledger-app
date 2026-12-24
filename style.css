@@ -1598,6 +1598,16 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
   .grp-grid .pos-table button.ph { display: block; padding: 9px 8px; }
 }
 
+/* Budget > Year: the traveller */
+.tv { margin-top: 30px; padding: 0 !important; overflow: hidden; display: grid; grid-template-columns: 420px minmax(0, 1fr); align-items: center; background: radial-gradient(420px 360px at 110px 38%, #1b5c8c, #0a2c4b 62%, #061d34) !important; }
+.tv-a { display: grid; grid-template-columns: 178px minmax(0, 1fr); align-items: center; gap: 16px; padding: 14px 18px 6px 10px; } .tv canvas { display: block; width: 170px; height: 317px; }
+.tv-t { text-align: right; font-size: 14px; line-height: 1.45; color: var(--ink-2); } .tv-t span { display: block; } .tv-t b { display: block; font-size: 40px; line-height: 1.2; font-weight: 400; letter-spacing: -.03em; color: var(--ink); white-space: nowrap; } .tv-t hr { border: 0; height: 1px; margin: 20px 0 14px; background: rgba(126,190,255,.2); } .tv-t hr + b { font-size: 26px; letter-spacing: -.02em; color: var(--lime); }
+.tv svg { display: block; width: 100%; max-width: 860px; margin: 0 auto; padding: 0 18px; } .tv path { fill: none; stroke: #7fb4d8; stroke-width: 1.8; stroke-dasharray: 1 6; stroke-linecap: round; } .tv circle { fill: #0c2f4c; stroke: #7fb4d8; } .tv circle.on { fill: var(--lime); stroke: none; } .tv rect { fill: transparent; }
+.tv text { font-size: 13px; text-anchor: middle; fill: #7d9fbd; } .tv text.on { fill: #cfe3f4; } .tv text.v { font-size: 14px; fill: var(--ink); }
+@media (max-width: 1000px) { .tv { grid-template-columns: minmax(0, 1fr); } .tv-a { max-width: 460px; } .tv svg { border-top: 1px solid rgba(126,190,255,.14); background: rgba(3,18,33,.35); max-width: none; } }
+@media (max-width: 760px) { .tv svg { padding: 0; } .tv text { font-size: 12px; } .tv text.v { font-size: 12.5px; } .tv-a { max-width: none; grid-template-columns: 170px minmax(0, 1fr); gap: 0; } }
+@media (max-width: 375px) { .tv-t b { font-size: 34px; } }
+
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
 .su { max-width: 460px; margin: 24px auto; display: grid; gap: 18px; } .su .form { display: grid; gap: 18px; } .su input { width: 100%; } .su input, .su button { font-size: 16px; }
