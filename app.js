@@ -563,6 +563,86 @@ function marketList(el, pos) {
   el.innerHTML = list.map(i => { const c = (sparkCache[i.symbol] || []).map(b => b.close); return `<button type="button" class="${i.positions.length ? 'hit' : ''}" data-s="${esc(i.symbol)}" title="${esc(i.name)}${i.quotedAt ? ' · quoted ' + new Date(i.quotedAt).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''} · line: 30 days"><b>${esc(i.id)}</b>${spark(c, 110, 22, 'var(--ink-2)')}<span>${px(i.price)}</span><span class="${cls(i.dayChange)}">${i.dayChange == null ? '–' : spct(i.dayChange, 2)}</span></button>`; }).join('');
   el.onclick = e => { const b = e.target.closest('[data-s]'); if (b) { marketSym = b.dataset.s; location.hash = '#/trading/positions/markets'; } };
 }
+// The hand of "Can I open?": open = the trade leaves all the stress buffer, a fist = nothing left. Drawn in 3D (WebGL) only when it moves.
+// P = 5 fingers x 4 joints (position, radius), K = how closed it is (0 to 1).
+const HAND_GL = `precision highp float;uniform vec2 R;uniform vec4 P[20];uniform float K;
+float sm(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
+float cyl(vec3 p,vec3 a,vec3 b,float r){vec3 ba=b-a,pa=p-a;float q=dot(ba,ba),d=dot(pa,ba);float x=length(pa*q-ba*d)-r*q,y=abs(d-q*.5)-q*.5;float X=x*x,Y=y*y*q;float e=max(x,y)<0.?-min(X,Y):((x>0.?X:0.)+(y>0.?Y:0.));return sign(e)*sqrt(abs(e))/q;}
+float seg(vec3 p,vec4 a,vec4 b,out float h){vec3 pa=p-a.xyz,ba=b.xyz-a.xyz;h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.);float r=mix(a.w,b.w,h);r*=1.+.13*sin(3.1416*h);r-=.016*smoothstep(.045,.02,abs(h-.17))+.012*smoothstep(.03,.015,abs(h-.84));return length(pa-ba*h)-r;}
+float box(vec3 p,vec3 b,float r){vec3 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r;}
+vec2 map(vec3 p){float h,d=1e3,m=0.;
+ // palm
+ vec3 q=p-vec3(0.,.02,-.02);q.x*=1.-.16*q.y;float pl=box(q,vec3(.47,.47,.15),.14);
+ pl=sm(pl,length((p-vec3(-.27,-.17,.09))*vec3(1.,.72,1.25))-.225,.16);pl=sm(pl,length((p-vec3(.27,-.16,.07))*vec3(1.1,.68,1.3))-.19,.16);
+ pl=sm(pl,length((p-vec3(0.,.38,.06))*vec3(.42,1.2,1.2))-.16,.12);
+ float s=length(p.xy-vec2(.03,.03))-.2;pl+=.035*smoothstep(.1,-.12,s);
+ float wr=cyl(p,vec3(0.,-1.7,-.04),vec3(0.,-.46,-.02),.27)-.03;wr=sm(wr,pl,.14);d=wr;
+ float cu=cyl(p,vec3(0.,-.72,-.03),vec3(0.,-.5,-.02),.315)-.02;cu+=.008*smoothstep(.3,.9,sin(p.y*150.))*step(-.64,p.y);if(cu<d){d=cu;m=1.;}
+ for(int f=0;f<5;f++){vec4 a,b,c,e;if(f==0){a=P[0];b=P[1];c=P[2];e=P[3];}else if(f==1){a=P[4];b=P[5];c=P[6];e=P[7];}else if(f==2){a=P[8];b=P[9];c=P[10];e=P[11];}else if(f==3){a=P[12];b=P[13];c=P[14];e=P[15];}else{a=P[16];b=P[17];c=P[18];e=P[19];}
+  float bound=min(min(length(p-a.xyz),length(p-b.xyz)),min(length(p-c.xyz),length(p-e.xyz)))-.33;if(bound>d)continue;
+  float x=seg(p,a,b,h);if(x<d){m=2.;}d=f==0?sm(d,x,.09):sm(d,x,.035);
+  x=seg(p,b,c,h);if(x<d){d=x;m=3.;}x=seg(p,c,e,h);if(x<d){d=x;m=4.;}
+  vec3 u=normalize(e.xyz-c.xyz);x=cyl(p,e.xyz-u*.015,e.xyz+u*.05,e.w*1.02)-.012;if(x<d){d=x;m=1.;}
+  u=normalize(c.xyz-b.xyz);x=cyl(p,b.xyz-u*.016,b.xyz+u*.016,b.w*1.06)-.008;if(x<d){d=x;m=1.;}
+  u=normalize(e.xyz-c.xyz);x=cyl(p,c.xyz-u*.014,c.xyz+u*.014,c.w*1.07)-.008;if(x<d){d=x;m=1.;}}
+ return vec2(d,m);}
+vec3 nor(vec3 p){vec2 e=vec2(.0012,0.);return normalize(vec3(map(p+e.xyy).x-map(p-e.xyy).x,map(p+e.yxy).x-map(p-e.yxy).x,map(p+e.yyx).x-map(p-e.yyx).x));}
+float hs(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.55);}
+float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
+vec3 env(vec3 r){float w=ns(r.xy*2.6+r.z);vec3 c=mix(vec3(.008,.02,.035),vec3(.12,.24,.34),smoothstep(-.3,1.,r.y));
+ c+=vec3(.95,1.,1.05)*smoothstep(.62,.86,dot(r,normalize(vec3(-.55,.62,.5)))+.12*w)*1.25;c+=vec3(.55,.75,.95)*smoothstep(.8,.93,dot(r,normalize(vec3(.85,.25,.35)))+.05*w)*.9;
+ c+=vec3(.3,.45,.6)*smoothstep(.05,.0,abs(r.x*.8+r.y*.3-.18+.1*w))*step(0.,r.z)*.5;return c;}
+void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/R.y*2.95;uv.y+=.12;uv.x-=.10;vec3 ro=vec3(1.05,.45,5.2),ta=vec3(.02,-.02,0.),w=normalize(ta-ro),u=normalize(cross(w,vec3(0,1,0))),v=cross(u,w);vec3 rd=normalize(uv.x*u+uv.y*v+5.1*w);
+ float t=3.6,g=1e3;vec2 h;bool ok=false;for(int i=0;i<90;i++){h=map(ro+rd*t);g=min(g,h.x);if(h.x<.0012){ok=true;break;}t+=h.x*.82;if(t>7.)break;}
+ vec3 c=vec3(0.);float a=0.;
+ if(ok){vec3 p=ro+rd*t,n=nor(p),r=reflect(rd,n);float fr=pow(1.-max(dot(n,-rd),0.),3.);float ao=clamp(map(p+n*.09).x/.09,0.,1.)*.6+.4*clamp(map(p+n*.22).x/.22,0.,1.);
+  float gr=ns(p.xy*34.)*.5+ns(p.xy*90.)*.5,pat=ns(p.xy*vec2(5.,9.)+p.z*4.);
+  vec3 al;float rf;if(h.y>3.5){al=vec3(.80,.88,.95);rf=.75;}else if(h.y>2.5){al=vec3(.58,.67,.75);rf=.75;}else if(h.y>1.5){al=vec3(.20,.28,.35);rf=.65;}else if(h.y>.5){al=vec3(.34,.42,.50);rf=.85;}else{al=mix(vec3(.012,.025,.04),vec3(.22,.30,.38),smoothstep(.50,.80,pat+.28*n.y)*.8);rf=.24;}
+  al*=.75+.5*gr;float di=max(dot(n,normalize(vec3(-.5,.7,.6))),0.),d2=max(dot(n,normalize(vec3(.8,.1,.5))),0.);
+  c=al*(.10+.95*di+.35*vec3(.6,.85,1.)*d2)*ao+env(r)*(rf*.55+.6*fr)*(.35+.65*ao)+vec3(.35,.6,.8)*fr*.55;
+  // small holes
+  vec2 gp=p.xy*9.,ic=floor(gp);vec2 of=vec2(hs(ic),hs(ic+7.))*.6+.2;float ho=length(fract(gp)-of);if(hs(ic+3.)>.72&&h.y!=1.&&n.z>.25)c=mix(c,vec3(.005,.012,.02),smoothstep(.10,.075,ho)),c+=vec3(.5,.65,.8)*smoothstep(.025,.0,abs(ho-.115))*.35;
+  // red wires under the glass
+  if(h.y<.5&&n.z>.0){float l=0.;for(int i=0;i<6;i++){float k=float(i),x=(k-2.5)*.045*(1.+2.6*smoothstep(-.55,.35,p.y))+.035*sin(p.y*(7.+k)+k*2.1)+.02;float dd=abs(p.x-x);l+=smoothstep(.010,.004,dd)*step(p.y,.30-.07*mod(k*2.,5.))+.22*exp(-dd*38.);}
+   c+=vec3(1.,.13,.09)*l*(.10+1.15*K)*smoothstep(.36,.1,p.y);c+=vec3(.6,.03,.02)*K*K*exp(-dot(p.xy-vec2(.02,-.3),p.xy-vec2(.02,-.3))*14.)*(.3+pat);}
+  c*=smoothstep(-1.35,-.62,p.y);a=smoothstep(-1.36,-.8,p.y);
+ }else{a=.0;c=vec3(.25,.5,.7)*exp(-g*16.)*.22*smoothstep(-1.2,-.6,uv.y);a=exp(-g*16.)*.22*smoothstep(-1.2,-.6,uv.y);}
+ c=c/(1.+c*.35);c=pow(c,vec3(.82));gl_FragColor=vec4(c*(ok?a:1.),a);}`;
+function handPose(c) {
+  const F = [], D = Math.PI / 180, e = c * c * (3 - 2 * c), a = [[-.33, -.2, .06], [-.62, .06, .12], [-.76, .36, .15], [-.80, .62, .17]], b = [[-.33, -.2, .10], [-.52, .05, .30], [-.36, .22, .50], [-.10, .26, .56]];
+  a.forEach((p, i) => F.push(...p.map((v, k) => v + (b[i][k] - v) * e), [.15, .125, .115, .095][i])); // thumb, between two poses
+  [[-.36, .42, .40, .27, .21, -9, .115], [-.12, .47, .44, .30, .22, -2, .12], [.13, .44, .41, .28, .21, 5, .115], [.36, .36, .33, .22, .18, 13, .1]].forEach(([x, y, l1, l2, l3, side, w], i) => {
+    const q = Math.min(1, c + (c > 0 && c < 1 ? (i - 1.5) * .05 : 0)), s = side * (1 - q * .8) * D; let t = 0, p = [x, y, 0]; F.push(...p, w * 1.05);
+    [[l1, q * 84 + 6, 1], [l2, q * 98 + 7, .94], [l3, q * 50 + 5, .8]].forEach(([l, turn, r]) => { t += turn * D; p = [p[0] + Math.sin(s) * Math.cos(t) * l, p[1] + Math.cos(t) * Math.cos(s) * l, p[2] + Math.sin(t) * l]; F.push(...p, w * r); });
+  });
+  return F;
+}
+// one canvas for the whole session (browsers allow few of them): it moves to the new card when the page is drawn again. null = no 3D here, the bar stays
+let handView;
+function handOf() {
+  if (handView !== undefined) return handView;
+  const cv = document.createElement('canvas'), g = cv.getContext('webgl', { failIfMajorPerformanceCaveat: true }); if (!g) return handView = null;
+  let loc, now = null, goal = 0, run = 0;
+  const init = () => {
+    const pr = g.createProgram(); for (const [t, src] of [[g.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}'], [g.FRAGMENT_SHADER, HAND_GL]]) { const o = g.createShader(t); g.shaderSource(o, src); g.compileShader(o); g.attachShader(pr, o); }
+    g.bindAttribLocation(pr, 0, 'a'); g.linkProgram(pr); if (!g.getProgramParameter(pr, g.LINK_STATUS)) return false;
+    g.useProgram(pr); g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+    loc = ['R', 'P', 'K'].map(n => g.getUniformLocation(pr, n)); return true;
+  };
+  if (!init()) return handView = null;
+  const paint = (c, k) => { const w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k); if (!w || !h || g.isContextLost()) return; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    g.viewport(0, 0, w, h); g.uniform2f(loc[0], w, h); g.uniform4fv(loc[1], handPose(c)); g.uniform1f(loc[2], c); g.drawArrays(g.TRIANGLES, 0, 3); };
+  const fine = () => paint(now, Math.min(3, Math.max(2, devicePixelRatio || 1)));
+  // the phone may drop the drawing while the app is in the background
+  cv.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(run); if (now != null) now = goal; }); cv.addEventListener('webglcontextrestored', () => { if (init() && now != null) fine(); });
+  let seen = false; new IntersectionObserver(l => { const was = seen; seen = l.at(-1).isIntersecting; if (seen && !was) set(goal); }).observe(cv);
+  function set(c) { // first drawing, or hand off screen: no movement
+    goal = c; if (!seen) return; cancelAnimationFrame(run);
+    if (now == null || Math.abs(now - c) < .004 || matchMedia('(prefers-reduced-motion: reduce)').matches) { now = c; return fine(); }
+    const from = now, t0 = performance.now(), step = t => { const p = Math.min(1, Math.max(0, (t - t0) / 420)); now = from + (c - from) * (1 - (1 - p) ** 3); if (p < 1) { paint(now, 1); run = requestAnimationFrame(step); } else { now = c; fine(); } }; run = requestAnimationFrame(step);
+  }
+  return handView = { cv, set, resize: () => { if (now != null && seen) fine(); } };
+}
 // Overview › Can I open?: margin and stress test after a new position. Only a calculation, nothing is saved. The entries survive a price refresh.
 const canOpen = { id: null, q: '', e: '' };
 function canIOpen(el, pos, eq, rt) {
@@ -570,21 +650,26 @@ function canIOpen(el, pos, eq, rt) {
   const any = pos.instruments.some(i => i.positions.length), buffer = any ? stressBuffer(pos, eq) : eq, used = pos.instruments.reduce((a, i) => a + (i.margin || 0), 0);
   const lastQty = i => [...i.positions].sort((a, b) => b.open_date.localeCompare(a.open_date))[0]?.qty || 1;
   canOpen.id = pos.instruments.find(i => i.id === canOpen.id)?.id || (pos.instruments.find(i => i.positions.length) || pos.instruments[0])?.id;
-  el.innerHTML = `<form class="co"><label class="field wide">Instrument<select name="i">${pos.instruments.map(i => `<option value="${esc(i.id)}" ${i.id === canOpen.id ? 'selected' : ''}>${esc(i.id)} · ${i.side === 'sell' ? 'sell' : 'buy'}</option>`).join('')}</select></label>
+  const hand = handOf();
+  el.innerHTML = `${hand ? '<div class="co-h"><div class="co-w"></div><div class="co-k"></div></div>' : ''}<form class="co"><label class="field wide">Instrument<select name="i">${pos.instruments.map(i => `<option value="${esc(i.id)}" ${i.id === canOpen.id ? 'selected' : ''}>${esc(i.id)} · ${i.side === 'sell' ? 'sell' : 'buy'}</option>`).join('')}</select></label>
     <label class="field">Positions<span class="co-step"><button type="button" class="icon" data-d="-0.5" aria-label="0.5 less">−</button><input name="q" inputmode="decimal" value="${esc(canOpen.q)}"><button type="button" class="icon" data-d="0.5" aria-label="0.5 more">+</button></span></label><label class="field co-live"><span>Entry price <em>live</em></span><input name="e" inputmode="decimal" value="${esc(canOpen.e)}" title="Empty = the current price"></label></form><div id="co-out"></div>`;
   const f = el.querySelector('form'), out = el.querySelector('#co-out'), inst = () => pos.instruments.find(i => i.id === f.i.value);
+  const hd = el.querySelector('.co-h'); if (hd) { hd.prepend(hand.cv); onWidth(hd, hand.resize); }
   const calc = () => {
     const i = inst(); canOpen.id = i.id; canOpen.q = f.q.value; canOpen.e = f.e.value; f.q.placeholder = num(lastQty(i)); f.e.placeholder = i.price ? px(i.price) : '';
     const q = f.q.value.trim() ? Number(clean(f.q.value)) : lastQty(i), e = f.e.value.trim() ? Number(clean(f.e.value)) : i.price;
-    if (!(q > 0) || !(e > 0)) { out.innerHTML = '<p class="muted tiny">Enter a number of positions and a price.</p>'; return; }
+    if (!(q > 0) || !(e > 0)) { out.innerHTML = '<p class="muted tiny">Enter a number of positions and a price.</p>'; if (hd) hd.querySelector('.co-w').innerHTML = hd.querySelector('.co-k').innerHTML = ''; return; }
     const r = openImpact(i, q, e, buffer), free = rt - used - r.margin, share = rt > 0 ? (used + r.margin) / rt : 1;
     // margin-call price if this position is added and only this instrument moves
     const dq = (i.side === 'sell' ? -1 : 1) * q, mc = mcPrice({ ...i, positions: [1], netQty: (i.netQty || 0) + dq, margin: (i.margin || 0) + r.margin, pnl: (i.pnl || 0) + (i.price - e) * dq * i.perPoint }, { instruments: pos.instruments.map(x => x.id === i.id ? { ...x, margin: (x.margin || 0) + r.margin, pnl: (x.pnl || 0) + (i.price - e) * dq * i.perPoint } : x) }, eq);
-    const keep = buffer > 0 && r.buffer != null ? r.buffer / buffer : null, gauge = keep == null ? '' : `<div class="co-g ${keep < 0.2 ? 'bad' : keep < 0.5 ? 'warn' : 'ok'}" title="Stress buffer left after this trade, out of today's ${eur(buffer)}"><span style="width:${(Math.max(0, Math.min(1, keep)) * 100).toFixed(1)}%"></span></div>`;
+    const keep = buffer > 0 && r.buffer != null ? r.buffer / buffer : null, gauge = keep == null || hd ? '' : `<div class="co-g ${keep < 0.2 ? 'bad' : keep < 0.5 ? 'warn' : 'ok'}" title="Stress buffer left after this trade, out of today's ${eur(buffer)}"><span style="width:${(Math.max(0, Math.min(1, keep)) * 100).toFixed(1)}%"></span></div>`;
     const [tone, word, why] = free < 0 ? ['no', 'No', 'Not enough free margin'] : r.buffer == null ? ['wait', 'Check', 'No stress price, so the stress test is not known'] : r.buffer < 0 ? ['no', 'No', 'Margin call in the stress test']
       : share > 0.5 ? ['wait', 'Careful', 'More than half of the real-time equity used as margin'] : ['yes', 'Yes', 'Survives the stress test'];
-    out.innerHTML = `<div class="co-v ${tone}"><b>${word}</b><span>${why}</span></div><div class="np-out"><div><span>Margin needed</span><b>${eur(r.margin)}</b></div><div><span>Free margin after</span><b class="${free < 0 ? 'neg' : ''}">${eur(free)}</b></div>
-      ${r.buffer == null ? '' : `<div class="co-sb"><span>Stress buffer after</span><b class="${cls(r.buffer)}">${signed(r.buffer)}${keep != null ? ` <small class="muted">${pct(Math.max(0, keep), 0)} left</small>` : ''}</b>${gauge}</div><div title="This trade plus what the stress buffer still allows"><span>Max size for this trade</span><b>${num(Math.floor((q + Math.max(0, r.left)) * 10) / 10, 1)} positions</b></div>`}
+    // biggest size that still gets a "Yes" or "Careful": the free margin and the stress buffer both have to hold
+    const max = Math.max(0, Math.min((rt - used) / (r.margin / q), r.buffer == null ? Infinity : r.buffer < 0 ? q * buffer / (buffer - r.buffer) : q + r.left));
+    if (hd) { hd.querySelector('.co-w').innerHTML = `<b class="${tone}">${word}</b>`; hd.querySelector('.co-k').innerHTML = keep == null ? '' : `<b>${pct(Math.max(0, keep), 0)}</b><small>safety left</small>`; hand.cv.setAttribute('role', 'img'); hand.cv.setAttribute('aria-label', `${word}: ${why}`); hand.set(tone === 'no' ? 1 : keep == null ? 0.5 : Math.max(0, Math.min(1, 1 - keep))); }
+    out.innerHTML = `<div class="co-v ${tone}">${hd ? '' : `<b>${word}</b>`}<span>${why}</span></div><div class="np-out"><div><span>Margin needed</span><b>${eur(r.margin)}</b></div><div><span>Free margin after</span><b class="${free < 0 ? 'neg' : ''}">${eur(free)}</b></div>
+      ${r.buffer == null ? '' : `<div class="co-sb"><span>Stress buffer after</span><b class="${cls(r.buffer)}">${signed(r.buffer)}${keep != null && !hd ? ` <small class="muted">${pct(Math.max(0, keep), 0)} left</small>` : ''}</b>${gauge}</div><div title="The biggest size your free margin and the stress test allow"><span>Max size for this trade</span><b>${num(Math.floor(max * 10 + 1e-6) / 10, 1)} positions</b></div>`}
       <div title="If this position is added and only ${esc(i.id)} moves"><span>Margin call at</span><b>${mcText(i, mc)}</b></div></div>
       <button type="button" class="co-go" id="co-add">Log this trade</button>`;
     out.querySelector('#co-add').onclick = () => newPosition(pos, rt, used, buffer, { instrument: i.id, qty: q, price: Math.round(e * 100) / 100 });
