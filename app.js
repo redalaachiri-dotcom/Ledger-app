@@ -6,7 +6,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const LOCALE = 'en-GB';
 const nf0 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
 const nf2 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-// discreet mode (a tap on the logo): amounts are blurred; percentages, prices and quantities stay. The formatters give dots, then soften() draws
+// discreet mode (a tap on the logo): amounts and percentages are blurred; prices and quantities stay. The formatters give dots, then soften() draws
 // a blur over made-up digits in their place: the real amount is never in the page, whatever the blur lets through
 let quiet = localStorage.getItem('quiet') === '1';
 const DOTS = '•••';
@@ -16,8 +16,8 @@ const signed = (x, d = 0) => x == null ? '–' : (x > 0 ? '+' : x < 0 ? '−' : 
 const money = (x, { sign = true } = {}) => { if (x == null || Number.isNaN(x)) return '–'; if (quiet) return signed(x).replace(sign ? '' : '+', ''); const [i, c] = nf2.format(Math.abs(x)).split('.');
   return `${x > 0 && sign ? '+' : x < 0 ? '−' : ''}€${i}<span class="cents">.${c}</span>`; };
 const cls = x => x > 0 ? 'pos' : x < 0 ? 'neg' : '';
-const spct = (x, d = 1) => { const t = pct(x, d); return (x > 0 && /[1-9]/.test(t) ? '+' : '') + t; };
-const pct = (x, d = 1) => x == null ? '–' : (x * 100).toLocaleString(LOCALE, { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/^-(?=0\.?0*$)/, '').replace('-', '−') + '%'; // same minus sign as the amounts, never "−0.00%"
+const spct = (x, d = 1) => { const t = pct(x, d); return (x > 0 && (quiet || /[1-9]/.test(t)) ? '+' : '') + t; };
+const pct = (x, d = 1) => x == null ? '–' : quiet ? (x < 0 ? '−' : '') + DOTS + '%' : (x * 100).toLocaleString(LOCALE, { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/^-(?=0\.?0*$)/, '').replace('-', '−') + '%'; // same minus sign as the amounts, never "−0.00%"
 const share = (n, of) => { const x = of ? n / of : null; return x == null ? '–' : pct(x, x > 0.995 && x < 1 ? 1 : 0) === '100.0%' ? '99.9%' : pct(x, x > 0.995 && x < 1 ? 1 : 0); }; // wins: never 100% when there was a loss
 const TAP = matchMedia('(hover: none)').matches ? 'tap' : 'click';
 const num = (x, d = 2) => x == null ? '–' : x.toLocaleString(LOCALE, { maximumFractionDigits: d });
@@ -51,7 +51,7 @@ function showTip(e, html) { tip.innerHTML = html; tip.hidden = false; const w = 
 const hideTip = () => (tip.hidden = true);
 const tipLine = (color, label, value) => `<div class="l"><span>${color ? `<i style="background:${color}"></i>` : ''}${esc(label)}</span><b>${value}</b></div>`;
 
-const hush = t => { const s = String(t ?? '').replace(/(\d[\d.,]*) ?€/g, '€$1'); return quiet ? s.replace(/€\d[\d.,]*/g, '€' + DOTS) : s; }; // texts stored with their amounts: €35, not 35 €
+const hush = t => { const s = String(t ?? '').replace(/(\d[\d.,]*) ?€/g, '€$1'); return quiet ? s.replace(/€\d[\d.,]*/g, '€' + DOTS).replace(/\d[\d.,]*%/g, DOTS + '%') : s; }; // texts stored with their amounts: €35, not 35 €
 const shortNum = v => quiet ? DOTS : Math.abs(v) >= 1000 ? (v / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 1 }).replace('-', '−') + "k" : v.toLocaleString(LOCALE, { maximumFractionDigits: 0 }).replace('-', '−');
 
 // ============================================================ charts (TradingView Lightweight Charts)
@@ -407,15 +407,16 @@ async function render() {
   hideTip(); destroyCharts();
   try { await fn(); flashPrices(); markPricing(); } catch (e) { if (current !== name) return; view.innerHTML = `<div class="card"><h2>Error</h2><p class="neg">${esc(e.message)}</p></div>`; console.error(e); }
 }
-const SOFT = /€?•••/g;
+const SOFT = /€?•••%?/g, SOFT_ALL = /€?•••%?|€\d[\d.,]*k?|\d[\d.,]*%/g; // the second one also takes the figures written in the texts themselves, such as the goals
 function soften(root) {
-  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), l = []; if (root.nodeType === 3) l.push(root); else while (w.nextNode()) if (w.currentNode.data.includes(DOTS)) l.push(w.currentNode);
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), l = [], has = t => t.data.search(SOFT_ALL) >= 0; if (root.nodeType === 3) l.push(root); else while (w.nextNode()) if (has(w.currentNode)) l.push(w.currentNode);
   for (const t of l) {
-    const p = t.parentElement; if (!p || !t.data.includes(DOTS) || p.closest('option, textarea, script, style')) continue;
-    const svg = p.closest('text'), fake = x => x.replace(DOTS, svg || parseFloat(getComputedStyle(p).fontSize) < 20 ? '582' : '4,582');
-    if (svg) { svg.setAttribute('filter', 'url(#soft)'); svg.setAttribute('aria-hidden', 'true'); t.data = t.data.replace(SOFT, fake); continue; } // Safari has no CSS blur inside a drawing
+    const p = t.parentElement; if (!p || p.closest('option, textarea, script, style, x-soft, text[filter], #sc-pre')) continue;
+    const re = p.closest('.drawer-wrap') ? SOFT : SOFT_ALL; if (t.data.search(re) < 0) continue; // a drawer keeps what is being typed
+    const svg = p.closest('text'), fake = x => x.endsWith('%') ? '58%' : (x[0] === '€' ? '€' : '') + (svg || parseFloat(getComputedStyle(p).fontSize) < 20 ? '582' : '4,582');
+    if (svg) { svg.setAttribute('filter', 'url(#soft)'); svg.setAttribute('aria-hidden', 'true'); t.data = t.data.replace(re, fake); continue; } // Safari has no CSS blur inside a drawing
     const f = document.createDocumentFragment(), lay = /flex|grid/.test(getComputedStyle(p).display); let at = 0;
-    for (const m of t.data.matchAll(SOFT)) { f.append(t.data.slice(at, m.index)); const b = document.createElement('x-soft'); b.setAttribute('aria-hidden', 'true'); b.textContent = fake(m[0]); f.append(b); at = m.index + m[0].length; } // its own tag: no rule written for a span reaches it
+    for (const m of t.data.matchAll(re)) { f.append(t.data.slice(at, m.index)); const b = document.createElement('x-soft'); b.setAttribute('aria-hidden', 'true'); b.textContent = fake(m[0]); f.append(b); at = m.index + m[0].length; } // its own tag: no rule written for a span reaches it
     f.append(t.data.slice(at)); if (!lay) { t.replaceWith(f); continue; }
     const one = document.createElement('x-line'); one.append(f); t.replaceWith(one); // in a grid or a flex row the sign and the amount stay one piece
   }
@@ -2501,7 +2502,7 @@ function scenarioNet(el, act, gap, gap0, d0) {
         s += `<g class="nd ${tone(a.pl)}"><path d="M${hx} ${hy}Q${hx + (x - hx) * 0.15} ${y * 0.75 + hy * 0.25} ${x} ${y}"/><circle class="gw" cx="${x}" cy="${y}" r="${r * 1.8}"/><circle class="ri" cx="${x}" cy="${y}" r="${r}"/><circle class="co" cx="${x}" cy="${y}" r="${r * 0.4}"/><circle class="hit" cx="${x}" cy="${y}" r="${Math.max(r, 11)}" data-tip="${esc(tip)}"/></g>`; });
       s += `<circle class="hub ${tone(sum)}" cx="${hx}" cy="${hy}" r="${ph ? 6 : 8}"/>`;
       const m = scen[i.id] || 0, lx = right ? W : 0, ly = k ? H - 24 - (list.length - 1 - k) * 44 : 16;
-      t += `<g class="nm ${right ? 'r' : ''}"><text x="${lx}" y="${ly}"><tspan class="id">${esc(i.id)}</tspan> ${m ? `${m > 0 ? '+' : '−'}${num(Math.abs(m * 100), 1)}%` : 'today'}</text><text class="am ${tone(sum)}" x="${lx}" y="${ly + (ph ? 19 : 23)}">${signed(sum)}</text></g>`; }); });
+      t += `<g class="nm ${right ? 'r' : ''}"><text x="${lx}" y="${ly}"><tspan class="id">${esc(i.id)}</tspan> ${m ? `${m > 0 ? '+' : '−'}${quiet ? DOTS : num(Math.abs(m * 100), 1)}%` : 'today'}</text><text class="am ${tone(sum)}" x="${lx}" y="${ly + (ph ? 19 : 23)}">${signed(sum)}</text></g>`; }); });
   const left = gap0 > 0 ? Math.max(0, Math.min(1, gap / gap0)) : 0, C = 2 * Math.PI * (R - 5), mc = gap < 0;
   s += `<g class="ce ${mc ? 'bad' : left < 0.5 ? 'warn' : ''}"><circle class="bg" cx="${cx}" cy="${cy}" r="${R}"/><circle class="tr" cx="${cx}" cy="${cy}" r="${R - 5}"/>${left > 0 ? `<circle class="rg" cx="${cx}" cy="${cy}" r="${R - 5}" stroke-dasharray="${C * left} ${C}" transform="rotate(-90 ${cx} ${cy})"/>` : ''}
     <text x="${cx}" y="${cy - (ph ? 15 : 20)}">${mc ? 'Margin call' : 'Room left'}</text><text class="big" x="${cx}" y="${cy + (ph ? 10 : 13)}">${eur(gap)}</text><text class="${Math.abs(d0) >= 0.5 ? tone(d0) : ''}" x="${cx}" y="${cy + (ph ? 29 : 38)}">${Math.abs(d0) >= 0.5 ? signed(d0) : 'today'}</text></g>`;
