@@ -1520,12 +1520,13 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 }
 @media (max-width: 760px) { .lv-ck { font-size: 15px; } .lv-ck i, .live > header small { display: none; } .live > header { gap: 9px; } .lv-ip b { font-size: 24px; } .lv-n { font-size: 26px; } }
 
-/* Journal › Monthly: Trading DNA */
-.dna-card { margin-bottom: 30px; } .dna { display: block; overflow: visible; touch-action: pan-y; }
-.dna path { fill: none; stroke-width: 1.6; } .dna .s1 { stroke: var(--accent); stroke-opacity: .75; } .dna .s2 { stroke: #4fe0c0; stroke-opacity: .75; }
-.dna .up path { stroke: var(--pos); stroke-dasharray: 3 2; } .dna .dn path { stroke: var(--neg); stroke-dasharray: 3 2; } .dna circle { fill: #04192c; stroke-width: 1.6; } .dna .up circle { stroke: var(--pos); } .dna .dn circle { stroke: var(--neg); }
-.dna text { fill: var(--ink-2); font: 400 12px var(--font); text-anchor: middle; } .dna .v { fill: var(--ink); font-weight: 600; font-size: 12.5px; } .dna .on text { fill: var(--lime); } .dna .neg .v { fill: var(--neg); }
-.dna rect { fill: transparent; } .dna .lp:hover rect { fill: rgba(126,190,255,.06); }
+/* Journal › Monthly: the cloth, one fold per month */
+.cl-card { position: relative; margin-bottom: 30px; padding: 0 !important; overflow: hidden; background: #030d18; }
+.cl-h { position: absolute; z-index: 3; top: 18px; left: 24px; right: 14px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; } .cl-h h2 { margin: 0; }
+.cl-h div { display: flex; pointer-events: auto; } .cl-h .icon { width: 44px; height: 44px; margin: -8px 0; font-size: 24px; line-height: 1; color: var(--ink); } .cl-h .icon:disabled { opacity: .25; cursor: default; }
+#cloth { position: relative; overflow: hidden; } #cloth canvas { display: block; width: 100%; }
+#cloth > :is(span, b) { position: absolute; white-space: nowrap; text-shadow: 0 0 3px #020b15, 0 0 6px #020b15, 0 0 12px #020b15; } #cloth > span { left: 20px; font-size: 13px; line-height: 20px; color: #dbe8f5; } #cloth > b { right: 20px; font-size: 17px; line-height: 24px; font-weight: 500; color: #fff; } #cloth > b.neg { color: #ff8a86; }
+#cloth > i { position: absolute; width: 11px; height: 11px; margin: -6px 0 0 -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(3,13,24,.8), 0 0 14px #fff; } #cloth > i[hidden] { display: none; } .cl-hit { position: absolute; inset: 0; touch-action: pan-y; }
 
 /* Budget › Spending pace */
 .bd-left { display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px; } .pace-card .card-head { flex-wrap: wrap; gap: 4px 14px; } .pace-card .card-head b { font-size: 15px; font-weight: 600; }
@@ -1545,7 +1546,7 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 .sc-row > div > b { font: 600 15px var(--font); margin-right: 6px; } .sc-d { text-align: right; font-size: 19px; } .sc-pct, .sc-px { white-space: nowrap; font-variant-numeric: tabular-nums; } .sc-pct input { width: 64px; text-align: right; } .sc-px { text-align: right; } .sc-px b { font-weight: 500; }
 .sc-kv { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: auto; padding-top: 18px; border-top: 1px solid var(--border); } .sc-kv span { display: block; color: var(--ink-2); font-size: 13px; } .sc-kv b { font: 600 22px var(--display); }
 @media (max-width: 1000px) { .sc-grid { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 760px) { .dna-card { margin-bottom: 14px; } .bd-left, .sc-grid { gap: 14px; } #sc-pre { align-self: stretch; justify-content: space-between; gap: 0; } #sc-pre button { padding: 6px 8px; white-space: nowrap; } .net .nm text { font-size: 14px; } .net .nm .am { font-size: 15px; } .net .ce text { font-size: 12px; } .net .ce .big { font-size: 25px; } }
+@media (max-width: 760px) { .cl-card { margin-bottom: 14px; } .bd-left, .sc-grid { gap: 14px; } #sc-pre { align-self: stretch; justify-content: space-between; gap: 0; } #sc-pre button { padding: 6px 8px; white-space: nowrap; } .net .nm text { font-size: 14px; } .net .nm .am { font-size: 15px; } .net .ce text { font-size: 12px; } .net .ce .big { font-size: 25px; } }
 @media (min-width: 901px) and (max-width: 1040px) { .topbar { padding: 0 14px; gap: 4px; } .topbar .end { gap: 8px; } .topbar #btn-log { font-size: 0; gap: 0; } }
 
 /* Net worth › Debts: the climb */
