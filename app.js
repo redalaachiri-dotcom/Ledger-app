@@ -50,8 +50,8 @@ function showTip(e, html) { tip.innerHTML = html; tip.hidden = false; const w = 
 const hideTip = () => (tip.hidden = true);
 const tipLine = (color, label, value) => `<div class="l"><span>${color ? `<i style="background:${color}"></i>` : ''}${esc(label)}</span><b>${value}</b></div>`;
 
-const hush = t => quiet ? String(t ?? '').replace(/€ ?\d[\d.,]*|\d[\d.,]* ?€/g, '€' + DOTS) : t; // texts stored with their amounts
-const shortNum = v => quiet ? DOTS : Math.abs(v) >= 1000 ? (v / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + "k" : v.toLocaleString(LOCALE, { maximumFractionDigits: 0 });
+const hush = t => { const s = String(t ?? '').replace(/(\d[\d.,]*) ?€/g, '€$1'); return quiet ? s.replace(/€\d[\d.,]*/g, '€' + DOTS) : s; }; // texts stored with their amounts: €35, not 35 €
+const shortNum = v => quiet ? DOTS : Math.abs(v) >= 1000 ? (v / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 1 }).replace('-', '−') + "k" : v.toLocaleString(LOCALE, { maximumFractionDigits: 0 }).replace('-', '−');
 
 // ============================================================ charts (TradingView Lightweight Charts)
 const LWC = window.LightweightCharts;
@@ -411,7 +411,7 @@ function drawEye() {
 }
 drawEye();
 $('#eye').onclick = async () => { quiet = !quiet; localStorage.setItem('quiet', quiet ? 1 : 0); drawEye(); const y = scrollY; await render(); scrollTo(0, y); };
-addEventListener('hashchange', render);
+addEventListener('hashchange', () => { closePanel(); closeLog(); render(); }); // a drawer never stays over another page
 // "Refresh prices" buttons; tap: on the iPhone, GitHub fetches the prices, about 30 s
 let pricing = null;
 const markPricing = () => { for (const b of [$('#refresh'), $('#rq')]) if (b && pricing) { b.disabled = true; b.textContent = 'Refreshing…'; } };
@@ -1302,7 +1302,7 @@ routes.journalDaily = async function journalDaily() {
       <section><h2>Latest trades</h2><div class="table-wrap"><table>
         <thead><tr><th>Date</th><th>Instrument</th><th class="r">P/L</th><th></th></tr></thead>
         <tbody>${trades.map(t => `<tr title="Source: ${esc(t.source)}"><td>${sdate(t.date)}</td><td>${esc(t.instrument || '–')}</td><td class="r ${cls(t.amount)}">${signed(t.amount, 2)}</td>
-          <td class="r">${t.source === 'manual' ? `<button class="icon" title="Delete" data-del="${t.id}">✕</button>` : ''}</td></tr>`).join('')}</tbody></table></div></section>
+          <td class="r">${t.source === 'manual' ? `<button class="icon" title="Delete" aria-label="Delete this trade" data-del="${t.id}">✕</button>` : ''}</td></tr>`).join('')}</tbody></table></div></section>
     </div></div>
     <aside class="rail"><section><h2>Add a trade</h2>
         <form class="form" id="f-trade">
@@ -1707,7 +1707,7 @@ const readEntryForm = f => { const b = formData(f), a = Math.abs(Number(clean(b.
 const FAM = { carry: ['Last month’s deficit', '--neg-fill'], Fixed: ['Fixed', '--s1'], Everyday: ['Everyday', '--s3'], Lifestyle: ['Lifestyle', '--s2'], Savings: ['Personal saving', '--sv'], Trading: ['Trading deposits', '--tr'], left: ['Left', '--pos-fill'], over: ['Excess', '--neg-fill'] };
 const FAM_GROUPS = { Fixed: ['Fixed'], Everyday: ['Everyday', 'Adjustment'], Lifestyle: ['Leisure', 'Occasional'] };
 const TARGET_FAMS = [['Fixed', ['Fixed'], 'Rent, bills, subscriptions, loans'], ['Everyday', ['Everyday'], 'Groceries, transport, health'], ['Lifestyle', ['Lifestyle'], 'Eating out, going out, shopping, travel, family, taxes'], ['Saving', ['Savings', 'Trading'], 'Personal saving and trading deposits']];
-const famName = n => n === 'Saving' ? 'Saving and investments' : n;
+const famName = n => n === 'Saving' && !PHONE.matches ? 'Saving and investments' : n;
 const famVal = (m, keys) => keys.reduce((t, k) => t + m.families[k], 0);
 // spending above its target is bad; saving below its target is bad
 const gapOf = (name, v, target) => { const d = v - target, sv = name === 'Saving', bad = sv ? d < -0.5 : d > 0.5;
@@ -2236,7 +2236,7 @@ routes.patrimoine = async function patrimoine() {
     drawClimb(b);
     const e0 = last(a), e1 = last(b), won = e0 ? monthsTo(e1, e0) : 0;
     const less = Math.max(0, sum(a) - sum(b)), start = month, far = e0, len = far ? Math.max(1, monthsTo(start, far)) : 1, x = m => Math.min(1, Math.max(0, monthsTo(start, m)) / len) * 100; // fixed scale: the bars shorten when the extra grows
-    $('#gl-sum').innerHTML = !e0 ? '<span class="muted">Add the monthly payments</span>' : `<b title="Last loan paid off. Debts without a payment are left out.">${fmonth(e1)}</b>${won > 0 ? `<span class="nw-pill up">−${won} months</span>` : ''}<span class="${on ? 'pos' : 'muted'}" title="Estimate${on ? ', compared with no extra' : ''}">${on ? `−${eur(less)} interest` : `${eur(sum(a))} interest left`}</span>`;
+    $('#gl-sum').innerHTML = !e0 ? '<span class="muted">Add the monthly payments</span>' : `<b title="Last loan paid off. Debts without a payment are left out.">${fmonth(e1)}</b>${won > 0 ? `<span class="nw-pill up">−${won} months</span>` : ''}<span class="${on ? 'pos' : 'muted'}" title="Estimate${on ? ', compared with no extra' : ''}">${on ? `−${eur(less)} interest` : a.some(l => l.end && !l.rateKnown) ? 'rates missing' : `${eur(sum(a))} interest left`}</span>`;
     const years = []; if (far) for (let y = +start.slice(0, 4) + 1; y <= +far.slice(0, 4); y++) if (x(y + '-01') < 97) years.push(y);
     const step = Math.ceil(years.length / Math.max(2, Math.floor(($('#gl-tab').clientWidth - 160) / 46))), rows = a.map((l, i) => ({ l, b: b[i] })).sort((p, q) => (p.l.end || '9999').localeCompare(q.l.end || '9999') || q.l.rate - p.l.rate);
     $('#gl-tab').innerHTML = `<div class="gl-t">${rows.map(({ l, b: k }, i) => { const end = on ? k.end : l.end, gain = on && l.end && k.end ? monthsTo(k.end, l.end) : 0;

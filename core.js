@@ -498,7 +498,7 @@ function budgetFlow(year) {
   else { let bal = 0; for (const f of chain) { f.carry = round(bal); f.left = round(f.result + f.carry); bal = f.left; } }
   const months = chain.filter(f => ids.includes(f.month));
   if (anchored && months.at(-1)?.month === nowM) Object.assign(months.at(-1), { cash: round(live.total), amexDue: round(amexOwed()) });
-  const years = all("SELECT DISTINCT substr(date,1,4) y FROM budget_entries WHERE date >= '2025' ORDER BY y").map(r => Number(r.y)).filter(y => y <= +nowM.slice(0, 4));
+  const thisYear = +nowM.slice(0, 4), years = all("SELECT DISTINCT substr(date,1,4) y FROM budget_entries WHERE date >= '2025' ORDER BY y").map(r => Number(r.y)).filter(y => y < thisYear).concat(thisYear); // this year is always there, even on 1 January with nothing entered
   return { year: Number(year), months, targets: TARGETS, years, now: nowM };
 }
 // category budgets (monthly amounts); a year without its own uses the last year set, else the median of the last 12 complete months
