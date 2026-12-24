@@ -1513,9 +1513,10 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 .jt-p { display: flex; gap: 3px; height: 12px; margin: 12px 0; } .jt-p i { border-radius: 6px; background: var(--accent); } .jt-p i + i { background: var(--lime); } .jt-2 { display: flex; justify-content: space-between; align-items: center; } .jt-2 b { display: block; font: 600 20px var(--display); color: var(--accent); } .jt-2 span + span { text-align: right; } .jt-2 span + span b { color: var(--lime); } .jt-2.jt-e b { color: var(--ink); }
 @media (max-width: 760px) { .jt-go { flex-wrap: wrap; gap: 2px 12px; position: relative; padding-right: 22px; } .jt-go b { flex: 1 1 100%; } .jt-go::after { position: absolute; right: 4px; top: 50%; margin-top: -10px; } }
 /* discreet mode: the fields hide what they hold until they are touched */
-#eye { padding: 11px; margin: -5px; } #eye[aria-pressed=true] { color: var(--lime); } .topbar .end:has(#eye) { gap: 16px; }
-.quiet input[inputmode=decimal]:not([name=q], [name=qty], [name=p], [name=e], [name=entry_price]):not(:focus) { -webkit-text-security: disc; } .quiet input[inputmode=decimal]:not([name=q], [name=qty], [name=p], [name=e], [name=entry_price])::placeholder { color: transparent; }
-@media (max-width: 760px) { .topbar .end:has(#eye) { gap: 10px; } }
+.brand { cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; } .brand:focus:not(:focus-visible) { outline: 0; }
+x-soft { -webkit-text-fill-color: transparent; text-shadow: 0 0 max(8px, .5em) currentColor, 0 0 max(8px, .5em) currentColor, 0 0 max(8px, .5em) currentColor; -webkit-user-select: none; user-select: none; white-space: nowrap; }
+.soft-axis tr td:last-child canvas { filter: blur(6px); }
+.quiet input[inputmode=decimal]:not([name=q], [name=qty], [name=p], [name=e], [name=entry_price]):not(:focus) { -webkit-text-security: disc; -webkit-text-fill-color: transparent; text-shadow: 0 0 8px var(--ink); } .quiet input[inputmode=decimal]:not([name=q], [name=qty], [name=p], [name=e], [name=entry_price])::placeholder { color: transparent; -webkit-text-fill-color: transparent; text-shadow: none; }
 /* quality pass: easier to touch, nothing cut or squeezed on a phone */
 .foot-bar button, .nw-mv > div > :first-child { white-space: nowrap; } .jt-w .nw-f { border-top: 0; }
 @media (max-width: 760px) {

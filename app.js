@@ -6,7 +6,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const LOCALE = 'en-GB';
 const nf0 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
 const nf2 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-// discreet mode (the eye of the top bar): every amount becomes dots; percentages, prices and quantities stay
+// discreet mode (a tap on the logo): amounts are blurred; percentages, prices and quantities stay. The formatters give dots, then soften() draws
+// a blur over made-up digits in their place: the real amount is never in the page, whatever the blur lets through
 let quiet = localStorage.getItem('quiet') === '1';
 const DOTS = '•••';
 const eur = (x, d = 0) => x == null || Number.isNaN(x) ? '–' : (x < 0 ? '−€' : '€') + (quiet ? DOTS : (d ? nf2 : nf0).format(Math.abs(x)));
@@ -75,6 +76,7 @@ function baseChart(el, { height, fmt }) {
   if (el._lwc) { liveCharts.delete(el._lwc); try { el._lwc.remove(); } catch {} }
   el.innerHTML = ''; el.style.height = ''; el.style.position = 'relative';
   const box = document.createElement('div'); box.style.cssText = `height:${height}px;position:relative`; el.appendChild(box);
+  if (String(fmt(1234)).includes(DOTS)) box.classList.add('soft-axis'); // the scale is a drawing: blurred as a whole
   let chartRef = null;
   const chart = LWC.createChart(box, {
     autoSize: true,
@@ -83,7 +85,7 @@ function baseChart(el, { height, fmt }) {
     rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.08 } },
     timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true, lockVisibleTimeRangeOnResize: true, tickMarkFormatter: (t, type) => tickLabel(t, type, chartRef) },
     crosshair: { mode: LWC.CrosshairMode.Magnet, vertLine: { color: alpha(css('var(--s1)'), 0.55), style: LWC.LineStyle.Dashed, width: 1, labelBackgroundColor: css('var(--ink-2)') }, horzLine: { color: css('var(--axis)'), labelBackgroundColor: css('var(--ink-2)') } },
-    localization: { locale: LOCALE, priceFormatter: fmt, dateFormat: 'dd MMM yyyy' },
+    localization: { locale: LOCALE, priceFormatter: v => { const t = String(fmt(v)); return t.includes(DOTS) ? t.replace(DOTS, '582') : t; }, dateFormat: 'dd MMM yyyy' },
     handleScroll: { mouseWheel: false, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
     handleScale: { mouseWheel: false, pinch: false, axisPressedMouseMove: { time: false, price: false }, axisDoubleClickReset: false },
   });
@@ -265,7 +267,7 @@ function lineChart(el, { x, series, height = 300, fmt = v => eur(v), days, range
 // Net worth over time: straight line, light under it, orange below zero; by month, one dot and one letter per month
 function wealthChart(el, { x, values, name, color, months, height = 335 }) {
   const known = values.map((v, i) => i).filter(i => values[i] != null); if (!known.length) { el.innerHTML = '<div class="empty">No data</div>'; return; }
-  const max = Math.max(...known.map(i => Math.abs(values[i]))), k = v => { if (max < 2000) return eur(v); const a = Math.round(Math.abs(v) / 100) / 10; return `${v < 0 && a ? '−' : ''}€${a}${a ? 'k' : ''}`; };
+  const max = Math.max(...known.map(i => Math.abs(values[i]))), k = v => { if (max < 2000 || quiet) return eur(v); const a = Math.round(Math.abs(v) / 100) / 10; return `${v < 0 && a ? '−' : ''}€${a}${a ? 'k' : ''}`; };
   const chart = baseChart(el, { height, fmt: k }), box = el.firstChild, up = css(color), down = css('var(--neg)'), ts = chart.timeScale(), n = x.length;
   chart.applyOptions({ grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(255,255,255,.055)' } }, rightPriceScale: { scaleMargins: { top: 0.14, bottom: 0.12 }, tickMarkDensity: 5 }, timeScale: { visible: !months, fixLeftEdge: false, fixRightEdge: false }, handleScroll: false, handleScale: false });
   const s = chart.addSeries(LWC.BaselineSeries, { baseValue: { type: 'price', price: 0 }, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerRadius: 5,
@@ -405,12 +407,27 @@ async function render() {
   hideTip(); destroyCharts();
   try { await fn(); flashPrices(); markPricing(); } catch (e) { if (current !== name) return; view.innerHTML = `<div class="card"><h2>Error</h2><p class="neg">${esc(e.message)}</p></div>`; console.error(e); }
 }
-function drawEye() {
-  document.documentElement.classList.toggle('quiet', quiet); const b = $('#eye'), t = quiet ? 'Show amounts' : 'Hide amounts'; b.title = t; b.setAttribute('aria-label', t); b.setAttribute('aria-pressed', quiet);
-  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>${quiet ? '<path d="M4 20 20 4"/>' : ''}</svg>`;
+const SOFT = /€?•••/g;
+function soften(root) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), l = []; if (root.nodeType === 3) l.push(root); else while (w.nextNode()) if (w.currentNode.data.includes(DOTS)) l.push(w.currentNode);
+  for (const t of l) {
+    const p = t.parentElement; if (!p || !t.data.includes(DOTS) || p.closest('option, textarea, script, style')) continue;
+    const svg = p.closest('text'), fake = x => x.replace(DOTS, svg || parseFloat(getComputedStyle(p).fontSize) < 20 ? '582' : '4,582');
+    if (svg) { svg.setAttribute('filter', 'url(#soft)'); svg.setAttribute('aria-hidden', 'true'); t.data = t.data.replace(SOFT, fake); continue; } // Safari has no CSS blur inside a drawing
+    const f = document.createDocumentFragment(), lay = /flex|grid/.test(getComputedStyle(p).display); let at = 0;
+    for (const m of t.data.matchAll(SOFT)) { f.append(t.data.slice(at, m.index)); const b = document.createElement('x-soft'); b.setAttribute('aria-hidden', 'true'); b.textContent = fake(m[0]); f.append(b); at = m.index + m[0].length; } // its own tag: no rule written for a span reaches it
+    f.append(t.data.slice(at)); if (!lay) { t.replaceWith(f); continue; }
+    const one = document.createElement('x-line'); one.append(f); t.replaceWith(one); // in a grid or a flex row the sign and the amount stay one piece
+  }
 }
-drawEye();
-$('#eye').onclick = async () => { quiet = !quiet; localStorage.setItem('quiet', quiet ? 1 : 0); drawEye(); const y = scrollY; await render(); scrollTo(0, y); };
+const softener = new MutationObserver(l => { for (const m of l) { if (m.type === 'characterData') soften(m.target); else for (const n of m.addedNodes) if (n.nodeType === 1 || n.nodeType === 3) soften(n); } }); // runs before the screen is painted
+function drawQuiet() {
+  document.documentElement.classList.toggle('quiet', quiet); const b = $('#brand'), t = quiet ? 'Show amounts' : 'Hide amounts'; b.title = t; b.setAttribute('aria-label', 'Ledger. ' + t); b.setAttribute('aria-pressed', quiet);
+  softener.disconnect(); if (quiet) { softener.observe(document.body, { childList: true, characterData: true, subtree: true }); soften(document.body); }
+}
+drawQuiet();
+$('#brand').onclick = async () => { quiet = !quiet; localStorage.setItem('quiet', quiet ? 1 : 0); drawQuiet(); const y = scrollY; await render(); scrollTo(0, y); };
+$('#brand').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } };
 addEventListener('hashchange', () => { closePanel(); closeLog(); render(); }); // a drawer never stays over another page
 // "Refresh prices" buttons; tap: on the iPhone, GitHub fetches the prices, about 30 s
 let pricing = null;
