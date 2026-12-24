@@ -1628,6 +1628,14 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 .hr-card { margin: 30px 0 0; } .cl-h small { font-size: 12px; margin-right: 10px; } .cl-b > .hr-n { left: auto; transform: translate(-50%, -50%); font-size: 12px; }
 .hr-f { position: absolute; left: 24px; right: 24px; bottom: 16px; display: flex; justify-content: space-between; } .hr-f > div:last-child { text-align: right; } .hr-f b { display: block; font-size: 24px; line-height: 32px; font-weight: 500; color: #fff; } .hr-f small { font-size: 12px; color: #a9c0d6; }
 
+/* Overview: two goal bars instead of the ring */
+.goal2 { display: grid; gap: 14px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--ink); text-decoration: none; }
+.g2-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; color: var(--ink-2); }
+.g2-h b { font: 600 17px var(--display); color: var(--ink); white-space: nowrap; } .g2-h small { font: 400 13px var(--sans, inherit); color: var(--ink-2); }
+.g2-bar { height: 8px; border-radius: 4px; background: rgba(143,179,209,.16); margin-top: 6px; overflow: hidden; }
+.g2-bar i { display: block; height: 100%; border-radius: 4px; background: #efb966; } .g2-bar i.ok { background: var(--pos-fill); }
+.g2-f { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); margin-top: 4px; } .g2-f .pos { color: var(--pos); }
+
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
 .su { max-width: 460px; margin: 24px auto; display: grid; gap: 18px; } .su .form { display: grid; gap: 18px; } .su input { width: 100%; } .su input, .su button { font-size: 16px; }

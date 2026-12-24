@@ -895,7 +895,9 @@ routes[''] = async function dashboard() {
   const out = Math.max(0, k.withdrawn || 0), E = Math.max(k.equity, k.capital, k.realtime, 1) + out, w = v => (Math.max(0, v) / E * 100).toFixed(2), cur = k.realtime - k.capital, kept = Math.min(k.capital, k.realtime), held = k.equity - Math.max(k.capital, k.realtime), total = cur + k.unrealised + out;
   const piece = (c, v, name, amt) => v > 0 ? `<i class="${c}" style="width:${w(v)}%" data-tip="${name} ${amt} · ${pct(v / E, 0)}"></i>` : '';
   const row = (c, name, tip, v, tone = '') => `<div data-tip="${tip}"><i class="${c}"></i><span>${name}</span><b class="${tone}">${v}</b></div>`;
-  const goal = targetLine(d.series, d.cycle).at(-1), done = goal > 0 ? k.equity / goal : null, ringL = 2 * Math.PI * 40; // same target as Analysis › Performance
+  // targets, same as Analysis › Performance: total equity against the target of the month; closed trades of the month against + 5% of last month's target
+  const tl = targetLine(d.series, d.cycle), goal = tl.at(-1), done = goal > 0 ? k.equity / goal : null, mon = d.today.slice(0, 7), prevT = tl.findLast((v, i) => v != null && d.series[i].date < mon + '-01'), mGoal = prevT > 0 ? prevT * TARGET_RATE : null;
+  const gbar = (name, v, g, tip) => { const f = v / g; return `<div class="g2" title="${tip}"><div class="g2-h"><span>${name}</span><b>${name.startsWith('Closed') ? signed(v) : eur(v)}<small> / ${eur(g)}</small></b></div><div class="g2-bar"><i class="${f >= 1 ? 'ok' : ''}" style="width:${(Math.max(0, Math.min(1, f)) * 100).toFixed(1)}%"></i></div><div class="g2-f"><span>${pct(Math.max(0, f), 0)}</span><span class="${f >= 1 ? 'pos' : ''}">${eur(Math.abs(v - g))} ${f >= 1 ? 'ahead' : 'to go'}</span></div></div>`; };
   $('#eq-now').innerHTML = `<div class="card-head"><h2>Total profit</h2><b class="eqb-sum ${cls(total)}" title="Current profit + held by open positions + transferred out">${signed(total)}</b></div><div class="eqb">
     <div class="eqb-bar">${piece('c', kept, 'Capital', eur(k.capital))}${cur > 0 ? piece('p', cur, 'Current profit', signed(cur)) : piece('x', -cur, 'Capital lost', eur(-cur))}${piece('u', held, 'Held by open positions', eur(k.unrealised))}${piece('o', out, 'Transferred out', eur(out))}</div>
     <div class="eqb-rows">
@@ -903,9 +905,7 @@ routes[''] = async function dashboard() {
       ${row(cur < 0 ? 'x' : 'p', 'Current profit', 'Real-time equity − capital', signed(cur), cls(cur))}
       ${row('u', 'Held by open positions', 'Unrealised loss: profit in total equity, not yet in real-time equity', eur(k.unrealised))}
       ${out ? row('o', 'Transferred out', 'Profit taken from the account', eur(out)) : ''}
-    </div></div>${done == null ? '' : `<a class="goal" href="#/trading/analysis/performance" title="Total equity against the target of the month: + ${TARGET_RATE * 100}% each month, plus capital deposited, minus capital withdrawn">
-      <svg viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="40"/>${done > 0 ? `<circle class="on" cx="52" cy="52" r="40" stroke-dasharray="${(ringL * Math.min(1, done)).toFixed(1)} ${ringL.toFixed(1)}" transform="rotate(-90 52 52)"/>` : ''}<text x="52" y="59">${Math.floor(done * 100)}%</text></svg>
-      <div><span>Monthly goal</span><b>${eur(goal)}</b><span class="${k.equity < goal ? '' : 'pos'}">${eur(Math.abs(k.equity - goal))} ${k.equity < goal ? 'to go' : 'ahead'}</span></div></a>`}`;
+    </div></div>${done == null && mGoal == null ? '' : `<a class="goal2" href="#/trading/analysis/performance">${done == null ? '' : gbar('Total equity', k.equity, goal, `Target of the month: + ${TARGET_RATE * 100}% each month, plus capital deposited, minus capital withdrawn`)}${mGoal == null ? '' : gbar(`Closed trades, ${MONTHS[+mon.slice(5) - 1]}`, k.plMonth, mGoal, `Realised P/L of the month against + ${TARGET_RATE * 100}% of last month's target (${eur(prevT)})`)}</a>`}`;
 
   // ---- hero: the sessions as rays, the result, the return
   const drawHero = () => {
