@@ -6,10 +6,13 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const LOCALE = 'en-GB';
 const nf0 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
 const nf2 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const eur = (x, d = 0) => x == null || Number.isNaN(x) ? '–' : (x < 0 ? '−€' : '€') + (d ? nf2 : nf0).format(Math.abs(x));
-const signed = (x, d = 0) => x == null ? '–' : (x > 0 ? '+' : x < 0 ? '−' : '') + '€' + (d ? nf2 : nf0).format(Math.abs(x));
+// discreet mode (the eye of the top bar): every amount becomes dots; percentages, prices and quantities stay
+let quiet = localStorage.getItem('quiet') === '1';
+const DOTS = '•••';
+const eur = (x, d = 0) => x == null || Number.isNaN(x) ? '–' : (x < 0 ? '−€' : '€') + (quiet ? DOTS : (d ? nf2 : nf0).format(Math.abs(x)));
+const signed = (x, d = 0) => x == null ? '–' : (x > 0 ? '+' : x < 0 ? '−' : '') + '€' + (quiet ? DOTS : (d ? nf2 : nf0).format(Math.abs(x)));
 // amount as HTML, cents dimmed: +€980<span class="cents">.00</span>
-const money = (x, { sign = true } = {}) => { if (x == null || Number.isNaN(x)) return '–'; const [i, c] = nf2.format(Math.abs(x)).split('.');
+const money = (x, { sign = true } = {}) => { if (x == null || Number.isNaN(x)) return '–'; if (quiet) return signed(x).replace(sign ? '' : '+', ''); const [i, c] = nf2.format(Math.abs(x)).split('.');
   return `${x > 0 && sign ? '+' : x < 0 ? '−' : ''}€${i}<span class="cents">.${c}</span>`; };
 const cls = x => x > 0 ? 'pos' : x < 0 ? 'neg' : '';
 const spct = (x, d = 1) => { const t = pct(x, d); return (x > 0 && /[1-9]/.test(t) ? '+' : '') + t; };
@@ -47,7 +50,8 @@ function showTip(e, html) { tip.innerHTML = html; tip.hidden = false; const w = 
 const hideTip = () => (tip.hidden = true);
 const tipLine = (color, label, value) => `<div class="l"><span>${color ? `<i style="background:${color}"></i>` : ''}${esc(label)}</span><b>${value}</b></div>`;
 
-const shortNum = v => Math.abs(v) >= 1000 ? (v / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + "k" : v.toLocaleString(LOCALE, { maximumFractionDigits: 0 });
+const hush = t => quiet ? String(t ?? '').replace(/€ ?\d[\d.,]*|\d[\d.,]* ?€/g, '€' + DOTS) : t; // texts stored with their amounts
+const shortNum = v => quiet ? DOTS : Math.abs(v) >= 1000 ? (v / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + "k" : v.toLocaleString(LOCALE, { maximumFractionDigits: 0 });
 
 // ============================================================ charts (TradingView Lightweight Charts)
 const LWC = window.LightweightCharts;
@@ -401,6 +405,12 @@ async function render() {
   hideTip(); destroyCharts();
   try { await fn(); flashPrices(); markPricing(); } catch (e) { if (current !== name) return; view.innerHTML = `<div class="card"><h2>Error</h2><p class="neg">${esc(e.message)}</p></div>`; console.error(e); }
 }
+function drawEye() {
+  document.documentElement.classList.toggle('quiet', quiet); const b = $('#eye'), t = quiet ? 'Show amounts' : 'Hide amounts'; b.title = t; b.setAttribute('aria-label', t); b.setAttribute('aria-pressed', quiet);
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>${quiet ? '<path d="M4 20 20 4"/>' : ''}</svg>`;
+}
+drawEye();
+$('#eye').onclick = async () => { quiet = !quiet; localStorage.setItem('quiet', quiet ? 1 : 0); drawEye(); const y = scrollY; await render(); scrollTo(0, y); };
 addEventListener('hashchange', render);
 // "Refresh prices" buttons; tap: on the iPhone, GitHub fetches the prices, about 30 s
 let pricing = null;
@@ -1886,7 +1896,7 @@ function paceChart(el, mo) {
   // the three biggest days, without two amounts side by side
   const top = []; for (const d of day.map((_, d) => d).filter(d => up(d) >= 1).sort((a, b) => up(b) - up(a))) if (top.length < 3 && top.every(t => Math.abs(t - d) >= (ph ? 4 : 2))) top.push(d);
   const spent = line('spent'), end = P[T - 1]?.spent; let s = '';
-  for (let v = 0; v <= mx; v += step) s += `<path class="gr" d="M${L} ${Y(v)}H${W}"/><text x="0" y="${Y(v) + 4}">${v >= 1000 ? '€' + v / 1000 + 'k' : '€' + v}</text>`;
+  for (let v = 0; v <= mx; v += step) s += `<path class="gr" d="M${L} ${Y(v)}H${W}"/><text x="0" y="${Y(v) + 4}">${quiet ? '€' + DOTS : v >= 1000 ? '€' + v / 1000 + 'k' : '€' + v}</text>`;
   if (plan) s += `<path class="pl" d="M${L} ${Y(plan)}H${W}"/><text class="pl" x="${L + 4}" y="${Y(plan) - 6}">Plan ${eur(plan)}</text>`;
   s += `<path class="ar" d="${spent}V${Y(0)}H${X(1)}Z"/><path class="us" d="${line('avg')}"/><path class="sp" d="${spent}"/>${end != null ? `<circle class="end" cx="${X(T)}" cy="${Y(end)}" r="5.5"/>` : ''}<text x="${L}" y="${y1 + 20}">Per day, without fixed costs</text>`;
   for (let d = 1; d <= D; d++) {
@@ -2759,7 +2769,7 @@ routes.performance = async function performance() {
 
   const drawMonths = () => { if (d.months.some(r => r.real == null)) { $('#pf-m').innerHTML = '<div class="empty">Restart Ledger to see the monthly results</div>'; return; }
     const l = d.months.filter(r => r.month.startsWith(monthYear));
-    $('#pf-m').innerHTML = `<div class="mb-head"><div class="legend"><span><i style="background:var(--pos-fill)"></i>Gain</span><span><i style="background:var(--neg-fill)"></i>Loss</span><span><i style="background:var(--lime)"></i>Realised P/L</span>${PHONE.matches ? '<span>in €</span>' : ''}</div></div>${monthBars(d.months, monthYear, { val: r => r.real, tick: r => r.realised, fmt: v => !PHONE.matches ? signed(v) : `${v < 0 ? '−' : ''}${Math.abs(v) >= 999.5 ? num(Math.abs(v) / 1000, 1) + 'k' : Math.round(Math.abs(v))}` })}`;
+    $('#pf-m').innerHTML = `<div class="mb-head"><div class="legend"><span><i style="background:var(--pos-fill)"></i>Gain</span><span><i style="background:var(--neg-fill)"></i>Loss</span><span><i style="background:var(--lime)"></i>Realised P/L</span>${PHONE.matches ? '<span>in €</span>' : ''}</div></div>${monthBars(d.months, monthYear, { val: r => r.real, tick: r => r.realised, fmt: v => !PHONE.matches ? signed(v) : `${v < 0 ? '−' : ''}${quiet ? DOTS : Math.abs(v) >= 999.5 ? num(Math.abs(v) / 1000, 1) + 'k' : Math.round(Math.abs(v))}` })}`;
   };
   drawMonths();
   if ($('#pf-hr')) onWidth($('#pf-hr'), () => hoursChart($('#pf-hr'), d.hours));
@@ -2865,7 +2875,7 @@ routes.outlook = async function outlook() {
   const days = {}; for (const e of cal) { const d = new Date(e.ts * 1000); const k = d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }); (days[k] ||= []).push(e); }
   view.innerHTML = analysisHead('Strategy verdicts and upcoming economic events') + `
     ${pos.strategy.length ? pos.strategy.map(s => `<div class="card" style="margin-bottom:30px"><div class="card-head"><h2>${esc(s.instrument)} strategy ${s.payload?.regime ? `<span class="muted">· ${esc(s.payload.regime)} regime</span>` : ''}</h2>${s.date < old ? `<span class="badge" title="This reading is not updated any more">Outdated · was ${VERD[s.verdict] || s.verdict} on ${fdate(s.date)}</span>` : `<span class="badge ${s.verdict}">${VERD[s.verdict] || s.verdict} · ${fdate(s.date)}</span>`}</div>
-      <div class="checks"${s.date < old ? ' style="opacity:.5"' : ''}>${(s.payload?.checks || []).filter(c => !/^(margin used|stress test)$/i.test(c.label)).map(c => `<div class="check" title="${esc(c.rule || '')}"><b>${esc(c.label)}</b><span class="badge ${c.light}">${esc(c.value)}</span></div>`).join('')}</div>
+      <div class="checks"${s.date < old ? ' style="opacity:.5"' : ''}>${(s.payload?.checks || []).filter(c => !/^(margin used|stress test)$/i.test(c.label)).map(c => `<div class="check" title="${esc(hush(c.rule || ''))}"><b>${esc(c.label)}</b><span class="badge ${c.light}">${esc(hush(c.value))}</span></div>`).join('')}</div>
       </div>`).join('') : '<div class="card empty" style="margin-bottom:16px">No strategy reading saved.</div>'}
     <div class="card"><h2 title="Medium and high impact">Economic calendar</h2>
       ${Object.keys(days).length ? Object.entries(days).map(([d, evs]) => `<h2 class="muted" style="margin:14px 0 6px;font-size:13px">${esc(d)}</h2><table><tbody>${evs.map(e => `<tr><td style="width:60px">${new Date(e.ts * 1000).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}</td><td style="width:50px"><b>${esc(e.country)}</b></td><td>${esc(e.title)}</td><td><span class="badge ${e.impact === 'High' ? 'nogo' : 'wait'}">${esc(e.impact)}</span></td><td class="r muted">fcst ${esc(e.forecast || '–')} · prev ${esc(e.previous || '–')}</td></tr>`).join('')}</tbody></table>`).join('') : `<div class="empty">No upcoming events saved. ${TAP === 'tap' ? 'Tap' : 'Click'} “Refresh calendar”.</div>`}</div>`;
@@ -2935,6 +2945,9 @@ routes.joint = async function joint() {
   };
 };
 function jointPicture(d) {
+  const was = quiet; quiet = false; try { return jointDraw(d); } finally { quiet = was; } // a picture to send always has its amounts
+}
+function jointDraw(d) {
   const W = 393, P = 32, rows = d.cats.length, H = 66 + 128 + rows * 30 + 12 + 132 + (d.left == null ? 0 : 74) + 8, cv = document.createElement('canvas'), g = cv.getContext('2d'), top = Math.max(1, ...d.cats.map(c => c.total)), both = d.me + d.other;
   cv.width = W * 3; cv.height = H * 3; g.scale(3, 3);
   const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#08243f'); bg.addColorStop(1, '#031526'); g.fillStyle = bg; g.fillRect(0, 0, W, H);

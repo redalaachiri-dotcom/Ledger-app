@@ -1656,6 +1656,10 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 .jt-r { display: grid; grid-template-columns: 124px minmax(0, 1fr) auto; align-items: center; gap: 10px; height: 30px; font-size: 14px; } .jt-r i { display: block; } .jt-r u { display: block; height: 8px; border-radius: 4px; min-width: 0; } .jt-r b { font-weight: 500; min-width: 54px; text-align: right; }
 .jt-p { display: flex; gap: 3px; height: 12px; margin: 12px 0; } .jt-p i { border-radius: 6px; background: var(--accent); } .jt-p i + i { background: var(--lime); } .jt-2 { display: flex; justify-content: space-between; align-items: center; } .jt-2 b { display: block; font: 600 20px var(--display); color: var(--accent); } .jt-2 span + span { text-align: right; } .jt-2 span + span b { color: var(--lime); } .jt-2.jt-e b { color: var(--ink); }
 @media (max-width: 760px) { .jt-go { flex-wrap: wrap; gap: 2px 12px; position: relative; padding-right: 22px; } .jt-go b { flex: 1 1 100%; } .jt-go::after { position: absolute; right: 4px; top: 50%; margin-top: -10px; } }
+/* discreet mode: the fields hide what they hold until they are touched */
+#eye { padding: 11px; margin: -5px; } #eye[aria-pressed=true] { color: var(--lime); } .topbar .end:has(#eye) { gap: 16px; }
+.quiet input[inputmode=decimal]:not([name=q], [name=qty], [name=p], [name=e], [name=entry_price]):not(:focus) { -webkit-text-security: disc; } .quiet input[inputmode=decimal]:not([name=q], [name=qty], [name=p], [name=e], [name=entry_price])::placeholder { color: transparent; }
+@media (max-width: 760px) { .topbar .end:has(#eye) { gap: 10px; } }
 
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
