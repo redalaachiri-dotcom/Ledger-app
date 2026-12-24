@@ -722,6 +722,18 @@ function wealth() {
   };
 }
 
+// The joint account seen by both: whole amounts (not one's share) and nothing personal. Months since each one's deposits count.
+function jointMonth(month) {
+  const now = localDate().slice(0, 7), months = []; for (let m = monthAfter(JOINT_HALF_UNTIL); m <= now; m = monthAfter(m)) months.push(m);
+  if (!month) month = months.at(-1); need(months.includes(month), 'invalid month');
+  const cats = new Map(), end = month === now ? localDate() : `${month}-${daysIn(month)}`;
+  for (const e of all('SELECT account, amount, category FROM budget_entries WHERE date BETWEEN ? AND ?', `${month}-01`, end)) if (isJoint(e.account) && kindOf(e.category) === 'expense') cats.set(e.category, (cats.get(e.category) || 0) + e.amount);
+  const list = [...cats].map(([category, total]) => ({ category, group: groupOf(category), total: round(total) })).sort((a, b) => b.total - a.total);
+  const deposits = all('SELECT date, person, amount FROM joint_deposits WHERE date <= ? ORDER BY date DESC, id DESC', end), paid = p => round(deposits.filter(d => p === 'me' ? d.person === 'me' : d.person !== 'me').reduce((a, d) => a + d.amount, 0));
+  const live = month === now ? liveBalances()?.items.filter(i => i.joint) : null; // the balance is only known today
+  return { month, months, cats: list, total: round(list.reduce((a, c) => a + c.total, 0)), me: paid('me'), other: paid('other'), left: live?.length ? round(live.reduce((a, i) => a + i.amount, 0)) : null, deposits };
+}
+
 // Mouvements d'argent : dépôts / retraits du compte de trading, versements sur le compte joint, dépôts de tiers
 function movements(limit, account) {
   const out = [];
@@ -888,6 +900,7 @@ const routes = [
   }],
   ['GET', /^\/api\/alerts$/, () => alerts()],
   ['GET', /^\/api\/wealth$/, () => wealth()],
+  ['GET', /^\/api\/joint$/, (_, q) => jointMonth(q.get('month'))],
   ['GET', /^\/api\/wealth\/daily$/, () => netWorthDaily()],
   ['GET', /^\/api\/wealth\/moves$/, (_, q) => wealthMoves(q.get('from'), q.get('to'))],
   ['PUT', /^\/api\/goals$/, async req => saveGoals(await body(req))],

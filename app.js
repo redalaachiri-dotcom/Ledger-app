@@ -367,7 +367,7 @@ addEventListener('click', e => { if (!e.target.closest('#alerts')) closeBell(); 
 let kpiCache = null, kpiAt = 0, kbarFor = null;
 // real-time equity, always in view; the other account figures on hover
 async function drawKbar(name) {
-  const bar = $('#kbar'); kbarFor = name; if (!name || name === 'patrimoine') { bar.hidden = true; return; } // the Overview and Net worth show it themselves
+  const bar = $('#kbar'); kbarFor = name; if (!name || name === 'patrimoine' || name === 'joint') { bar.hidden = true; return; } // the Overview and Net worth show it themselves; the joint page may be shown to someone
   try {
     if (!kpiCache || Date.now() - kpiAt > 30e3) { kpiCache = await api('overview'); kpiAt = Date.now(); }
     const acct = await api('positions').catch(() => null); if (kbarFor !== name) return;
@@ -393,7 +393,7 @@ async function render() {
       name = p.tabs[tab][1];
       tabsHtml = `<div class="seg tabs">${Object.entries(p.tabs).map(([k, [label]]) => `<a href="#/trading/${page}/${k}" class="${k === tab ? 'on' : ''}">${label}</a>`).join('')}</div>`;
     } else name = p.route;
-  } else name = section === 'budget' ? 'budget' : 'patrimoine';
+  } else name = section === 'budget' ? 'budget' : page === 'joint' ? 'joint' : 'patrimoine';
   drawNav(section, section === 'trading' ? page : ''); closeBell();
   drawKbar(name); drawAlerts();
   const fn = routes[name];
@@ -2193,7 +2193,7 @@ routes.patrimoine = async function patrimoine() {
     <div class="card nw-fs" style="margin-top:30px"><h2>Details</h2>
       ${fold('pos', 'Monthly positions', `${hist.length} months`, `<div class="scroll-box"><table><thead><tr><th>Month</th><th class="r">Trading</th><th class="r">Savings</th><th class="r">Cash</th><th class="r">Net worth</th><th class="r">Change</th><th class="r">Debts</th></tr></thead><tbody>${hist.map((r, i) => ({ ...r, d: i && hist[i - 1].total != null && r.total != null ? r.total - hist[i - 1].total : null })).reverse().map(r => `<tr><td>${fmonth(r.month)}${r.month === month ? ' <span class="muted">(today)</span>' : ''}</td><td class="r">${eur(r.trading)}</td><td class="r">${eur(r.savings)}</td><td class="r">${eur(r.cash)}</td><td class="r"><b>${eur(r.total)}</b></td><td class="r ${cls(r.d)}">${signed(r.d)}</td><td class="r">${eur(r.debt)}</td></tr>`).join('')}</tbody></table></div>`)}
       ${fold('chk', 'Cash checks', `${w.balances.length} statements, real cash against expected`, `<div class="scroll-box"><table><thead><tr><th>Date</th><th class="r">Real</th><th class="r">Expected</th><th class="r">Gap</th></tr></thead><tbody>${w.balances.map(b => `<tr title="${esc(b.items.map(i => `${i.account}: ${eur(i.amount, 2)}`).join('\n'))}"><td>${fdate(b.date)}</td><td class="r">${eur(b.total, 2)}</td><td class="r">${eur(b.expected, 2)}</td><td class="r ${cls(b.total - (b.expected ?? b.total))}">${b.expected == null ? '–' : signed(b.total - b.expected, 2)}</td></tr>`).join('')}</tbody></table></div>`)}
-      ${fold('jnt', 'Joint account', `You ${eur(me)} · Partner ${eur(other)} · your share ${pct(me + other ? me / (me + other) : 0.5, 1)}`, `<div class="scroll-box"><table><thead><tr><th>Date</th><th>Who</th><th class="r">Deposit</th></tr></thead><tbody>${w.joint.map(j => `<tr><td>${fdate(j.date)}</td><td>${j.person === 'me' ? 'Me' : 'Partner'}</td><td class="r">${eur(j.amount, 2)}</td></tr>`).join('')}</tbody></table></div>`)}
+      <a class="jt-go" href="#/networth/joint"><b>Joint account</b><span class="muted tiny">You ${eur(me)} · Partner ${eur(other)} · your share ${pct(me + other ? me / (me + other) : 0.5, 1)}</span></a>
       ${fold('mov', 'All movements', `${moves.length} trading, joint and third-party movements${w.taxes.length ? ` · ${w.taxes.map(t => `${t.year} tax reserve paid ${fdate(t.paid_date)}`).join(', ')}` : ''}`, `<div class="scroll-box">${movementsTable(moves)}</div>`)}
     </div>`;
 
@@ -2907,6 +2907,49 @@ function unzoom() {
   if (card._ph?.isConnected) card._ph.replaceWith(card); else card.remove();
 }
 addEventListener('keydown', e => { if (e.key === 'Escape' && zoomed) { e.preventDefault(); unzoom(); } });
+// ---- Net worth › Joint account: the page to share. Whole amounts, nothing personal; Share sends a picture, nothing goes online
+let jointSel = null;
+const JT_COL = c => css(`var(${FAM[Object.keys(FAM_GROUPS).find(k => FAM_GROUPS[k].includes(c.group))]?.[1] || '--s2'})`);
+const jtMonth = m => new Date(m + '-15T12:00:00').toLocaleString('en-US', { month: 'long', year: 'numeric' });
+routes.joint = async function joint() {
+  const d = await api('joint' + (jointSel ? `?month=${jointSel}` : '')); if (current !== 'joint') return;
+  if (!$('#jt-share')) scrollTo(0, 0); // opened from the bottom of Net worth
+  const at = d.months.indexOf(d.month), top = Math.max(1, ...d.cats.map(c => c.total)), both = d.me + d.other;
+  view.innerHTML = `
+    <div class="head jt-w"><h1><a class="jt-b" href="#/networth" aria-label="Back to Net worth">‹</a>Joint account</h1><button id="jt-share" class="jt-s">Share</button></div>
+    <div class="jt-w">
+      <div class="card"><div class="row bx-yr"><button class="ghost small" data-j="-1" aria-label="Previous month" ${at > 0 ? '' : 'disabled'}>‹</button><h2>${jtMonth(d.month)}</h2><button class="ghost small" data-j="1" aria-label="Next month" ${at < d.months.length - 1 ? '' : 'disabled'}>›</button></div>
+        <p class="muted tiny jt-l">Spent together</p><div class="jt-t">${eur(d.total)}</div>
+        ${d.cats.map(c => `<div class="jt-r" title="${esc(cat(c.category))}: ${eur(c.total, 2)}"><span>${esc(cat(c.category))}</span><i><u style="width:${(Math.max(0, c.total) / top * 100).toFixed(1)}%;background:${JT_COL(c)}"></u></i><b>${eur(c.total)}</b></div>`).join('') || '<div class="empty">No transactions</div>'}</div>
+      <div class="card"><p class="muted tiny">Paid in since the start</p>${both > 0 ? `<div class="jt-p"><i style="flex:${Math.max(0, d.me)}"></i><i style="flex:${Math.max(0, d.other)}"></i></div>` : ''}<div class="jt-2"><span class="muted tiny">Me<b>${eur(d.me)}</b></span><span class="muted tiny">Partner<b>${eur(d.other)}</b></span></div></div>
+      ${d.left == null ? '' : `<div class="card jt-2 jt-e"><span class="muted tiny">Left on the account</span><b>${eur(d.left)}</b></div>`}
+      <div class="card"><details class="nw-f"><summary><b>Deposits</b><span class="muted tiny">${d.deposits.length}</span></summary><div class="scroll-box"><table><thead><tr><th>Date</th><th>Who</th><th class="r">Deposit</th></tr></thead><tbody>${d.deposits.map(j => `<tr><td>${fdate(j.date)}</td><td>${j.person === 'me' ? 'Me' : 'Partner'}</td><td class="r">${eur(j.amount, 2)}</td></tr>`).join('')}</tbody></table></div></details></div>
+    </div>`;
+  view.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { jointSel = d.months[at + +b.dataset.j]; render(); });
+  const btn = $('#jt-share'); btn.disabled = true; await document.fonts?.ready;
+  const blob = await new Promise(r => jointPicture(d).toBlob(r, 'image/png')); if (!btn.isConnected || !blob) return; // ready before the tap: Safari only shares straight from a tap
+  const file = new File([blob], `joint-account-${d.month}.png`, { type: 'image/png' }); btn.disabled = false;
+  btn.onclick = async () => {
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('Picture saved');
+  };
+};
+function jointPicture(d) {
+  const W = 393, P = 32, rows = d.cats.length, H = 66 + 128 + rows * 30 + 12 + 132 + (d.left == null ? 0 : 74) + 8, cv = document.createElement('canvas'), g = cv.getContext('2d'), top = Math.max(1, ...d.cats.map(c => c.total)), both = d.me + d.other;
+  cv.width = W * 3; cv.height = H * 3; g.scale(3, 3);
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#08243f'); bg.addColorStop(1, '#031526'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const box = (x, y, w, h, r, fill, line) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = fill; g.fill(); if (line) { g.strokeStyle = line; g.stroke(); } };
+  const txt = (t, x, y, size, col, right, wt = 400) => { g.font = `${wt} ${size}px ${css('var(--display)')}`; g.textAlign = right ? 'right' : 'left'; g.fillStyle = col; g.fillText(t, x, y); }, dim = '#9fb9d2', ink = '#eaf4ff', blue = '#4da3ff', gold = '#f4d77a';
+  const card = (y, h) => box(14, y, W - 28, h, 20, 'rgba(20,58,94,.62)', 'rgba(126,190,255,.14)');
+  txt('Joint account', 20, 42, 24, ink, false, 600); let y = 62, h = 116 + rows * 30; card(y, h);
+  txt(`${jtMonth(d.month)}, spent together`, P, y + 32, 13, dim); txt(eur(d.total), P, y + 76, 40, ink, false, 600);
+  d.cats.forEach((c, i) => { const b = y + 118 + i * 30; txt(cat(c.category), P, b, 14, ink); if (c.total > 0) box(162, b - 9, Math.max(4, c.total / top * 128), 8, 4, JT_COL(c)); txt(eur(c.total), W - P, b, 14, ink, true, 500); });
+  y += h + 12; card(y, 120); txt('Paid in since the start', P, y + 30, 13, dim);
+  if (both > 0) { const w = W - 2 * P - 3, m = Math.min(1, Math.max(0, d.me / both)) * w; if (m > 0) box(P, y + 44, m, 12, 6, blue); if (m < w) box(P + m + 3, y + 44, w - m, 12, 6, gold); }
+  txt('Me', P, y + 78, 13, dim); txt(eur(d.me), P, y + 101, 20, blue, false, 600); txt('Partner', W - P, y + 78, 13, dim, true); txt(eur(d.other), W - P, y + 101, 20, gold, true, 600);
+  if (d.left != null) { y += 132; card(y, 62); txt('Left on the account', P, y + 36, 13, dim); txt(eur(d.left), W - P, y + 38, 20, ink, true, 600); }
+  return cv;
+}
 addEventListener('hashchange', () => { if (zoomed) unzoom(); });
 { let pend = 0; new MutationObserver(() => { if (!pend) pend = requestAnimationFrame(() => { pend = 0; addZooms(); }); }).observe(view, { childList: true, subtree: true }); }
 loadStatus();
