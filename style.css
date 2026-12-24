@@ -1119,7 +1119,7 @@ tbody tr:hover td { background: rgba(77,163,255,.06); }
 /* Analysis */
 @media (min-width: 1281px) {
   main:has(#pf-all-eq) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px;
-    grid-template-areas: "head head head head" "h1 h1 h2 h2" "r1 r2 ae ap" "h3 h3 h3 h3" "gl gl kp kp" "mo mo mo mo" "lt lt lt lt" "dd un wd in"; }
+    grid-template-areas: "head head head head" "h1 h1 h2 h2" "r1 r2 ae ap" "h3 h3 h3 h3" "gl gl kp kp" "mo mo mo mo" "lt lt lt lt" "hr hr hr hr" "dd un wd in"; }
   main:has(#pf-all-eq) > .grid.g2 { display: contents; }
   main:has(#pf-all-eq) > * { margin: 0 !important; min-width: 0; }
   main:has(#pf-all-eq) > .head { grid-area: head; }
@@ -1128,7 +1128,7 @@ tbody tr:hover td { background: rgba(77,163,255,.06); }
   main:has(#pf-all-eq) #pf-all-eq { grid-area: ae; } main:has(#pf-all-eq) #pf-all-pl { grid-area: ap; }
   main:has(#pf-all-eq) #pf-goal { grid-area: gl; } main:has(#pf-all-eq) #pf-kept { grid-area: kp; }
   main:has(#pf-all-eq) > .card:has(#pf-m) { grid-area: mo; }
-  main:has(#pf-all-eq) > #pf-lt { grid-area: lt; }
+  main:has(#pf-all-eq) > #pf-lt { grid-area: lt; } main:has(#pf-all-eq) > .hr-card { grid-area: hr; }
   main:has(#pf-all-eq) > .grid:has(#pf-dd) > :nth-child(1) { grid-area: dd; } main:has(#pf-all-eq) > .grid:has(#pf-dd) > :nth-child(2) { grid-area: un; }
   main:has(#pf-all-eq) > .grid:has(#pf-wd) > :nth-child(1) { grid-area: wd; } main:has(#pf-all-eq) > .grid:has(#pf-wd) > :nth-child(2) { grid-area: in; }
 }
@@ -1524,9 +1524,9 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 .cl-card { position: relative; margin-bottom: 30px; padding: 0 !important; overflow: hidden; background: #030d18; }
 .cl-h { position: absolute; z-index: 3; top: 18px; left: 24px; right: 14px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; } .cl-h h2 { margin: 0; }
 .cl-h div { display: flex; pointer-events: auto; } .cl-h .icon { width: 44px; height: 44px; margin: -8px 0; font-size: 24px; line-height: 1; color: var(--ink); } .cl-h .icon:disabled { opacity: .25; cursor: default; }
-#cloth { position: relative; overflow: hidden; } #cloth canvas { display: block; width: 100%; }
-#cloth > :is(span, b) { position: absolute; white-space: nowrap; text-shadow: 0 0 3px #020b15, 0 0 6px #020b15, 0 0 12px #020b15; } #cloth > span { left: 20px; font-size: 13px; line-height: 20px; color: #dbe8f5; } #cloth > b { right: 20px; font-size: 17px; line-height: 24px; font-weight: 500; color: #fff; } #cloth > b.neg { color: #ff8a86; }
-#cloth > i { position: absolute; width: 11px; height: 11px; margin: -6px 0 0 -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(3,13,24,.8), 0 0 14px #fff; } #cloth > i[hidden] { display: none; } .cl-hit { position: absolute; inset: 0; touch-action: pan-y; }
+.cl-b { position: relative; overflow: hidden; } .cl-b canvas { display: block; width: 100%; }
+.cl-b > :is(span, b) { position: absolute; white-space: nowrap; text-shadow: 0 0 3px #020b15, 0 0 6px #020b15, 0 0 12px #020b15; } .cl-b > span { left: 20px; font-size: 13px; line-height: 20px; color: #dbe8f5; } .cl-b > b { right: 20px; font-size: 17px; line-height: 24px; font-weight: 500; color: #fff; } .cl-b > b.neg { color: #ff8a86; }
+.cl-b > i { position: absolute; width: 11px; height: 11px; margin: -6px 0 0 -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(3,13,24,.8), 0 0 14px #fff; } .cl-b > i[hidden] { display: none; } .cl-hit { position: absolute; inset: 0; touch-action: pan-y; }
 
 /* Budget › Spending pace */
 .bd-left { display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px; } .pace-card .card-head { flex-wrap: wrap; gap: 4px 14px; } .pace-card .card-head b { font-size: 15px; font-weight: 600; }
@@ -1624,6 +1624,9 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 .bx-bar i > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 375px) { .p5-l :is(th, td):first-child { white-space: normal; width: 84px; } }
 @media (max-width: 760px) { .bd-what, .bd-what small { white-space: normal; overflow-wrap: anywhere; } }
+/* Performance: clock of the closed trades */
+.hr-card { margin: 30px 0 0; } .cl-h small { font-size: 12px; margin-right: 10px; } .cl-b > .hr-n { left: auto; transform: translate(-50%, -50%); font-size: 12px; }
+.hr-f { position: absolute; left: 24px; right: 24px; bottom: 16px; display: flex; justify-content: space-between; } .hr-f > div:last-child { text-align: right; } .hr-f b { display: block; font-size: 24px; line-height: 32px; font-weight: 500; color: #fff; } .hr-f small { font-size: 12px; color: #a9c0d6; }
 
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }

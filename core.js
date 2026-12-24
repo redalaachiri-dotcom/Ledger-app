@@ -222,7 +222,7 @@ function performance(qFrom, qTo) {
   const instruments = [...by.values()].map(o => ({ ...o, pl: round(o.pl) })).sort((a, b) => b.pl - a.pl);
   const last = series.at(-1) || {};
   return {
-    cycle, from, to, series, instruments, light: lightOf(cycle, s.at(-1)?.Z || 0),
+    cycle, from, to, series, instruments, hours: all('SELECT close_time, net FROM plus500_positions WHERE substr(close_time, 1, 10) >= ? ORDER BY close_time, id', cycle).map(r => [r.close_time.slice(0, 16), r.net]), light: lightOf(cycle, s.at(-1)?.Z || 0),
     months: monthlyResults(s, cycle),
     alertWarn: Number(settings.alert_latent_warn || 0.4), alertCrit: Number(settings.alert_latent_crit || 0.65),
     summary: { real: last.real, realised: last.realised, unrealised: last.Z, zShare: last.zShare, dd: last.dd, ddPct: last.ddPct, maxDD, maxDDDate, peak: peak === -Infinity ? null : peak, peakDate },

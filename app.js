@@ -1503,10 +1503,13 @@ function realMonths(o) {
 // Journal › Monthly: a cloth with one fold per month, four at a time. The edge of a fold is the real P/L through the month (same scale for all),
 // a thread takes the colour of its day: gold up, red down, blue for quiet days, days to come and one thread in six.
 let clothBack = 0; // months back from the latest one
+const lim = (v, a, b) => Math.max(a, Math.min(b, v));
+// white dot on the cloth and on the clock: a tap sends mouseleave at once, so there the dot goes away with the tooltip
+const dotOff = (hit, dot) => { clearTimeout(hit.t); if (TAP === 'tap') hit.t = setTimeout(() => { dot.hidden = true; }, 2500); };
 function clothChart(el, all) {
   const W = el.clientWidth; if (!W) return;
   const ph = W < 560, last = Math.max(4, all.length - clothBack), M = all.slice(last - 4, last), gap = ph ? 112 : 104, amp = ph ? 112 : 104, first = ph ? 178 : 160;
-  const lim = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = i => { const z = Math.sin(i * 127.1 + 11.7) * 43758.5453; return z - Math.floor(z); };
+  const rnd = i => { const z = Math.sin(i * 127.1 + 11.7) * 43758.5453; return z - Math.floor(z); };
   const F = M.map(g => { let t = 0; const v = [0]; for (let d = 1; d <= g.days; d++) v[d] = t += g.day[d] || 0; return { ...g, v, lo: Math.min(...v), hi: Math.max(...v) }; });
   const k = amp / Math.max(1, ...F.map(f => f.hi - f.lo));
   F.forEach((f, i) => { // edge of the fold, lightly rounded; lean of the threads from a smoother copy
@@ -1544,10 +1547,9 @@ function clothChart(el, all) {
   hit.onmousemove = hit.onclick = e => { // a month reaches from its fold down to its own name
     const b = hit.getBoundingClientRect(), x = lim(Math.round(e.clientX - b.left), 0, W), y = e.clientY - b.top, f = F.find(f => y < f.y[x] + 26) || F.at(-1), d = lim(Math.ceil(x / W * f.days), 1, Math.max(1, f.end));
     const X = lim(Math.round((d - 0.5) / f.days * W), 0, W), v = f.day[d] || 0; dot.hidden = false; dot.style.left = X + 'px'; dot.style.top = f.y[X] + 'px';
-    clearTimeout(hit.t); if (TAP === 'tap') hit.t = setTimeout(() => { dot.hidden = true; }, 2500);
+    dotOff(hit, dot);
     hit.dataset.tip = `${d} ${name(f)}: ${signed(v, 2)}\nMonth so far: ${signed(f.v[d])}\nFull month: ${signed(f.real)}\nClosed trades: ${signed(f.pl)}`;
   };
-  // a tap also sends mouseleave at once: there the dot goes away with the tooltip
   hit.onmouseleave = () => { if (TAP !== 'tap') dot.hidden = true; };
 }
 async function journalPeriod(period) {
@@ -1564,7 +1566,7 @@ async function journalPeriod(period) {
   if (isWeek && !wKeys.includes(weekRange)) weekRange = '6M';
   let chartRows = (isWeek ? weekRows(rows, weekRange) : rows.slice(0, P.chartN)).reverse();
   const cloth = ov ? realMonths(ov) : []; clothBack = Math.max(0, Math.min(clothBack, cloth.length - 4));
-  view.innerHTML = journalHead() + `${cloth.length ? `<div class="card cl-card"><div class="cl-h"><h2>Fabric of the months</h2>${cloth.length > 4 ? '<div><button class="icon" data-cl="1" aria-label="Earlier months">‹</button><button class="icon" data-cl="-1" aria-label="Later months">›</button></div>' : ''}</div><div id="cloth"></div></div>` : ''}
+  view.innerHTML = journalHead() + `${cloth.length ? `<div class="card cl-card"><div class="cl-h"><h2>Fabric of the months</h2>${cloth.length > 4 ? '<div><button class="icon" data-cl="1" aria-label="Earlier months">‹</button><button class="icon" data-cl="-1" aria-label="Later months">›</button></div>' : ''}</div><div id="cloth" class="cl-b"></div></div>` : ''}
     <div class="strip">
       <div title="${period === 'year' ? 'All years traded' : `Last ${recent.length} ${P.unit}s traded`}"><div class="label">Average</div><div class="value">${signed(avg)}</div><div class="foot">${pct(winShare, 0)} positive${period === 'year' ? '' : `, last ${recent.length} ${P.unit}s`}</div></div>
       <div><div class="label">Best</div><div class="value">${signed(best?.pl)}</div><div class="foot">${best ? `${P.name(best)}, since ${traded.at(-1).key.slice(0, 4)}` : ''}</div></div>
@@ -2571,6 +2573,46 @@ const lightCard = (l, s) => { // how long the trades in the shadow took: whole m
     <div><span class="muted">In the light</span><div class="lt-v">${pct(part, 0)}</div>
       ${real > 0 ? row('#e2f1ff', 'In the light', lit, eur(real)) : ''}${loss > 0 ? row('#467ab0', `In the shadow, <span class="nb">${span(l.since)} of trading</span>`, l.dark, eur(loss)) : ''}</div></div></div>`; };
 
+// Performance: a clock of the closed positions, midnight at the top (closing times of the Plus500 report, Paris).
+// Each ring adds the same number of trades, oldest at the centre: the further it stretches towards an hour, the more trades closed at that hour.
+function hoursCard(l) {
+  if (!l || l.length < 60) return '';
+  return `<div class="card cl-card hr-card"><div class="cl-h"><h2>Your trading hours</h2><small class="muted">to ${fdate(l.at(-1)[0].slice(0, 10))}</small></div><div id="pf-hr" class="cl-b"></div></div>`;
+}
+function hoursChart(el, l) {
+  const W = el.clientWidth; if (!W) return;
+  const ph = W < 560, H = ph ? 470 : 540, A = 288, cx = W * (ph ? 0.56 : 0.5), cy = ph ? 206 : 262, top = ph ? 178 : 214, step = Math.max(20, Math.ceil(l.length / 70)), sum = new Float64Array(A), rings = [];
+  const by = Array.from({ length: 24 }, () => ({ n: 0, net: 0, low: 0 })), bell = Array.from({ length: 49 }, (_, j) => Math.exp(-(((j - 24) / 6.5) ** 2) / 2)), area = bell.reduce((a, x) => a + x, 0) / 12;
+  l.forEach(([t, net], i) => {
+    const h = by[+t.slice(11, 13)], a = Math.floor((+t.slice(11, 13) * 60 + +t.slice(14, 16)) / 5); h.n++; h.net += net; h.low = Math.min(h.low, net);
+    bell.forEach((w, j) => { sum[(a + j - 24 + A) % A] += w / area; }); if ((i + 1) % step === 0 || i === l.length - 1) rings.push(Float64Array.from(sum));
+  });
+  const n = rings.length, k = (top - 8 - n * 0.5) / Math.max(...sum), out = ph ? 66 : 110, more = Math.max(2.2, W / 2 / out * 0.8); // rings after the last one are only a setting, fading away
+  const rad = Array.from({ length: n + out }, (_, i) => Float64Array.from({ length: A }, (_, a) => 7 + i * 0.5 + rings[Math.min(i, n - 1)][a] * k + (i < n ? 0 : (i - n + 1) * (more + sum[a] / n * 2.6 * k))));
+  const dir = Array.from({ length: A }, (_, a) => [Math.sin(a / A * 2 * Math.PI), -Math.cos(a / A * 2 * Math.PI)]), at = (i, a) => { const r = i < 0 ? 3 : rad[i][a]; return [cx + dir[a][0] * r, cy + dir[a][1] * r]; };
+  const R = Math.min(2, devicePixelRatio || 1), cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = W * R; cv.height = H * R; cv.style.height = H + 'px'; g.scale(R, R); g.fillStyle = '#020c16'; g.fillRect(0, 0, W, H);
+  for (const line of [false, true]) for (let i = n + out - 1; i >= 0; i--) for (let a = 0; a < A; a++) {
+    const b = (a + 1) % A, [x1, y1] = at(i, a), [x2, y2] = at(i, b); if (Math.max(x1, x2) < -20 || Math.min(x1, x2) > W + 20 || Math.max(y1, y2) < -20 || Math.min(y1, y2) > H + 20) continue;
+    const gap = rad[i][a] - (i ? rad[i - 1][a] : 3), dx = x2 - x1, dy = y2 - y1, lit = (dy * -0.55 + dx * 0.83) / (Math.hypot(dx, dy) || 1) * 0.5 + 0.5, far = i < n ? 1 : Math.max(0, 0.5 * (1 - (i - n) / out));
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2);
+    if (line) { g.strokeStyle = `rgba(246,226,192,${((0.3 + 0.7 * lit ** 1.3) * far).toFixed(3)})`; g.lineWidth = Math.min(1.25, 0.35 + gap * 0.24); g.stroke(); continue; }
+    const [x3, y3] = at(i - 1, b), [x4, y4] = at(i - 1, a), m = (0.12 + 0.88 * Math.max(0, Math.min(1, (gap - 1.3) / 2.6))) * (0.4 + 0.6 * lit) * far;
+    g.lineTo(x3, y3); g.lineTo(x4, y4); g.closePath(); g.fillStyle = g.strokeStyle = `rgb(${2 + (22 + 20 * lit) * m | 0},${12 + (112 + 40 * lit) * m | 0},${22 + (165 + 45 * lit) * m | 0})`; g.lineWidth = 0.5; g.fill(); g.stroke();
+  }
+  const fade = (y0, y1, stops) => { const q = g.createLinearGradient(0, y0, 0, y1); stops.forEach(([p, a]) => q.addColorStop(p, `rgba(3,16,28,${a})`)); g.fillStyle = q; g.fillRect(0, y0, W, y1 - y0); };
+  fade(0, 80, [[0, 0.95], [1, 0]]); fade(H - 110, H, [[0, 0], [0.6, 0.92], [1, 0.97]]);
+  const SPAN = 8, count = h => { let c = 0; for (let j = 0; j < SPAN; j++) c += by[(h + j) % 24].n; return c; }, from = by.reduce((m, _, h) => count(h) > count(m) ? h : m, 0), best = by.reduce((m, x, h) => x.net > by[m].net ? h : m, 0);
+  el.innerHTML = [0, 3, 6, 9, 12, 15, 18, 21].map(h => { const a = h * 12, r = Math.max(46, rad[n - 1][a] + 17); return `<span class="hr-n" style="left:${lim(cx + dir[a][0] * r, 20, W - 20).toFixed(1)}px;top:${(cy + dir[a][1] * r).toFixed(1)}px">${h}h</span>`; }).join('')
+    + `<div class="hr-f"><div><b>${pct(count(from) / l.length, 0)}</b><small>of trades, ${from}h to ${(from + SPAN) % 24}h</small></div><div><b>${signed(by[best].net)}</b><small>best hour, ${best}h</small></div></div><i hidden></i><div class="cl-hit"></div>`;
+  cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Closed trades by hour: ' + by.map((x, h) => `${h}h ${x.n}`).join(', ')); el.prepend(cv);
+  const hit = el.querySelector('.cl-hit'), dot = el.querySelector('i');
+  hit.onmousemove = hit.onclick = e => {
+    const b = hit.getBoundingClientRect(), h = Math.floor((Math.atan2(e.clientX - b.left - cx, cy - (e.clientY - b.top)) / (2 * Math.PI) + 1) % 1 * 24), x = by[h], [px, py] = at(n - 1, h * 12 + 6);
+    dot.hidden = false; dot.style.left = px + 'px'; dot.style.top = py + 'px'; dotOff(hit, dot);
+    hit.dataset.tip = `${h}h to ${(h + 1) % 24}h: ${x.n} trade${x.n === 1 ? '' : 's'}\nNet: ${signed(x.net)}${x.net < 0 ? `\nBiggest loss: ${signed(x.low)}` : ''}`;
+  };
+  hit.onmouseleave = () => { if (TAP !== 'tap') dot.hidden = true; };
+}
 routes.performance = async function performance() {
   const [d, ov] = await Promise.all([api('performance'), api('overview')]); // since the restart
   if (current !== 'performance') return;
@@ -2594,6 +2636,7 @@ routes.performance = async function performance() {
       <div class="card">${head('Drawdown', 'pr-dd', '<p class="muted tiny" id="pf-dd-sum" style="margin:0 0 6px">Real P/L below its previous peak</p>')}<div id="pf-dd"></div></div>
       <div class="card">${head('Unrealised loss', 'pr-z', `<p class="muted tiny" style="margin:0 0 6px">Share of equity · alerts at ${pct(d.alertWarn, 0)} and ${pct(d.alertCrit, 0)}</p>`)}<div id="pf-z"></div></div>
     </div>
+    ${hoursCard(d.hours)}
     <div class="grid g2" style="margin-top:30px">
       <div class="card">${head('P/L by weekday', 'pr-wd', '<p class="muted tiny" style="margin:0 0 6px">Realised P/L of each day of the week · hatched: losses</p>')}<div id="pf-wd"></div></div>
       <div class="card">${head('Instruments', 'pr-inst', '<p class="muted tiny" style="margin:0 0 6px">Closed positions, best first</p>')}<div id="pf-inst"></div></div>
@@ -2604,6 +2647,7 @@ routes.performance = async function performance() {
     $('#pf-m').innerHTML = `<div class="mb-head"><div class="legend"><span><i style="background:var(--pos-fill)"></i>Gain</span><span><i style="background:var(--neg-fill)"></i>Loss</span><span><i style="background:var(--lime)"></i>Realised P/L</span>${PHONE.matches ? '<span>in €</span>' : ''}</div></div>${monthBars(d.months, monthYear, { val: r => r.real, tick: r => r.realised, fmt: v => !PHONE.matches ? signed(v) : `${v < 0 ? '−' : ''}${Math.abs(v) >= 999.5 ? num(Math.abs(v) / 1000, 1) + 'k' : Math.round(Math.abs(v))}` })}`;
   };
   drawMonths();
+  if ($('#pf-hr')) onWidth($('#pf-hr'), () => hoursChart($('#pf-hr'), d.hours));
   const lt = $('#pf-lt .lt-f'); if (lt) onWidth(lt, () => threadFace(lt.firstElementChild, lt.clientWidth, lt.clientHeight, d.light.n, d.light.dark));
   view.querySelectorAll('.pf-y').forEach(s => s.onclick = e => { if (e.target.tagName !== 'BUTTON') return; monthYear = e.target.textContent; view.querySelectorAll('.pf-y button').forEach(b => b.classList.toggle('on', b.textContent === monthYear)); drawMonths(); });
   // each chart has its own period and its own unit: % (money-weighted return) or € (gain added up over the period)
