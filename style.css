@@ -14,7 +14,7 @@
   font-family: var(--font);
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
+html { height: 100%; } body { min-height: 100%; } html, body { margin: 0; } /* a fixed body height made the top bar scroll away after one screen */
 a { color: inherit; }
 main { min-width: 0; padding: 22px 32px 60px; max-width: 1464px; margin: 0 auto; width: 100%; }
 h1 { font-size: 22px; margin: 0 0 4px; font-weight: 500; }
@@ -1622,6 +1622,7 @@ button[data-close].sure { color: var(--neg); border-color: var(--neg); }
 @media (max-width: 375px) { .in-w { display: none; } .j-tbl, .p5-l { font-size: 12px; } .j-tbl .tiny, .p5-l :is(th, td) { font-size: 11px !important; letter-spacing: -.02em; } .j-tbl :is(th, td), .p5-l :is(th, td) { padding-left: 4px !important; padding-right: 4px !important; } .mb-p b { font-size: 10px; } }
 .bx-bar i > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 375px) { .p5-l :is(th, td):first-child { white-space: normal; width: 84px; } }
+@media (max-width: 760px) { .bd-what, .bd-what small { white-space: normal; overflow-wrap: anywhere; } }
 
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }

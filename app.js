@@ -1823,7 +1823,7 @@ routes.budget = async function budget() {
     $('#bd-list').innerHTML = [...new Set(rows.map(e => e.date))].map(d => {
       const l = rows.filter(e => e.date === d), out = l.filter(e => e.kind === 'expense').reduce((a, e) => a + e.amount, 0);
       return `<div class="bd-day"><span>${dayName(d)}</span><span title="Expenses of the day, your share">${out ? eur(out, 2) : ''}</span></div>` + l.map(e => `<div><button class="bd-line" data-id="${e.id}" ${e.source === 'regul' ? 'disabled title="Recalculated when you update the balances in Net worth"' : 'title="Edit"'}>
-        <span class="bd-what">${esc(e.source === 'regul' ? 'REGUL' : e.category === 'Income' && e.account === 'Edenred' ? 'Meal vouchers' : cat(e.category))}<small class="muted">${e.source === 'regul' ? ' · automatic' : ` · ${esc(e.account)}${e.label ? ' · ' + esc(e.label) : ''}`}</small></span>
+        <span class="bd-what">${esc(e.source === 'regul' ? 'REGUL' : e.category === 'Income' && e.account === 'Edenred' ? 'Meal vouchers' : cat(e.category))} <small class="muted">${e.source === 'regul' ? '·&nbsp;automatic' : `·&nbsp;${esc(e.account)}${e.label ? ' ·&nbsp;' + esc(e.label) : ''}`}</small></span>
         ${e.full != null ? `<small class="muted" title="Your share, the part counted in the budget">mine ${eur(Math.abs(e.amount), 2)}</small>` : ''}<b class="${e.amount < 0 ? 'pos' : ''}">${e.amount < 0 ? '+' : ''}${eur(Math.abs(e.full ?? e.amount), 2)}</b></button></div>`).join('');
     }).join('') || '<div class="empty">No transactions</div>';
     $('#bd-list').querySelectorAll('.bd-line:not([disabled])').forEach(b => b.onclick = () => edit(+b.dataset.id));
