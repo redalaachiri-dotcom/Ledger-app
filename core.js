@@ -466,7 +466,7 @@ function tradeLinks() {
 }
 function flowOf(month, links) {
   const l = budgetEntries(month), r2 = round, out = { month, salary: 0, vouchers: 0, tradingIncome: 0, tradingCapital: 0, borrowed: 0, internal: 0, amex: 0, expenses: 0,
-    families: { Fixed: 0, Everyday: 0, Lifestyle: 0, Savings: 0, Trading: 0 }, cats: {} };
+    families: { Fixed: 0, Everyday: 0, Lifestyle: 0, Savings: 0, Trading: 0 }, cats: {}, daily: Array(new Date(+month.slice(0, 4), +month.slice(5), 0).getDate()).fill(0) }; // daily: the same expenses, day by day
   for (const e of l) {
     const k = links.get(e.id);
     if (k?.internal) { out.internal += Math.abs(e.amount); continue; }
@@ -474,11 +474,11 @@ function flowOf(month, links) {
     else if (e.category === 'IncomeTrading') { const p = k ? k.profit : 1; out.tradingIncome -= e.amount * p; out.tradingCapital -= e.amount * (1 - p); }
     else if (e.category === 'Borrowed') out.borrowed -= e.amount;
     else { const f = familyOf(e.category); out.families[f] += e.amount; out.cats[e.category] = (out.cats[e.category] || 0) + e.amount;
-      if (kindOf(e.category) === 'expense') { out.expenses += e.amount; if (e.account === 'Amex') out.amex += e.amount; } }
+      if (kindOf(e.category) === 'expense') { out.expenses += e.amount; out.daily[+e.date.slice(8) - 1] += e.amount; if (e.account === 'Amex') out.amex += e.amount; } }
   }
   out.families.Trading -= out.tradingCapital; // capital taken back lowers what went to trading
   for (const k of ['salary', 'vouchers', 'tradingIncome', 'tradingCapital', 'borrowed', 'internal', 'amex', 'expenses']) out[k] = r2(out[k]);
-  for (const k in out.families) out.families[k] = r2(out.families[k]); for (const k in out.cats) out.cats[k] = r2(out.cats[k]);
+  for (const k in out.families) out.families[k] = r2(out.families[k]); for (const k in out.cats) out.cats[k] = r2(out.cats[k]); out.daily = out.daily.map(r2);
   out.income = r2(out.salary + out.vouchers + out.tradingIncome);
   out.out = r2(out.expenses + Math.max(0, out.families.Savings) + Math.max(0, out.families.Trading));
   // money in that is not income: borrowed, savings taken out, capital back from trading (each family is net, so a month that took out more than it put in brings money in)

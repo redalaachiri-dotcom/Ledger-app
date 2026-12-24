@@ -1709,6 +1709,35 @@ const budgetNav = (fl, sel) => `<div class="card bx-navc"><div class="row bx-yr"
   <div class="bx-strip">${Array.from({ length: 12 }, (_, n) => { const m = `${fl.year}-${String(n + 1).padStart(2, '0')}`, f = fl.months.find(x => x.month === m);
     return f ? `<button class="bx-m ${f.left >= 0 ? 'up' : 'dn'}${m === sel ? ' sel' : ''}" data-m="${m}" aria-pressed="${m === sel}" title="${fmonth(m)}: ${f.left >= 0 ? `${eur(f.left)} left` : `${eur(-f.left)} excess`}"><span>${MONTHS[n]}</span><i></i></button>`
       : `<button class="bx-m none" disabled><span>${MONTHS[n]}</span><i></i></button>`; }).join('')}</div></div>`;
+// Budget › Year: one sphere per month. Outer ring = share of the income spent (one turn = all of it, then a second turn), rays = the days, the 1st at the top.
+const spentShare = f => f.income > 0 ? f.expenses / f.income : f.expenses > 0 ? 9 : 0;
+const budgetSpheres = fl => `<div class="card bx-navc orb-card"><div class="row bx-yr"><button class="ghost small" data-y="-1" aria-label="Previous year" ${fl.years.includes(fl.year - 1) ? '' : 'disabled'}>‹</button><h2>${fl.year}</h2><button class="ghost small" data-y="1" aria-label="Next year" ${fl.years.includes(fl.year + 1) ? '' : 'disabled'}>›</button></div>
+  <div class="orb-g">${MONTHS.map((t, n) => { const m = `${fl.year}-${String(n + 1).padStart(2, '0')}`, f = fl.months.find(x => x.month === m), r = f && spentShare(f), say = f && `${fmonth(m)}: ${eur(f.expenses)} spent, income ${eur(f.income)}`;
+    return f ? `<button class="orb${r > 1 ? ' over' : ''}" data-m="${m}" title="${say}" aria-label="${say}"><canvas></canvas><span>${t} <b>${f.income > 0 ? pct(r, 0) : '–'}</b></span></button>` : `<button class="orb" disabled><canvas></canvas><span>${t}</span></button>`; }).join('')}</div></div>`;
+function drawSpheres(el, fl) {
+  const max = Math.max(1, ...fl.months.flatMap(f => f.daily || []));
+  el.querySelectorAll('.orb').forEach((b, n) => {
+    const cv = b.firstElementChild, w = cv.clientWidth, D = Math.min(3, Math.max(2, devicePixelRatio || 1)), f = fl.months.find(x => x.month === b.dataset.m); if (!w) return;
+    cv.width = cv.height = Math.round(w * D); const g = cv.getContext('2d'), R = 45.8, r = f ? spentShare(f) : 0, days = f?.daily || [], c1 = !f ? [90, 130, 170] : r > 1 ? [255, 164, 38] : [64, 196, 240], c2 = !f ? [60, 90, 125] : r > 1 ? [226, 84, 30] : [48, 120, 190], rgb = (c, a) => `rgba(${c.join()},${a})`; // drawn on 119 units, centre at 0
+    g.scale(cv.width / 119, cv.width / 119); g.translate(59.5, 59.5); g.globalCompositeOperation = 'lighter';
+    let sd = n * 97 + 13; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647, arc = (rad, a, z) => { g.beginPath(); g.arc(0, 0, rad, a, z); g.stroke(); }, T = 2 * Math.PI, up = -Math.PI / 2;
+    for (let k = 0; k < 5; k++) for (let s = 0; s < 3; s++) { g.save(); g.rotate(k * .72 + n * .9); g.scale(1, .3 + .13 * k); g.strokeStyle = rgb(s === 1 ? c1 : c2, .4); g.lineWidth = .6; g.setLineDash([7 + k * 3, 1.5, 2, 1.2]); const a = rnd() * 6; arc(R * (.9 + .035 * s), a, a + 3 + rnd() * 3); g.restore(); } // orbits: only a setting
+    g.strokeStyle = 'rgba(90,130,170,.3)'; g.lineWidth = .8; arc(R, 0, T); if (!f) return;
+    days.forEach((v, i) => {
+      const k = Math.pow(Math.max(0, v) / max, .42), L = R * (.17 + .64 * k); g.save(); g.rotate(up + (i + .5) / days.length * T);
+      const line = (x0, x1, y, col, wd, dash) => { g.strokeStyle = col; g.lineWidth = wd; g.setLineDash(dash); g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); };
+      line(R * .12, R * .86, 0, rgb(c2, .3), .5, []);
+      if (v >= 1) { for (const y of [-.9, 0, .9]) line(R * .14, L, y, rgb(y ? c2 : c1, y ? .6 : .95), y ? .7 : 1.1, y ? [1.2, 1.4] : [2.6, .9]); g.setLineDash([]); if (v > max * .02) { const o = 1.3 + 2.4 * k; g.strokeStyle = rgb(c1, .9); g.lineWidth = .7; g.beginPath(); g.ellipse(L + o, 0, o * .7, o, 0, 0, T); g.stroke(); } }
+      g.restore();
+    });
+    const q = g.createRadialGradient(0, 0, 0, 0, 0, R * .24); q.addColorStop(0, rgb(c1, .9)); q.addColorStop(.25, rgb(c1, .35)); q.addColorStop(1, rgb(c1, 0)); g.fillStyle = q; g.beginPath(); g.arc(0, 0, R * .24, 0, T); g.fill();
+    for (let t = 0; t < Math.min(3, Math.ceil(r - .001)); t++) {
+      const part = Math.min(1, r - t), rad = R + t * 4.6, end = up + part * T;
+      for (let s = 0; s < 3; s++) { g.strokeStyle = rgb(t ? [255, 206, 110] : c1, s === 1 ? 1 : .75); g.shadowColor = rgb(c1, .9); g.shadowBlur = t || s === 1 ? 2.7 * cv.width / 119 : 0; g.lineWidth = .95; g.setLineDash([5 + s * 2, .8, 2.2, .7]); arc(rad + (s - 1) * 1.35, up, end - .001); }
+      g.setLineDash([]); g.shadowBlur = 0; if (part < 1) { g.fillStyle = '#fff'; g.beginPath(); g.arc(Math.cos(end) * rad, Math.sin(end) * rad, 1.7, 0, T); g.fill(); }
+    }
+  });
+}
 // one long bar: last month's deficit, each family, then what is left (or the excess, past the income mark)
 // ---- the month in two lines on one scale: what came in, what went out; the gap is what is left (or the excess)
 const IN_SRC = [['salary', 'Work income', '--pos-fill'], ['vouchers', 'Meal vouchers', '--mv'], ['tradingIncome', 'Trading profit', '--s1'], ['borrowed', 'Borrowed', '--warn'], ['savingsBack', 'Taken from savings', '--sv'], ['tradingBack', 'Capital from trading', '--tr']];
@@ -1824,7 +1853,7 @@ async function budgetYearPage() {
   const top = Math.max(1, ...rows.map(r => Math.max(r.v, r.tgt))), gap = v => PHONE.matches ? signed(v).replace('€', '') : signed(v); // seven columns on a phone
   view.innerHTML = `
     <div class="head"><h1>Budget</h1><span class="note">Targets are shares of each month’s income. Balance today = cash − Amex not paid yet; earlier months are worked back from it.</span>${budgetToggle()}</div>
-    ${budgetNav(fl, null)}
+    ${budgetSpheres(fl)}
     ${!ms.length ? '<div class="card bx-macro"><div class="empty">No transactions</div></div>' : `<div class="card bx-macro"><div class="card-head"><h2>Against the targets</h2><span class="muted tiny">${span} · income ${eur(inc)}</span></div>
       ${rows.map(r => `<div class="bx-mr" style="--c:var(${FAM[r.keys[0]][1]})"><span class="bx-fn"><i></i>${famName(r.name)} · ${pct(T[r.name], 0)}<small class="muted">${r.hint}</small></span>
         <span class="bx-cum" title="${eur(r.v)} for a target of ${eur(r.tgt)}"><i class="${r.g.bad ? 'bad' : ''}" style="width:${(Math.max(0, r.v) / top * 100).toFixed(1)}%"></i><u style="left:${(r.tgt / top * 100).toFixed(1)}%"></u></span>
@@ -1840,6 +1869,7 @@ async function budgetYearPage() {
   view.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { budgetYearSel = year + +b.dataset.y; render(); });
   const go = m => { budgetView = 'month'; budgetMonthSel = m; budgetYearSel = null; budgetFilter = { cat: '', q: '' }; render().then(() => scrollTo(0, 0)); };
   view.querySelectorAll('[data-m]').forEach(b => b.onclick = () => go(b.dataset.m));
+  onWidth($('.orb-g'), () => drawSpheres(view, fl));
   view.querySelectorAll('tr[data-go]').forEach(r => { r.onclick = () => go(r.dataset.go); r.onkeydown = e => { if (e.key === 'Enter') go(r.dataset.go); }; });
 }
 
