@@ -1321,16 +1321,18 @@ routes.home = async function home() {
   const tile = (to, name, v, small, tone = '', c = '') => `<a href="#/${to}"${c}><small>${name}</small><b class="${tone}">${v}</b><span class="${cls0(small)}">${small[0]}</span></a>`;
   const why = prev && ['trading', 'savings', 'cash'].map(x => [NW_SERIES[x][0], now[x] - prev[x]]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0], pm = prev && fl.months.find(m => m.month === prev.month), lab = [MON[+today().slice(5, 7) - 1], prev && MON[+prev.month.slice(5) - 1]];
   const vs = (t, a, b, bad) => b == null ? '' : cmp({ t, n: [lab[0], a], w: [lab[1], b], bad });
-  const mName = MONTHS[+today().slice(5, 7) - 1], figs = {
-    trading: { to: 'trading', name: 'Trading', value: eur(k.realtime), small: [`${signed(k.plMonth)} in ${mName}`, k.plMonth], cmp: vs('Trading', now.trading, prev?.trading) },
-    budget: { to: 'budget', name: 'Budget', value: f ? eur(f.left) : '–', small: [f ? f.left < 0 ? 'missing' : 'left today' : 'nothing yet', 0], tone: f?.left < 0 ? 'neg' : '', cmp: f ? vs('Left', f.left, pm?.left) : '' },
-    debts: { to: 'wealth/debts', name: 'Debts', value: eur(T.left), small: [T.full > 0 ? `${pct(1 - T.left / T.full, 0)} repaid` : '', 0], cmp: vs('Net debt', now.debt, prev?.debt, true) },
-    savings: { to: 'wealth/overview', name: 'Savings', value: eur(now.savings), small: [prev ? `${signed(now.savings - prev.savings)} in ${mName}` : '', prev ? now.savings - prev.savings : 0], cmp: vs('Savings', now.savings, prev?.savings) },
-    cash: { to: 'wealth/overview', name: 'Cash', value: eur(now.cash), small: ['on the accounts', 0], cmp: vs('Cash', now.cash, prev?.cash) },
-    equity: { to: 'trading/performance/return', name: 'Total equity', value: eur(k.equity), small: ['open losses aside', 0] },
-    loss: { to: 'trading/performance/risk', name: 'Open loss', value: eur(k.unrealised), small: [`${pct(k.latentShare || 0, 0)} of equity`, 0] },
-    out: { to: 'budget', name: 'Spent', value: f ? eur(f.expenses) : '–', small: [`in ${mName}`, 0], cmp: f ? vs('Spent', f.expenses, pm?.expenses, true) : '' },
-    in: { to: 'budget', name: 'Income', value: f ? eur(f.income) : '–', small: [`in ${mName}`, 0], cmp: f ? vs('Income', f.income, pm?.income) : '' },
+  // under each figure, always the same thing: the change since the last month, green when it is good news
+  const was = prev && o.months.find(m => m.month === prev.month), d = (a, b, bad) => { if (a == null || b == null) return ['', 0]; const v = Math.round(a - b); return v ? [`${signed(v)} vs ${lab[1]}`, bad ? -v : v] : [`same as ${lab[1]}`, 0]; };
+  const figs = {
+    trading: { to: 'trading', name: 'Trading', value: eur(k.realtime), small: d(now.trading, prev?.trading), cmp: vs('Trading', now.trading, prev?.trading) },
+    budget: { to: 'budget', name: 'Budget', value: f ? eur(f.left) : '–', small: f ? d(f.left, pm?.left) : ['nothing yet', 0], tone: f?.left < 0 ? 'neg' : '', cmp: f ? vs('Left', f.left, pm?.left) : '' },
+    debts: { to: 'wealth/debts', name: 'Debts', value: eur(T.left), small: d(now.debt, prev?.debt, true), cmp: vs('Net debt', now.debt, prev?.debt, true) },
+    savings: { to: 'wealth/overview', name: 'Savings', value: eur(now.savings), small: d(now.savings, prev?.savings), cmp: vs('Savings', now.savings, prev?.savings) },
+    cash: { to: 'wealth/overview', name: 'Cash', value: eur(now.cash), small: d(now.cash, prev?.cash), cmp: vs('Cash', now.cash, prev?.cash) },
+    equity: { to: 'trading/performance/return', name: 'Total equity', value: eur(k.equity), small: d(k.equity, was?.H) },
+    loss: { to: 'trading/performance/risk', name: 'Open loss', value: eur(k.unrealised), small: d(k.unrealised, was && was.H - was.RT, true) },
+    out: { to: 'budget', name: 'Spent', value: f ? eur(f.expenses) : '–', small: f ? d(f.expenses, pm?.expenses, true) : ['nothing yet', 0], cmp: f ? vs('Spent', f.expenses, pm?.expenses, true) : '' },
+    in: { to: 'budget', name: 'Income', value: f ? eur(f.income) : '–', small: f ? d(f.income, pm?.income) : ['nothing yet', 0], cmp: f ? vs('Income', f.income, pm?.income) : '' },
   }, reached = milestones(w, T).filter(b => b.on), won = reached.filter(b => newlyDone(reached.map(x => x.name)).includes(b.name));
   view.innerHTML = `<h1 class="sr">Home</h1>${prev?.total == null ? heroHtml(skyNow(), 'Net worth', eur(now.total), '') : heroHtml(skyNow(), new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' }), signed(Math.round(now.total - prev.total)), `Net worth ${eur(now.total)}`, cls(Math.round(now.total - prev.total)))}
     ${say(why && Math.abs(why[1]) >= 1 ? `${why[0]} moved the most this month: <b>${signed(why[1])}</b>.` : '')}
