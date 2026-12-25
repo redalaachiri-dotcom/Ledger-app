@@ -1329,11 +1329,14 @@ routes.home = async function home() {
     const rest = Math.round(now.total - prev.total) - raw.reduce((a, [x]) => a + part[x], 0);
     if (Math.abs(rest) <= 2) for (let i = 0; i < Math.abs(rest); i++) { const [x] = raw.sort((a, b) => Math.sign(rest) * ((b[1] - part[b[0]]) - (a[1] - part[a[0]])))[0]; part[x] += Math.sign(rest); }
   }
-  const debts = homePick().includes('debts') ? '' : `<a class="hd-l" href="#/wealth/debts"${vs('Net debt', now.debt, prev?.debt, true)}><small>Debts</small><b>${eur(T.left)}</b><span>${T.full > 0 ? `${pct(1 - T.left / T.full, 0)} repaid` : ''}</span></a>`;
+  // loans: against what was owed on the 15th of the month before (the last statement known that day)
+  const on15 = prev && `${prev.month}-15`, st = on15 && w.debts.find(x => x.date <= on15), owed15 = st ? st.items.reduce((a, i) => a + Math.max(0, i.remaining), 0) : null;
+  const dv = d(T.left, owed15, true); dv[0] = dv[0].replace(/(vs|as) /, '$1 15 '); const vsDebt = owed15 == null ? '' : cmp({ t: 'Debts', n: [lab[0], T.left], w: [`15 ${lab[1]}`, owed15], bad: true });
+  const debts = homePick().includes('debts') ? '' : `<a class="hd-l" href="#/wealth/debts"${vsDebt}><small>Debts</small><b>${eur(T.left)}</b><span class="${cls0(dv)}">${dv[0]}</span></a>`;
   const figs = {
     trading: { to: 'trading', name: 'Trading', value: eur(k.realtime), small: d(part.trading, 0), cmp: vs('Trading', now.trading, prev?.trading) },
     budget: { to: 'budget', name: 'Budget', value: f ? eur(f.left) : '–', small: f ? d(f.left, pm?.left) : ['nothing yet', 0], tone: f?.left < 0 ? 'neg' : '', cmp: f ? vs('Left', f.left, pm?.left) : '' },
-    debts: { to: 'wealth/debts', name: 'Debts', value: eur(T.left), small: d(now.debt, prev?.debt, true), cmp: vs('Net debt', now.debt, prev?.debt, true) },
+    debts: { to: 'wealth/debts', name: 'Debts', value: eur(T.left), small: dv, cmp: vsDebt },
     savings: { to: 'wealth/overview', name: 'Savings', value: eur(now.savings), small: d(part.savings, 0), cmp: vs('Savings', now.savings, prev?.savings) },
     cash: { to: 'wealth/overview', name: 'Cash', value: eur(now.cash), small: d(part.cash, 0), cmp: vs('Cash', now.cash, prev?.cash) },
     equity: { to: 'trading/performance/return', name: 'Total equity', value: eur(k.equity), small: d(k.equity, was?.H) },

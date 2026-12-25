@@ -641,7 +641,7 @@ function recordNetWorth() {
   return n;
 }
 // closed months: the Excel positions (couple savings are not part of its net worth), then the last day recorded in each month
-function netWorthHistory() {
+function recordedMonths() {
   const now = localDate().slice(0, 7), out = new Map();
   for (const r of all('SELECT * FROM networth_daily WHERE date < ? ORDER BY date', now)) out.set(r.date.slice(0, 7), { month: r.date.slice(0, 7), trading: r.trading, savings: r.savings, cash: r.cash, debt: r.debt, total: round(r.trading + r.savings + r.cash) });
   for (const r of all('SELECT month, data FROM excel_situ_snapshot WHERE month < ?', now)) { const d = safeJson(r.data); if (d.netWorth != null) out.set(r.month, { month: r.month, trading: d.equity ?? 0, savings: round(d.ps || 0), cash: round(d.cash ?? 0), debt: round(d.debt ?? 0), total: round(d.netWorth) }); }
@@ -653,7 +653,7 @@ function netWorthHistory() {
 // entries, and what they do not explain is spread evenly over the days.
 const DAILY_FROM = '2025-04-30', nextDay = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
 function netWorthDaily() {
-  const today = localDate(), now = netWorthNow(), share = jointShares(), hist = netWorthHistory();
+  const today = localDate(), now = netWorthNow(), share = jointShares(), hist = recordedMonths();
   const known = new Map(hist.filter(h => h.month < CASH_START.slice(0, 7)).map(h => [`${h.month}-${daysIn(h.month)}`, h.cash]));
   for (const b of all('SELECT date, total FROM balance_snapshots WHERE date >= ? ORDER BY date, id', CASH_START)) known.set(b.date, b.total);
   known.set(today, now.cash);
@@ -689,6 +689,13 @@ function netWorthDaily() {
   }
   Object.assign(out.at(-1), { trading: now.trading, savings: now.savings, cash: now.cash, debt: now.debt, total: now.total });
   return out;
+}
+// A closed month is always worth what it was on its last day: an Excel line written before the end of the month,
+// or a month whose last day was never opened, would compare with the wrong figure. Debts keep the recorded figure.
+function netWorthHistory() {
+  const now = localDate().slice(0, 7), out = new Map(recordedMonths().map(h => [h.month, h]));
+  for (const r of netWorthDaily()) { const m = r.date.slice(0, 7); if (m < now && r.date === `${m}-${daysIn(m)}`) out.set(m, { month: m, trading: r.trading, savings: r.savings, cash: r.cash, debt: out.get(m)?.debt ?? r.debt ?? 0, total: round(r.trading + r.savings + r.cash) }); }
+  return [...out.values()].sort((a, b) => a.month.localeCompare(b.month));
 }
 // what moved between two dates (Net worth, click on a day or a month): budget entries at your share, trading account moves
 function wealthMoves(from, to) {
