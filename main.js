@@ -28,9 +28,9 @@
     const method = opts.method || 'GET', path = url.split('?')[0];
     if (method === 'GET' || path === '/api/balances/preview') { const r = await core.call(method, url, opts.body ? JSON.parse(opts.body) : undefined); return reply(r.status, r.text); }
     const body = opts.body ? JSON.parse(opts.body) : undefined;
-    const own = /^\/api\/(trades|budget)\/(\d+)$/.exec(path);
-    if (own && (method === 'DELETE' || method === 'PUT')) {
-      const target = LedgerOps.ownerOf(core, own[1] === 'trades' ? 'trades' : 'budget_entries', Number(own[2]));
+    const own = /^\/api\/(trades|budget|positions)\/(\d+)$/.exec(path);
+    if (own && (method === 'DELETE' || (method === 'PUT' && own[1] !== 'positions'))) {
+      const target = LedgerOps.ownerOf(core, own[1] === 'budget' ? 'budget_entries' : own[1], Number(own[2]));
       if (!target) return refuse('Already in the main database: change it on the computer');
       const cancel = newOp({ method: 'CANCEL', target });
       if (method === 'DELETE') { await enqueue(cancel); await rebuild(); return reply(200, '{"ok":true}'); }

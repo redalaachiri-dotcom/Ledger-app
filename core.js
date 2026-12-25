@@ -412,6 +412,12 @@ function expectedBills(month, now, m1, m2) {
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
+// every transaction whose category, account, label or amount contains the text; totals of the expenses, my share
+function budgetSearch(q, cats) {
+  const t = String(q || '').trim().toLowerCase(), now = localDate(), list = t.length < 2 ? [] : budgetEntries('').filter(e => cats.includes(e.category) || `${e.source === 'regul' ? 'regul' : e.account} ${e.label || ''}`.toLowerCase().includes(t) || Math.abs(e.full ?? e.amount).toFixed(2).startsWith(t));
+  const spent = p => round(total(list.filter(e => e.date.startsWith(p) && kindOf(e.category) === 'expense')));
+  return { n: list.length, month: now.slice(0, 7), monthTotal: spent(now.slice(0, 7)), yearTotal: spent(now.slice(0, 4)), entries: list.slice(0, 40).map(e => ({ ...e, amount: round(e.amount) })) };
+}
 function budgetMonth(month) {
   const entries = budgetEntries(month), now = localDate(), isNow = month === now.slice(0, 7), days = daysIn(month), day = isNow ? +now.slice(8) : days;
   const prev = []; for (let m = month, n = 0; n < 3; n++) { m = monthBefore(m); const l = budgetEntries(m); if (l.length) prev.push(l); }
@@ -854,6 +860,7 @@ const routes = [
   }],
   ['POST', /^\/api\/calendar\/refresh$/, async () => ({ count: await refreshCalendar() })],
   ['GET', /^\/api\/budget\/meta$/, () => budgetMeta()],
+  ['GET', /^\/api\/budget\/search$/, (_, q) => budgetSearch(q.get('q'), (q.get('cats') || '').split(',').filter(Boolean))],
   ['GET', /^\/api\/budget\/review$/, () => budgetReview()],
   ['POST', /^\/api\/budget\/review$/, async req => {
     const b = await body(req), ids = all('SELECT r.entry_id id FROM budget_review r JOIN budget_entries e ON e.id = r.entry_id WHERE r.grp = ?', String(b.grp || '')).map(r => r.id);

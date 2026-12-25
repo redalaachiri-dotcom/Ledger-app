@@ -41,9 +41,21 @@ async function api(path, opts = {}) {
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
 }
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 2600); }
+function toast(msg, undo) {
+  const t = $('#toast'); t.textContent = msg; t.classList.toggle('undo', !!undo); clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), undo ? 5000 : 2600);
+  if (undo) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Undo'; b.onclick = async () => { b.disabled = true; clearTimeout(toast.h); try { await undo(); await refreshAll(); toast('Undone'); } catch (e) { toast(e.message); } }; t.append(b); }
+  t.hidden = false;
+}
+// the page and the open panel, with the scroll where it was
+async function refreshAll() { kpiAt = 0; const d = document.getElementById('logdrawer'), y = scrollY; if (d && !d.hidden) await fillLog(); await render(); scrollTo(0, y); }
+// kind: trades or budget. A deletion can be taken back: the same entry is written again
+const undoAdd = (kind, id) => () => api(`${kind}/${id}`, { method: 'DELETE' });
+const bodyOf = e => e.category === undefined ? { date: e.date, amount: e.amount, instrument: e.instrument } : { date: e.date, account: e.account, category: e.category, label: e.label || '', amount: Math.round((e.full ?? e.amount) * 100) / 100 };
+async function dropEntry(kind, e) { try { await api(`${kind}/${e.id}`, { method: 'DELETE' }); await refreshAll(); toast('Deleted', () => api(kind, { method: 'POST', body: bodyOf(e) })); } catch (err) { toast(err.message); } }
 const formData = form => Object.fromEntries(new FormData(form).entries());
 const clean = v => String(v ?? '').replace(',', '.').replace(/\s/g, '');
+
+const PHONE = matchMedia('(max-width: 760px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse)');
 
 // ============================================================ tooltip
 const tip = $('#tip');
@@ -94,10 +106,25 @@ function baseChart(el, { height, fmt }) {
     handleScale: { mouseWheel: false, pinch: false, axisPressedMouseMove: { time: false, price: false }, axisDoubleClickReset: false },
   });
   chartRef = chart; liveCharts.add(chart); el._lwc = chart;
+  { const add = chart.addSeries.bind(chart); chart.sers = []; chart.addSeries = (...a) => { const n = add(...a); chart.sers.push(n); return n; }; if (PHONE.matches) chart.applyOptions({ handleScroll: false, crosshair: { vertLine: { labelVisible: false }, horzLine: { visible: false, labelVisible: false } } }); }
   return chart;
+}
+let readOff = null; // what a finger reads goes away with the next touch or a scroll
+for (const t of ['scroll', 'pointerdown']) addEventListener(t, () => { const f = readOff; readOff = null; f?.(); }, { passive: true, capture: true });
+// on the phone a finger reads the curve: the date and the value stand at the top of the chart, nothing under the finger
+function fingerRead(chart, el, times, html) {
+  const box = el.firstChild || el, out = document.createElement('div'), ts = chart.timeScale(); out.className = 'rd'; out.hidden = true; box.append(out); box.style.touchAction = 'pan-y'; let timer = 0;
+  const off = () => { out.hidden = true; if (liveCharts.has(chart)) chart.clearCrosshairPosition(); }, at = e => {
+    if (e.pointerType === 'mouse' || !liveCharts.has(chart)) return; clearTimeout(timer); const l = ts.coordinateToLogical(e.clientX - box.getBoundingClientRect().left); if (l == null) return;
+    let i = Math.max(0, Math.min(times.length - 1, Math.round(l))), d = null; const s = chart.sers[0], has = k => { const x = s.dataByIndex(k); return x && (x.value ?? x.close) != null ? x : null; };
+    for (let k = 0; k < times.length && !(d = has(i - k) || has(i + k)); k++); if (!d) return; i = times.indexOf(timeKey(d.time)); if (i < 0) return;
+    chart.setCrosshairPosition(d.value ?? d.close, d.time, s); out.innerHTML = html(i); out.hidden = false; readOff = off; };
+  box.addEventListener('pointerdown', at); box.addEventListener('pointermove', at); box.addEventListener('pointercancel', off);
+  box.addEventListener('pointerup', () => { clearTimeout(timer); timer = setTimeout(off, 2500); });
 }
 // custom tooltip that follows the crosshair; html(i) builds the content for data index i
 function attachTip(chart, el, times, html) {
+  if (PHONE.matches) return fingerRead(chart, el, times, html);
   const idx = new Map(times.map((t, i) => [t, i]));
   chart.subscribeCrosshairMove(p => {
     if (!p.time || !p.point || p.point.x < 0 || p.point.y < 0) return hideTip();
@@ -109,6 +136,7 @@ function attachTip(chart, el, times, html) {
 }
 // values at the crosshair, in pills along the top of the chart, centred on the line
 function pillTip(chart, el, times, html) {
+  if (PHONE.matches) return fingerRead(chart, el, times, html);
   const idx = new Map(times.map((t, i) => [t, i])), box = el.firstChild || el, pills = document.createElement('div'); pills.className = 'lc-pills'; pills.hidden = true; box.appendChild(pills);
   chart.subscribeCrosshairMove(p => {
     const i = p.time && p.point && p.point.x >= 0 ? idx.get(timeKey(p.time)) : null; if (i == null) { pills.hidden = true; return; }
@@ -304,7 +332,6 @@ function wealthChart(el, { x, values, name, color, months, height = 335 }) {
   ts.subscribeSizeChange(again); { const ro = new ResizeObserver(() => { if (!box.isConnected) return ro.disconnect(); again(); }); ro.observe(box); } for (const t of [30, 300]) setTimeout(place, t);
   const html = i => { const p = known[known.indexOf(i) - 1]; return `<div class="t">${months ? fmonth(x[i].slice(0, 7)) : fdate(x[i])}</div>` + tipLine(color, name, values[i] == null ? '–' : eur(values[i], 2)) + (values[i] != null && p != null ? tipLine('', 'Change', signed(values[i] - values[p]) + (values[p] ? ` <span class="muted">${pct((values[i] - values[p]) / Math.abs(values[p]))}</span>` : '')) : ''); };
   attachTip(chart, el, x, html);
-  chart.subscribeClick(p => { const i = p.logical; if (!PHONE.matches || !p.point || values[i] == null) return; const r = el.getBoundingClientRect(); showTip({ clientX: r.left + ts.logicalToCoordinate(i), clientY: r.top + s.priceToCoordinate(values[i]) }, html(i)); clearTimeout(wealthChart.h); wealthChart.h = setTimeout(hideTip, 3000); });
   return chart;
 }
 
@@ -366,10 +393,71 @@ let tabsHtml = '', lens = '', place = ''; // place = section/page, for the style
 function drawNav(section, page) {
   const nav = $('#sidenav'), item = k => `<a href="#/${k}" class="${k === section ? 'on' : ''}"${k === section ? ' aria-current="page"' : ''}>${icon(k)}<span>${SITE[k][0]}</span></a>`;
   nav.innerHTML = item('home') + item('trading') + `<button type="button" id="nav-add" aria-label="Add">${icon('plus')}</button>` + item('budget') + item('wealth'); $('#nav-add').onclick = openAdd;
-  $('#brand-t').textContent = PHONE.matches ? SITE[section][0] : 'Ledger';
+  $('#brand-t').textContent = PHONE.matches ? SITE[section][0] : 'Ledger'; drawDots(section);
   const pages = Object.entries(SITE[section][1]).filter(([, p]) => p[0]), sub = $('#subnav'); sub.hidden = pages.length < 2;
   sub.innerHTML = pages.map(([k, p]) => `<a href="#/${section}/${k}" class="${k === page ? 'on' : ''}"${k === page ? ' aria-current="page"' : ''}>${p[0]}</a>`).join('');
 }
+// ---- a sideways swipe goes to the next page; on an expense it uncovers Edit and Delete
+const PATHS = Object.entries(SITE).flatMap(([s, [, ps]]) => Object.entries(ps).filter(([k, p]) => p[0] || !k).flatMap(([k, p]) => typeof p[1] === 'object' ? Object.keys(p[1]).map(t => [s, k, t]) : [[s, k]])).map(a => a.filter(Boolean).join('/'));
+const here = () => place.trim().replace(/ /g, '/');
+function drawDots(section) {
+  let d = document.getElementById('dots'); if (!d) { d = document.createElement('div'); d.id = 'dots'; d.setAttribute('aria-hidden', 'true'); document.body.append(d); }
+  d.innerHTML = PATHS.filter(p => p.split('/')[0] === section).map(p => `<i class="${p === here() ? 'on' : ''}"></i>`).join('');
+}
+const showDots = () => { const d = $('#dots'); d.classList.add('see'); clearTimeout(showDots.h); showDots.h = setTimeout(() => d.classList.remove('see'), 1100); };
+function goBeside(n) {
+  const special = ['trading/now', 'trading/positions/open', 'trading/positions/scenario'], l = here().startsWith('trading/positions') ? special : PATHS, to = l[l.indexOf(here()) + n]; if (!to || !l.includes(here())) return false;
+  enter.dir = n > 0 ? 'in-r' : 'in-l'; location.hash = '#/' + to; showDots(); return true;
+}
+{ let t = null; const NO = 'input, select, textarea, canvas, .lwc-nav, .tv-lightweight-charts, #cal, .rk-g, [data-noswipe]', shut = () => view.querySelectorAll('.bd-w.sw').forEach(w => { w.classList.remove('sw'); w.style.setProperty('--x', '0px'); });
+  const scrolls = e => { for (let x = e; x && x !== view; x = x.parentElement) if (x.scrollWidth > x.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(x).overflowX)) return true; return false; };
+  view.addEventListener('touchstart', e => { t = null; if (!PHONE.matches || e.touches.length > 1) return; const p = e.touches[0], el = e.target; if (p.clientX < 24 || p.clientX > innerWidth - 12) return; // the edges belong to Safari
+    const row = el.closest('.bd-w'); view.querySelectorAll('.bd-w.sw').forEach(w => { if (w !== row) { w.classList.remove('sw'); w.style.setProperty('--x', '0px'); } });
+    if (row && !row.dataset.row) return; const flick = !row && !el.closest('.tv-lightweight-charts, .lwc-nav, #cal') && !!((el.closest('canvas') && !el.closest('canvas').onpointerdown) || el.closest('svg')?.onpointermove); if (!row && !flick && (el.closest(NO) || el.closest('svg')?.onpointermove || scrolls(el))) return; // over a drawing a slow finger reads, a quick one turns the page
+    t = { x: p.clientX, y: p.clientY, at: e.timeStamp, row, flick, dx: 0, from: row?.classList.contains('sw') ? -148 : 0, on: false }; }, { passive: true });
+  view.addEventListener('touchmove', e => { if (!t) return; const p = e.touches[0], dx = p.clientX - t.x, dy = p.clientY - t.y;
+    if (!t.on) { if (held || Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { t = null; return; } if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.4) return; t.on = true; if (t.row && !t.row.querySelector('.bd-sw')) t.row.insertAdjacentHTML('afterbegin', '<span class="bd-sw"><button type="button" data-sw="edit">Edit</button><button type="button" data-sw="del">Delete</button></span>'); if (!t.flick) (t.row || view).classList.add('drag'); if (!t.row && !t.flick) showDots(); }
+    if (e.cancelable) e.preventDefault(); t.dx = dx; if (t.row) t.row.style.setProperty('--x', Math.max(-170, Math.min(0, t.from + dx)) + 'px'); else if (!t.flick) view.style.transform = `translateX(${(dx * .32).toFixed(1)}px)`; }, { passive: false });
+  const end = (e, stop) => { if (!t) return; const { row, dx, on, from, at, flick } = t; t = null; if (!on) return; held = true; setTimeout(() => (held = false), 60); (row || view).classList.remove('drag');
+    if (row) { const open = !stop && from + dx < -60; row.classList.toggle('sw', open); row.style.setProperty('--x', open ? '-148px' : '0px'); return; }
+    view.style.transform = ''; if (!stop && (!flick && Math.abs(dx) > innerWidth * .28 || Math.abs(dx) > 55 && e.timeStamp - at < 350)) goBeside(dx < 0 ? 1 : -1); };
+  view.addEventListener('touchend', e => end(e)); view.addEventListener('touchcancel', e => end(e, true)); addEventListener('scroll', shut, { passive: true });
+}
+// ---- the details of one line, in a sheet that comes from the bottom
+function closeSheet() { const el = document.getElementById('sheet'); if (el && !el.hidden) { el.hidden = true; document.body.classList.remove('drawer-open'); } }
+function openSheet(html, label) {
+  let el = document.getElementById('sheet'); if (!el) { el = document.createElement('div'); el.id = 'sheet'; document.body.append(el); addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); }); }
+  hideTip(); el.innerHTML = `<div class="adds-bg"></div><div class="adds sh" role="dialog" aria-label="${esc(label)}"><u></u>${html}</div>`; el.hidden = false; document.body.classList.add('drawer-open');
+  el.onclick = e => { if (e.target.classList.contains('adds-bg')) closeSheet(); }; return el.querySelector('.sh');
+}
+// a sheet goes away when it is pulled down
+{ let y0 = null, box = null; addEventListener('touchstart', e => { box = e.target.closest?.('.adds'); y0 = box && box.scrollTop <= 0 && !e.target.closest('input, select') ? e.touches[0].clientY : null; }, { passive: true });
+  addEventListener('touchmove', e => { if (y0 == null) return; const d = Math.max(0, e.touches[0].clientY - y0); box.style.transform = d ? `translateY(${d}px)` : ''; box.dataset.d = d; }, { passive: true });
+  addEventListener('touchend', () => { if (y0 == null) return; y0 = null; const d = +box.dataset.d || 0; box.dataset.d = 0; box.style.transform = ''; if (d > 90) { closeAdd(); closeSheet(); } }); }
+const shRow = (a, b) => `<div><span>${a}</span><b>${b}</b></div>`, shActs = l => `<div class="sh-a">${l.map(([k, t, i]) => `<button type="button" data-a="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${i}"/></svg>${t}</button>`).join('')}</div>`;
+const A_EDIT = ['edit', 'Edit', 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4'], A_AGAIN = ['again', 'Repeat', 'M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5'], A_DEL = ['del', 'Delete', 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13'];
+async function entrySheet(e, edit) {
+  const meta = await api('budget/meta'), v = e.full ?? e.amount, name = e.category === 'Income' && e.account === 'Edenred' ? 'Meal vouchers' : cat(e.category);
+  const s = openSheet(`<div class="sh-h">${catIcon(e.category, meta)}<b>${esc(name)}</b></div><div class="sh-v ${v < 0 ? 'pos' : ''}">${v < 0 ? '+' : ''}${ct(eur(Math.abs(v), 2))}</div>
+    <div class="sh-r">${shRow('Date', fdate(e.date))}${shRow('Account', esc(e.account))}${e.label ? shRow('Label', esc(e.label)) : ''}${e.full != null ? shRow('My share', eur(Math.abs(e.amount), 2)) : ''}</div>${shActs([A_EDIT, A_AGAIN, A_DEL])}`, name);
+  const form = () => { s.innerHTML = `<u></u><h2>${esc(name)}</h2><form class="bd-add bd-edit">${entryFields(meta, { ...e, paid: Math.abs(v), inc: v < 0 })}<button>Save</button><button type="button" class="ghost" data-a="no">Cancel</button></form>`; const f = s.querySelector('form'); if (!PHONE.matches) f.elements.amount.select();
+    f.querySelector('[data-a=no]').onclick = closeSheet; f.onsubmit = async k => { k.preventDefault(); const b = f.querySelector('button'); b.disabled = true; try { await api('budget/' + e.id, { method: 'PUT', body: readEntryForm(f) }); closeSheet(); await refreshAll(); toast('Transaction saved'); } catch (err) { b.disabled = false; toast(err.message); } }; };
+  if (edit) return form();
+  s.onclick = k => { const a = k.target.closest('[data-a]')?.dataset.a; if (a === 'edit') form(); else if (a === 'again') { closeSheet(); repeatEntry(e); } else if (a === 'del') { closeSheet(); dropEntry('budget', e); } };
+}
+function tradeSheet(t) {
+  const s = openSheet(`<div class="sh-h"><i class="ci" style="--c:var(--s1)">${icon('trading')}</i><b>${esc(t.instrument || 'Trade')}</b></div><div class="sh-v ${cls(t.amount)}">${ct(signed(t.amount, 2))}</div><div class="sh-r">${shRow('Closed on', fdate(t.date))}${shRow('Entered', t.source === 'manual' ? 'by hand' : 'imported')}</div>${shActs(t.source === 'manual' ? [A_AGAIN, A_DEL] : [A_AGAIN])}`, 'Trade');
+  s.onclick = async k => { const a = k.target.closest('[data-a]')?.dataset.a; if (!a) return; closeSheet(); if (a === 'del') return dropEntry('trades', t);
+    logDate = today(); const n = Math.abs(t.amount).toFixed(2).replace(/\.00$/, ''); if (PHONE.matches) { Object.assign(quick, { tab: 'trade', amount: n.replace('.', ','), plus: t.amount < 0, instrument: t.instrument || '' }); return openLog(null); }
+    await openLog('amount'); const x = $('#lg-trade').elements; x.amount.value = t.amount; if (x.instrument) x.instrument.value = t.instrument || ''; };
+}
+// filled in, to check before adding
+async function repeatEntry(e) {
+  const v = e.full ?? e.amount, paid = Math.abs(v); logDate = today();
+  if (PHONE.matches) { Object.assign(quick, { tab: 'expense', amount: paid.toFixed(2).replace(/\.00$/, '').replace('.', ','), plus: v < 0, category: e.category, account: e.account, label: e.label || '', picked: true }); return openLog(null); }
+  await openLog('budget'); const x = $('#lg-bud').elements; x.amount.value = paid.toFixed(2); if (x.kind) x.kind.value = v < 0 ? 'inc' : 'exp'; x.account.value = e.account; x.category.value = e.category; x.label.value = e.label || '';
+}
+
 // shows the blocks of this page only; a card with "fold" is a line to open, on the phone
 const unfolded = new Set(JSON.parse(localStorage.getItem('ledger.unfold') || '[]'));
 function applyLens() {
@@ -446,7 +534,7 @@ function drawQuiet() {
 drawQuiet();
 $('#brand').onclick = async () => { quiet = !quiet; localStorage.setItem('quiet', quiet ? 1 : 0); drawQuiet(); const y = scrollY; await render(); scrollTo(0, y); };
 $('#brand').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } };
-addEventListener('hashchange', async () => { closePanel(); closeLog(); closeAdd(); hideTip(); entering = true; await render(); if (!pendingY) scrollTo(0, 0); pendingY = false; }); // a drawer never stays over another page
+addEventListener('hashchange', async () => { closePanel(); closeLog(); closeAdd(); closeSheet(); closeFind(); hideTip(); entering = true; await render(); if (!pendingY) scrollTo(0, 0); pendingY = false; }); // a drawer never stays over another page
 // "Refresh prices" buttons; tap: on the iPhone, GitHub fetches the prices, about 30 s
 let pricing = null;
 const markPricing = () => { for (const b of [$('#refresh'), $('#rq')]) if (b && pricing) { b.disabled = true; b.textContent = 'Refreshing…'; } };
@@ -1026,8 +1114,15 @@ routes[''] = async function dashboard() {
       <h1 class="sr">Trading</h1><div class="sc-t"><span>Real-time equity</span><b class="big">${eur(k.realtime)}</b><small class="${cls(k.plMonth)}">${signed(k.plMonth)} closed this month</small></div>
       <div class="sc-l"><span><i></i>Real-time</span><span><i class="h"></i>Total equity <b>${eur(k.equity)}</b></span></div>`;
     const svg = el.querySelector('svg'), at = e => { const x = e.clientX - svg.getBoundingClientRect().left; return pts.length < 2 ? 0 : Math.max(0, Math.min(pts.length - 1, Math.round((x - pad) / (W - pad * 2) * (pts.length - 1)))); };
+    if (PHONE.matches) {
+      const t = el.querySelector('.sc-t'), was = t.innerHTML, dots = [...svg.querySelectorAll('circle')]; let timer = 0; svg.style.touchAction = 'pan-y';
+      const off = () => { t.innerHTML = was; dots.forEach((c, i) => c.classList.toggle('on', i === pts.length - 1)); };
+      svg.onpointerdown = svg.onpointermove = e => { clearTimeout(timer); const i = at(e), r = pts[i]; if (!r) return; readOff = off; dots.forEach((c, k) => c.classList.toggle('on', k === i)); t.innerHTML = `<span>${r === pts.at(-1) ? fdate(r.date) : 'End of ' + fmonth(r.date.slice(0, 7))}</span><b class="big">${eur(r.RT)}</b><small>Total equity ${eur(r.H)}</small>`; };
+      svg.onpointercancel = off; svg.onpointerup = () => { clearTimeout(timer); timer = setTimeout(off, 2500); };
+    } else {
     svg.onpointermove = svg.onclick = e => { const r = pts[at(e)]; if (r) showTip(e, `<div class="t">${r === pts.at(-1) ? fdate(r.date) : 'End of ' + fmonth(r.date.slice(0, 7))}</div>` + tipLine('', 'Real-time equity', eur(r.RT)) + tipLine('', 'Total equity', eur(r.H)) + tipLine('', 'Unrealised loss', eur(r.H - r.RT))); };
     svg.onpointerleave = hideTip;
+    }
   };
   if (lens === 'now') { drawScene(); new ResizeObserver(drawScene).observe($('#scene')); }
 
@@ -1177,7 +1272,7 @@ const STILL = matchMedia('(prefers-reduced-motion: reduce)'); let lastAt = 0;
 function enter() {
   if (!entering) return; entering = false; if (STILL.matches) return;
   const at = Object.keys(SITE).indexOf(place.split(' ')[0]) * 10 + Math.max(0, [...$('#subnav').children].findIndex(a => a.classList.contains('on')));
-  view.classList.remove('in-l', 'in-r'); void view.offsetWidth; if (at !== lastAt) view.classList.add(at > lastAt ? 'in-r' : 'in-l'); lastAt = at;
+  view.classList.remove('in-l', 'in-r'); void view.offsetWidth; if (at !== lastAt || enter.dir) view.classList.add(enter.dir || (at > lastAt ? 'in-r' : 'in-l')); lastAt = at; enter.dir = '';
   if (quiet) return;
   view.querySelectorAll('[data-up]').forEach(el => { // only a plain amount or a percentage
     const end = el.textContent, m = end.match(/^([+−]?€?)(\d[\d,]*)(%?)$/); if (!m || !el.offsetParent) return;
@@ -1216,9 +1311,7 @@ async function openAdd() {
   const m = today().slice(0, 7), of = async x => (await api('budget/month/' + x)).entries.filter(e => e.kind === 'expense' && e.source !== 'regul' && e.amount > 0 && e.category !== 'Adjustment').sort((a, b) => b.id - a.id)[0];
   const last = await of(m).catch(() => null) || await of(addMonths(m, -1)).catch(() => null), p = $('#adds-l'); if (!last || !p) return;
   const paid = last.full ?? last.amount; p.innerHTML = `Last: ${esc(cat(last.category))}, ${eur(paid, 2)}, ${esc(last.account)} <button type="button" class="link-btn">Repeat</button>`;
-  p.querySelector('button').onclick = async () => { closeAdd(); logDate = today(); // filled in, to check before adding
-    if (PHONE.matches) { Object.assign(quick, { tab: 'expense', amount: paid.toFixed(2).replace(/\.00$/, '').replace('.', ','), plus: false, category: last.category, account: last.account, label: last.label || '', picked: true }); return openLog(null); }
-    await openLog('budget'); const x = $('#lg-bud').elements; x.amount.value = paid.toFixed(2); x.account.value = last.account; x.category.value = last.category; x.label.value = last.label || ''; };
+  p.querySelector('button').onclick = () => { closeAdd(); repeatEntry(last); };
 }
 async function addAct(k) {
   if (k === 'expense') return openLog('budget');
@@ -1423,7 +1516,7 @@ function newPosition(d, rt, used, buffer, preset = {}) {
   f.onsubmit = async e => {
     e.preventDefault(); const b = formData(f); b.qty = clean(b.qty); b.entry_price = clean(b.entry_price) || String(inst()?.price ?? '');
     const add = f.querySelector('button.wide'); add.disabled = true; // two quick taps: one position
-    try { await api('positions', { method: 'POST', body: b }); toast('Position added'); closePanel(); kpiAt = 0; render(); } catch (err) { add.disabled = false; toast(err.message); }
+    try { const { id } = await api('positions', { method: 'POST', body: b }); toast('Position added', undoAdd('positions', id)); closePanel(); kpiAt = 0; render(); } catch (err) { add.disabled = false; toast(err.message); }
   };
 }
 
@@ -1445,9 +1538,8 @@ routes.journalDaily = async function journalDaily() {
         <tbody>${days.slice(0, 250).map(d => `<tr title="Real-time equity ${eur(d.RT)}"><td>${sdate(d.key)}</td><td class="r muted">${d.trades || ''}</td>
           <td class="r">${[d.dep ? '+' + eur(d.dep) : '', d.wd ? '−' + eur(d.wd) : ''].filter(Boolean).join(' ')}</td><td class="r muted">${eur(d.Z)}</td><td class="r">${eur(d.H)}</td></tr>`).join('')}</tbody></table></div></section>
       <section data-fd="trades"><h2>Latest trades</h2><div class="table-wrap"><table>
-        <thead><tr><th>Date</th><th>Instrument</th><th class="r">P/L</th><th></th></tr></thead>
-        <tbody>${trades.map(t => `<tr title="Source: ${esc(t.source)}"><td>${sdate(t.date)}</td><td>${esc(t.instrument || '–')}</td><td class="r ${cls(t.amount)}">${signed(t.amount, 2)}</td>
-          <td class="r">${t.source === 'manual' ? `<button class="icon" title="Delete" aria-label="Delete this trade" data-del="${t.id}">✕</button>` : ''}</td></tr>`).join('')}</tbody></table></div></section>
+        <thead><tr><th>Date</th><th>Instrument</th><th class="r">P/L</th></tr></thead>
+        <tbody>${trades.map(t => `<tr data-tr="${t.id}" tabindex="0" title="Details"><td>${sdate(t.date)}</td><td>${esc(t.instrument || '–')}</td><td class="r ${cls(t.amount)}">${ct(signed(t.amount, 2))}</td></tr>`).join('')}</tbody></table></div></section>
     </div></div></div>`;
   // trades of the last sessions, one dot per trade, stacked from the bottom; colour: the day's result
   { const ses = days.filter(d => d.trades > 0).slice(0, 14).reverse(), box = $('#j-dots');
@@ -1456,7 +1548,7 @@ routes.journalDaily = async function journalDaily() {
         <p class="muted">Over the last ${ses.length} sessions${lastN > avg * 1.3 ? `, and ${lastN} on ${sdate(ses.at(-1).key)}: more than usual` : lastN < avg * 0.7 ? `, and ${lastN} on ${sdate(ses.at(-1).key)}: fewer than usual` : ''}.${per > 1 ? ` One dot: ${per} trades.` : ''}</p>
         <div class="jd">${ses.map(d => `<div class="jd-c ${d.pl < 0 ? 'neg' : 'pos'}" title="${fdate(d.key)} · ${d.trades} trades · ${signed(d.pl, 2)}"><div class="jd-s">${'<i></i>'.repeat(Math.ceil(d.trades / per))}</div><span>${'MTWTFSS'[(new Date(d.key + 'T12:00:00').getDay() + 6) % 7]}<br>${+d.key.slice(8)}</span></div>`).join('')}</div>`; } }
   renderCalendar(days);
-  view.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!confirm('Delete this trade?')) return; await api('trades/' + b.dataset.del, { method: 'DELETE' }); toast('Trade deleted'); render(); });
+  view.querySelectorAll('[data-tr]').forEach(r => { const t = trades.find(x => x.id === +r.dataset.tr); r.onclick = () => tradeSheet(t); r.onkeydown = e => { if (e.key === 'Enter') tradeSheet(t); }; });
 };
 
 // ============================================================ quick log drawer
@@ -1511,15 +1603,15 @@ async function fillLog(focus) {
         <label class="field wide">Label<input name="label"></label>
         <button>Add transaction</button></form>
       <div class="lg-list">${bud.map(e => `<div><span>${esc(cat(e.category))}<small class="muted"> · ${esc(e.account)}${e.label ? ' · ' + esc(e.label) : ''}${e.full != null ? ' · mine ' + eur(Math.abs(e.amount), 2) : ''}</small></span><b class="num ${e.amount < 0 ? 'pos' : ''}">${e.amount < 0 ? '+' : ''}${eur(Math.abs(e.full ?? e.amount), 2)}</b>${e.source === 'regul' ? '<span class="muted tiny">auto</span>' : `<button class="icon" title="Delete" data-db="${e.id}">✕</button>`}</div>`).join('') || '<div class="muted tiny">No transaction this day</div>'}</div></section>`;
-  const q = s => box.querySelector(s), after = async (msg, f) => { toast(msg); kpiAt = 0; await fillLog(f); render(); };
+  const q = s => box.querySelector(s), after = async (msg, f, undo) => { toast(msg, undo); kpiAt = 0; await fillLog(f); render(); };
   q('#lg-date').onchange = e => { if (e.target.value) { logDate = e.target.value; fillLog(); } };
   box.querySelectorAll('.lg-nav [data-step]').forEach(b => b.onclick = () => stepLog(+b.dataset.step));
   q('#lg-pick').onclick = () => { const i = q('#lg-date'); try { i.showPicker(); } catch { i.focus(); i.click(); } };
-  q('#lg-trade').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); b.amount = clean(b.amount); b.date = k; try { await api('trades', { method: 'POST', body: b }); await after('Trade added', 'amount'); } catch (err) { toast(err.message); } };
+  q('#lg-trade').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); b.amount = clean(b.amount); b.date = k; try { const { id } = await api('trades', { method: 'POST', body: b }); await after('Trade added', 'amount', undoAdd('trades', id)); } catch (err) { toast(err.message); } };
   q('#lg-day').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); for (const x of ['unrealised_loss', 'deposit', 'capital_withdrawal', 'profit_withdrawal']) b[x] = clean(b[x]); b.date = k; try { await api('day-inputs/' + k, { method: 'PUT', body: b }); await after('Day saved', null); } catch (err) { toast(err.message); } };
-  q('#lg-bud').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); let a = Math.abs(Number(clean(b.amount))); if (b.kind === 'inc') a = -a; b.amount = a; b.date = k; try { const { id } = await api('budget', { method: 'POST', body: b }); await after('Transaction added', 'budget'); duck(id, k.slice(0, 7)); } catch (err) { toast(err.message); } };
-  box.querySelectorAll('[data-dt]').forEach(b => b.onclick = async () => { if (!confirm('Delete this trade?')) return; await api('trades/' + b.dataset.dt, { method: 'DELETE' }); await after('Trade deleted'); });
-  box.querySelectorAll('[data-db]').forEach(b => b.onclick = async () => { if (!confirm('Delete this transaction?')) return; await api('budget/' + b.dataset.db, { method: 'DELETE' }); await after('Transaction deleted'); });
+  q('#lg-bud').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); let a = Math.abs(Number(clean(b.amount))); if (b.kind === 'inc') a = -a; b.amount = a; b.date = k; try { const { id } = await api('budget', { method: 'POST', body: b }); await after('Transaction added', 'budget', undoAdd('budget', id)); duck(id, k.slice(0, 7)); } catch (err) { toast(err.message); } };
+  box.querySelectorAll('[data-dt]').forEach(b => b.onclick = () => dropEntry('trades', tr.find(t => t.id === +b.dataset.dt)));
+  box.querySelectorAll('[data-db]').forEach(b => b.onclick = () => dropEntry('budget', bud.find(e => e.id === +b.dataset.db)));
   const f = focus === 'amount' ? q('#lg-trade [name=amount]') : focus === 'budget' ? q('#lg-bud [name=amount]') : focus ? q(`#lg-day [name=${focus}]`) : null;
   if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); }
 }
@@ -1566,7 +1658,6 @@ function duckSvg(mood) {
 }
 
 // ---- quick log on a phone: number pad and one-tap choices, most used first (the computer keeps the full form)
-const PHONE = matchMedia('(max-width: 760px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse)');
 const quick = { tab: localStorage.getItem('qkTab') === 'trade' ? 'trade' : 'expense', amount: '', plus: false, category: null, account: null, picked: false, instrument: null, label: '', busy: false };
 const countBy = (list, f) => { const m = new Map(); for (const x of list) { const v = f(x); if (v) m.set(v, (m.get(v) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]).map(([v]) => v); };
 const dayBefore = k => { const d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
@@ -1607,14 +1698,14 @@ async function fillQuick(focus) {
     const f = box.querySelector('#qk-day'); if (f) f.onsubmit = async e => { e.preventDefault(); const b = formData(f); for (const x of Object.keys(b)) b[x] = clean(b[x]); b.date = k; const btn = f.querySelector('button'); btn.disabled = true; try { await api('day-inputs/' + k, { method: 'PUT', body: b }); await done('Day saved'); } catch (err) { btn.disabled = false; toast(err.message); } };
   };
   const setCat = c => { quick.category = c; quick.plus = income.includes(c); if (!quick.picked) quick.account = usual(c); draw(); };
-  const done = async msg => { toast(msg); kpiAt = 0; await fillQuick(); render(); };
+  const done = async (msg, undo) => { toast(msg, undo); kpiAt = 0; await fillQuick(); render(); };
   const add = async () => {
     const n = Number(quick.amount.replace(',', '.')); if (!n || quick.busy) return; quick.busy = true; draw();
     try { let id = null;
-      if (quick.tab === 'trade') await api('trades', { method: 'POST', body: { date: k, amount: quick.plus ? -n : n, instrument: quick.instrument } });
+      if (quick.tab === 'trade') ({ id } = await api('trades', { method: 'POST', body: { date: k, amount: quick.plus ? -n : n, instrument: quick.instrument } }));
       else ({ id } = await api('budget', { method: 'POST', body: { date: k, amount: quick.plus ? -n : n, account: quick.account, category: quick.category, label: quick.label.trim() } }));
       Object.assign(quick, { amount: '', plus: false, label: '', picked: false, busy: false }); if (income.includes(quick.category)) quick.category = null;
-      await done(quick.tab === 'trade' ? 'Trade added' : 'Transaction added'); if (id) duck(id, m);
+      const trade = quick.tab === 'trade'; await done(trade ? 'Trade added' : 'Transaction added', undoAdd(trade ? 'trades' : 'budget', id)); if (!trade) duck(id, m);
     } catch (err) { quick.busy = false; draw(); toast(err.message); }
   };
   const press = x => { let a = quick.amount; if (x === '⌫') a = a.slice(0, -1); else if (x === ',') { if (!a.includes(',')) a = (a || '0') + ','; } else if (/,\d\d$/.test(a) || a.replace(',', '').length >= 8) return; else a = a === '0' ? x : a + x; quick.amount = a; draw(); };
@@ -1629,7 +1720,7 @@ async function fillQuick(focus) {
     if (d.day) { logDate = d.day; return fillQuick(); }
     if (b.id === 'qk-sign') { quick.plus = !quick.plus; return draw(); }
     if (b.id === 'qk-add') return add();
-    if (d.dt || d.db) { if (!confirm(d.dt ? 'Delete this trade?' : 'Delete this transaction?')) return; try { await api(d.dt ? 'trades/' + d.dt : 'budget/' + d.db, { method: 'DELETE' }); await done('Deleted'); } catch (err) { toast(err.message); } }
+    if (d.dt) return dropEntry('trades', tr.find(t => t.id === +d.dt)); if (d.db) return dropEntry('budget', bud.find(e => e.id === +d.db));
   };
   draw();
 }
@@ -2107,21 +2198,12 @@ routes.budget = async function budget() {
     view.querySelectorAll('[data-cat]').forEach(b => b.classList.toggle('on', b.dataset.cat === c));
     $('#bd-list').innerHTML = [...new Set(rows.map(e => e.date))].map(d => {
       const l = rows.filter(e => e.date === d), out = l.filter(e => e.kind === 'expense').reduce((a, e) => a + e.amount, 0);
-      return `<div class="bd-day"><span>${dayName(d)}</span><span title="Expenses of the day, your share">${out ? eur(out, 2) : ''}</span></div>` + l.map(e => `<div><button class="bd-line" data-id="${e.id}" ${e.source === 'regul' ? 'disabled title="Recalculated when you update the balances in Net worth"' : 'title="Edit"'}>
+      return `<div class="bd-day"><span>${dayName(d)}</span><span title="Expenses of the day, your share">${out ? eur(out, 2) : ''}</span></div>` + l.map(e => `<div class="bd-w"${e.source === 'regul' ? '' : ' data-row="' + e.id + '"'}><button class="bd-line" data-id="${e.id}" ${e.source === 'regul' ? 'disabled title="Recalculated when you update the balances in Net worth"' : 'title="Details"'}>
         ${catIcon(e.category, meta)}<span class="bd-what">${esc(e.source === 'regul' ? 'REGUL' : e.category === 'Income' && e.account === 'Edenred' ? 'Meal vouchers' : cat(e.category))}<small class="muted">${e.source === 'regul' ? 'automatic' : `${esc(e.account)}${e.label ? ' · ' + esc(e.label) : ''}`}</small></span>
         <span class="bd-am"><b class="${e.amount < 0 ? 'pos' : ''}">${e.amount < 0 ? '+' : ''}${ct(eur(Math.abs(e.full ?? e.amount), 2))}</b>${e.full != null ? `<small class="muted" title="Your share, the part counted in the budget">mine ${eur(Math.abs(e.amount), 2)}</small>` : ''}</span></button></div>`).join('');
     }).join('') || '<div class="empty">No transactions</div>';
-    $('#bd-list').querySelectorAll('.bd-line:not([disabled])').forEach(b => b.onclick = () => edit(+b.dataset.id));
-  };
-  const edit = id => {
-    list();
-    const row = $('#bd-list').querySelector(`[data-id="${id}"]`).parentElement, e = mo.entries.find(x => x.id === id), v = e.full ?? e.amount;
-    row.innerHTML = `<form class="bd-add bd-edit">${entryFields(meta, { ...e, paid: Math.abs(v), inc: v < 0 })}<button>Save</button><button type="button" class="ghost" data-a="no">Cancel</button><button type="button" class="ghost neg" data-a="del">Delete</button></form>`;
-    const f = row.firstChild; f.elements.amount.focus(); f.elements.amount.select();
-    f.onkeydown = k => { if (k.key === 'Escape') list(); };
-    f.querySelector('[data-a=no]').onclick = list;
-    f.querySelector('[data-a=del]').onclick = async () => { if (!confirm('Delete this transaction?')) return; try { await api('budget/' + id, { method: 'DELETE' }); toast('Transaction deleted'); await reload(); } catch (err) { toast(err.message); } };
-    f.onsubmit = async k => { k.preventDefault(); try { await api('budget/' + id, { method: 'PUT', body: readEntryForm(f) }); toast('Transaction saved'); await reload(); } catch (err) { toast(err.message); } };
+    $('#bd-list').onclick = e => { const w = e.target.closest('[data-row]'), a = e.target.closest('[data-sw]')?.dataset.sw; if (!w) return; const x = mo.entries.find(y => y.id === +w.dataset.row);
+      if (a === 'del') return dropEntry('budget', x); if (!a && w.classList.contains('sw')) { w.classList.remove('sw'); return w.style.setProperty('--x', '0px'); } entrySheet(x, a === 'edit'); };
   };
   list();
   $('#bd-q').oninput = e => { budgetFilter.q = e.target.value; list(); };
@@ -2371,7 +2453,9 @@ routes.patrimoine = async function patrimoine() {
     // the end of each loan, on its own line
     a.forEach((l, i) => { const k = b[i], el = view.querySelector(`[data-end="${CSS.escape(l.label)}"]`); if (!el) return; const end = on ? k.end : l.end, gain = on && l.end && k.end ? monthsTo(k.end, l.end) : 0, row = el.closest('.nw-d');
       el.className = 'nd-e' + (end ? '' : ' lime'); el.innerHTML = `${gain > 0 ? `<small class="pos">−${gain} mo</small> ` : ''}${end ? fmonth(end) : l.pay ? 'never ends' : 'payment missing'}`;
-      row.onmousemove = e => showTip(e, `<b>${esc(l.label)}</b>` + tipLine('', 'Per month', l.pay ? (l.known ? '' : '≈ ') + eur(l.pay) : '–') + tipLine('', 'Yearly rate', l.rateKnown ? pct(l.rate * 12, 1) + (G.loans[l.label]?.rate != null ? '' : ' est.') : '–') + (on ? tipLine('', 'Without the extra', l.end ? fmonth(l.end) : '–') : '')); row.onmouseleave = hideTip; });
+      if (!PHONE.matches) row.onmousemove = e => showTip(e, `<b>${esc(l.label)}</b>` + tipLine('', 'Per month', l.pay ? (l.known ? '' : '≈ ') + eur(l.pay) : '–') + tipLine('', 'Yearly rate', l.rateKnown ? pct(l.rate * 12, 1) + (G.loans[l.label]?.rate != null ? '' : ' est.') : '–') + (on ? tipLine('', 'Without the extra', l.end ? fmonth(l.end) : '–') : '')); row.onmouseleave = hideTip;
+      row.onclick = e => { if (e.target.closest('input, button, form')) return; const o = owed.find(x => x.label === l.label), s = openSheet(`<div class="sh-h"><i class="ci" style="--c:var(--s1)">${icon('loan')}</i><b>${esc(l.label)}</b></div><div class="sh-v">${ct(eur(l.remaining, 2))}</div>${o?.full ? `<div class="nw-bar"><i style="width:${Math.max(0, (1 - l.remaining / o.full) * 100).toFixed(1)}%"></i></div>` : ''}<div class="sh-r">${o?.full ? shRow('Repaid', `${pct(Math.max(0, 1 - l.remaining / o.full), 0)} of ${eur(o.full)}`) : ''}${shRow('Per month', l.pay ? (l.known ? '' : '≈ ') + eur(l.pay, 2) : '<span class="lime">missing</span>')}${shRow('Yearly rate', l.rateKnown ? pct(l.rate * 12, 1) : '<span class="lime">missing</span>')}${shRow('Ends', l.end ? fmonth(l.end) : '–')}${on && k.end && l.end ? shRow('With the extra', fmonth(k.end)) : ''}</div>${shActs([['edit', 'Amount left', A_EDIT[2]], ['pay', 'Payment, rate', ICONS.loan]])}`, l.label);
+        s.onclick = c => { const a = c.target.closest('[data-a]')?.dataset.a; if (!a) return; closeSheet(); const b = $(a === 'edit' ? '#debt-edit' : '#gl-edit'); if (!PHONE.matches || a === 'pay') b?.scrollIntoView({ block: 'center' }); b?.click(); }; }; });
   };
   const drawGoals = () => {
     if (!G) { $('#goals').innerHTML = '<h2>Goals</h2><div class="empty">Restart Ledger to use the goals</div>'; return; }
@@ -3092,3 +3176,28 @@ addEventListener('hashchange', () => { if (zoomed) unzoom(); });
 { let pend = 0; new MutationObserver(() => { if (!pend) pend = requestAnimationFrame(() => { pend = 0; addZooms(); }); }).observe(view, { childList: true, subtree: true }); }
 loadStatus();
 render();
+
+// ============================================================ search: pages, figures and transactions from one field
+const FIND = [['Net worth', 'wealth/overview', 'wealth total patrimoine'], ['Real-time equity', 'trading/now', 'trading account money'], ['Total profit', 'trading/performance/results', 'gain capital'], ['Risk and stress test', 'trading/now', 'margin unrealised loss buffer'], ['Open positions', 'trading/positions/open', 'overnight'], ['What if', 'trading/positions/scenario', 'scenario calculator stress'], ['Market prices', 'trading/markets/prices', 'grid levels chart nasdaq oil dax'], ['Market hours', 'trading/markets/hours', 'open close session'], ['Economic calendar', 'trading/markets/outlook', 'news events strategy outlook'],
+  ['Results calendar', 'trading/journal/daily', 'journal days trades'], ['Weekly results', 'trading/journal/weekly', 'journal'], ['Monthly results', 'trading/journal/monthly', 'journal fabric'], ['Yearly results', 'trading/journal/annually', 'journal annual'], ['Return', 'trading/performance/return', 'performance percent'], ['Habits', 'trading/performance/habits', 'hours weekday instrument best day'], ['Drawdown', 'trading/performance/risk', 'peak risk'],
+  ['Budget of the month', 'budget/month', 'left spending pace plan'], ['Budget of the year', 'budget/year', 'targets travel'], ['Transactions', 'budget/transactions', 'expenses list'], ['Joint account', 'budget/joint', 'couple shared'], ['Debts', 'wealth/debts', 'loans credit repay amex'], ['Milestones', 'wealth/goals', 'goals badges'], ['Financial health', 'wealth/goals', 'score'], ['Savings goals', 'wealth/goals', 'saving'], ['Accounts', 'wealth/overview', 'balances bank cash']];
+function closeFind() { const el = document.getElementById('find-w'); if (el && !el.hidden) { el.hidden = true; document.body.classList.remove('drawer-open'); } }
+async function openFind() {
+  let el = document.getElementById('find-w'); if (!el) { el = document.createElement('div'); el.id = 'find-w'; document.body.append(el); }
+  el.innerHTML = `<div class="adds-bg"></div><div class="fd" role="dialog" aria-label="Search"><div class="fd-t"><input id="fd-q" type="search" placeholder="Groceries, 45.90, Revolut, debts" aria-label="Search everywhere" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button type="button" class="link-btn" id="fd-x">Close</button></div><div id="fd-l"></div></div>`;
+  el.hidden = false; document.body.classList.add('drawer-open'); const q = $('#fd-q'), box = $('#fd-l'); q.focus(); // straight from the tap, or the keyboard stays closed
+  const [ov, w, meta] = await Promise.all([api('overview').catch(() => null), api('wealth').catch(() => null), api('budget/meta')]); if (el.hidden || !box.isConnected) return;
+  const now = w?.now, T = w && debtTotals(w), figs = { 'Net worth': now?.total, 'Real-time equity': ov?.kpi.realtime, Debts: T?.left }, all = Object.values(meta.groups).flat(); let hits = [], n = 0, timer = 0;
+  const norm = t => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const show = async () => {
+    const t = norm(q.value.trim()), k = ++n, words = t.split(/\s+/), pages = FIND.filter(([a, , more]) => !t || words.every(x => norm(a + ' ' + more).includes(x))).slice(0, t ? 5 : 8), cats = t ? all.filter(c => norm(cat(c)).includes(t)) : [];
+    const r = t.length > 1 ? await api(`budget/search?q=${encodeURIComponent(t.replace(/(\d),(\d)/g, '$1.$2').replace('€', ''))}&cats=${cats.map(encodeURIComponent).join(',')}`).catch(() => null) : null; if (k !== n) return; hits = r?.entries || [];
+    box.innerHTML = (r?.n ? `<h2>Totals</h2><div class="fd-s"><div><span>${fmonth(r.month)}</span><b>${eur(r.monthTotal)}</b></div><div><span>${r.month.slice(0, 4)}</span><b>${eur(r.yearTotal)}</b></div><div><span>Transactions</span><b>${r.n}</b></div></div>` : '')
+      + (pages.length ? `<h2>${t ? 'Pages' : 'Go to'}</h2>${pages.map(([a, to]) => `<a class="fd-p" href="#/${to}">${icon(to.split('/')[0])}<span>${a}</span>${figs[a] != null ? `<b>${eur(figs[a])}</b>` : ''}</a>`).join('')}` : '')
+      + (hits.length ? `<h2>Transactions</h2>${hits.map((e, i) => `<button type="button" class="bd-line" data-h="${i}">${catIcon(e.category, meta)}<span class="bd-what">${esc(cat(e.category))}<small class="muted">${fdate(e.date)} · ${esc(e.account)}${e.label ? ' · ' + esc(e.label) : ''}</small></span><span class="bd-am"><b class="${e.amount < 0 ? 'pos' : ''}">${e.amount < 0 ? '+' : ''}${ct(eur(Math.abs(e.full ?? e.amount), 2))}</b></span></button>`).join('')}${r.n > hits.length ? `<p class="muted tiny">The ${hits.length} most recent of ${r.n}</p>` : ''}` : '') || '<div class="empty">Nothing found</div>'; };
+  q.oninput = () => { clearTimeout(timer); timer = setTimeout(show, 140); }; q.onkeydown = e => { if (e.key === 'Enter') { if (PHONE.matches) q.blur(); else box.querySelector('a, button')?.click(); } };
+  el.onclick = e => { if (e.target.classList.contains('adds-bg') || e.target.id === 'fd-x') return closeFind(); const a = e.target.closest('a'); if (a) return closeFind(); const b = e.target.closest('[data-h]'); if (b) { closeFind(); const x = hits[+b.dataset.h]; if (x.source !== 'regul') entrySheet(x); } };
+  show();
+}
+$('#find').onclick = openFind;
+addEventListener('keydown', e => { if (e.key === 'Escape') closeFind(); else if (((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !e.target.closest('input, textarea, select'))) && !document.body.classList.contains('drawer-open')) { e.preventDefault(); openFind(); } });
