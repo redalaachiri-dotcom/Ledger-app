@@ -1245,7 +1245,7 @@ function heroBg() {
     el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${landscape(W, H + 60)}${el.parentElement.classList.contains('lake') ? `<defs><linearGradient id="lk" x2="0" y2="1"><stop stop-color="#8fbfe0" stop-opacity=".5"/><stop offset=".12" stop-color="#3a7bb0" stop-opacity=".92"/><stop offset="1" stop-color="#08294a"/></linearGradient></defs><rect y="${at}" width="${W}" height="${H - at}" fill="url(#lk)"/><g class="gl">${glints}</g>` : ''}</svg>`; });
 }
 // a card with nothing in it yet: a small drawing, and what to do
-const EMPTY = { check: 'M8 25l10 10 22-23', goal: 'M12 42V8M12 9h22l-6 7 6 7H12', pos: 'M6 38l12-14 9 8 15-20M33 12h9v9', card: 'M6 12h36v25H6zM6 20h36M12 30h9' };
+const EMPTY = { goal: 'M12 42V8M12 9h22l-6 7 6 7H12', pos: 'M6 38l12-14 9 8 15-20M33 12h9v9', card: 'M6 12h36v25H6zM6 20h36M12 30h9' };
 const emptyCard = (i, text, act = '', label = '') => `<div class="em"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="23"/><path d="${EMPTY[i]}" transform="translate(9.6 9.6) scale(.6)"/></svg><p>${text}</p>${act ? `<button type="button" class="small" data-do="${act}">${label}</button>` : ''}</div>`;
 view.addEventListener('click', e => { const d = e.target.closest('[data-do]')?.dataset.do; if (d === 'goal') $('#gl-new')?.click(); else if (d) addAct(d); });
 // one sentence under the title: what the page says, in words
@@ -1316,7 +1316,7 @@ function celebrate(names, n) {
   if (!calm && n > 0) { img.src = `statue/${n - 1}.webp`; setTimeout(() => { if (img.isConnected) img.src = to; }, 900); } setTimeout(() => { box.classList.remove('won'); box.querySelectorAll('em').forEach(e => e.remove()); }, 5200); setTimeout(() => box.querySelector('.won-t')?.remove(), 9000);
 }
 routes.home = async function home() {
-  const [w, o, fl, al] = await Promise.all([api('wealth'), api('overview'), api('budget/flow/' + today().slice(0, 4)), api('alerts').catch(() => [])]); if (current !== 'home') return;
+  const [w, o, fl] = await Promise.all([api('wealth'), api('overview'), api('budget/flow/' + today().slice(0, 4))]); if (current !== 'home') return;
   const { now } = w, k = o.kpi, f = fl.months.find(m => m.month === today().slice(0, 7)), T = debtTotals(w), prev = w.history.at(-1), next = milestones(w, T).filter(b => !b.on).sort((a, b) => b.p - a.p)[0];
   const tile = f => `<a href="#/${f.to}"${f.cmp || ''}><small>${f.name}</small><b class="${cls0(f.small)}">${f.small[0] || '–'}</b></a>`; // only what changed: the amounts are on their own pages, or by a long press
   const why = prev && ['trading', 'savings', 'cash'].map(x => [NW_SERIES[x][0], now[x] - prev[x], x]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0], pm = prev && fl.months.find(m => m.month === prev.month), lab = [MON[+today().slice(5, 7) - 1], prev && MON[+prev.month.slice(5) - 1]];
@@ -1347,8 +1347,7 @@ routes.home = async function home() {
   view.innerHTML = `<h1 class="sr">Home</h1>${prev?.total == null ? heroHtml(skyNow(), 'Net worth', eur(now.total), '') : heroHtml(skyNow(), new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' }), signed(Math.round(now.total - prev.total)), '', cls(Math.round(now.total - prev.total)))}
     ${say(why && Math.abs(why[1]) >= 1 ? `${why[0]} moved the most this month: <b>${signed(part[why[2]])}</b>.` : '')}
     <div class="t3">${homePick().map(x => figs[x] || figs.trading).map(tile).join('')}</div>${debts}${won.map(b => `<a class="won-a" href="#/wealth/goals"><b>${esc(b.name)}</b> reached</a>`).join('')}
-    <div class="pg"><div class="card"><div class="card-head"><h2>To do</h2><span class="muted">${al.length || ''}</span></div>${al.map(a => { const [to, html] = ALERT[a.type](a); return `<a class="td ${a.level}" href="#/${to}"><i></i><span>${html}</span><em>${SITE[to.split('/')[0]][0]}</em></a>`; }).join('') || emptyCard('check', 'Nothing to do')}</div>
-    ${next ? `<a class="card nx" href="#/wealth/goals"><div class="card-head"><h2>Next milestone</h2><span class="muted">Goals</span></div>${badgeRing(next, true)}</a>` : ''}</div><button type="button" class="link-btn hp-b" id="hp-open">Choose the three figures</button>`;
+    <div class="pg">${next ? `<a class="card nx" href="#/wealth/goals"><div class="card-head"><h2>Next milestone</h2><span class="muted">Goals</span></div>${badgeRing(next, true)}</a>` : ''}</div><button type="button" class="link-btn hp-b" id="hp-open">Choose the three figures</button>`;
   heroBg(); $('#hp-open').onclick = () => chooseHome(figs);
 };
 const cls0 = ([, v]) => v ? cls(v) : '';
