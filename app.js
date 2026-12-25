@@ -1063,6 +1063,56 @@ const miniSky = (n, mood) => `<svg viewBox="0 0 100 70" preserveAspectRatio="xMi
 function frieze(months, year) {
   return `<div class="fz">${MON.map((m, i) => { const key = `${year}-${String(i + 1).padStart(2, '0')}`, r = months.find(x => x.month === key); return !r || r.real == null ? `<span class="fzc no"><small>${m}</small></span>` : `<button type="button" class="fzc ${skyOf(r.real)}" data-fz="${key}" title="${fmonth(key)}: real P/L ${signed(r.real)}">${miniSky(i + 1, skyOf(r.real))}<b>${Math.abs(r.real) < 999.5 || quiet ? signed(r.real) : `${r.real < 0 ? '−' : '+'}€${num(Math.abs(r.real) / 1000, 1)}k`}</b><small>${m}</small></button>`; }).join('')}</div>`;
 }
+// ---- the months of a year on top of each other: one line per month, trading day by trading day
+// Trading days: no weekend, and no day when every exchange is closed (1 January, Good Friday, Christmas). A short session, like 24 December, counts.
+function goodFriday(y) { const a = y % 19, b = y / 100 | 0, c = y % 100, h = (19 * a + b - (b >> 2) - ((8 * b + 13) / 25 | 0) + 15) % 30, l = (32 + 2 * (b % 4) + 2 * (c >> 2) - h - c % 4) % 7, m = (a + 11 * h + 22 * l) / 451 | 0, n = h + l - 7 * m + 114;
+  return new Date(Date.UTC(y, (n / 31 | 0) - 1, n % 31 + 1 - 2)).toISOString().slice(0, 10); }
+function tradingDays(month) {
+  const [y, m] = month.split('-').map(Number), shut = new Set([`${y}-01-01`, goodFriday(y), `${y}-12-25`]), out = []; if (new Date(Date.UTC(y, 11, 25)).getUTCDay() === 0) shut.add(`${y}-12-26`);
+  for (let d = new Date(Date.UTC(y, m - 1, 1)); d.getUTCMonth() === m - 1; d.setUTCDate(d.getUTCDate() + 1)) { const iso = d.toISOString().slice(0, 10); if (d.getUTCDay() % 6 && !shut.has(iso)) out.push(iso); }
+  return out;
+}
+const mline = { year: null };
+function monthLines(series, cycle) {
+  // closed trades, since the restart
+  const years = [...new Set(series.filter(r => r.n && r.date >= cycle).map(r => r.date.slice(0, 4)))].sort(); if (!years.length) return $('#mcurves').remove();
+  if (!years.includes(mline.year)) mline.year = years.at(-1);
+  const box = $('#ml-g'); let rows = [];
+  // a trade written on a closed day goes with the trading day before it (or the first of the month)
+  const load = () => { rows = MONTHS.map((name, k) => {
+    const month = `${mline.year}-${String(k + 1).padStart(2, '0')}`, all = tradingDays(month), days = all.filter(d => d <= today()), own = series.filter(r => r.date.startsWith(month) && r.date >= cycle); if (!days.length || !own.some(r => r.n)) return null;
+    let c = 0, j = 0; const v = days.map((d, i) => { const next = days[i + 1]; while (j < own.length && (!next || own[j].date < next)) c += own[j++].pl; return Math.round(c * 100) / 100; });
+    return { k, name, month, days, v, end: v.at(-1), of: all.length }; }).filter(Boolean); $('#ml-y').innerHTML = years.map(y => `<button class="${y === mline.year ? 'on' : ''}">${y}</button>`).join(''); };
+  // grey, except the current month and the best one (dashed); another month takes a colour only while it is held or pointed at
+  const draw = () => {
+    if (!rows.length) { box.innerHTML = emptyCard('pos', 'No closed trades yet'); $('#ml-rd').innerHTML = ''; return; }
+    const now = rows.find(r => r.month === today().slice(0, 7)), best = rows.reduce((a, r) => r.end > a.end ? r : a), W = box.clientWidth, ph = W < 560, H = ph ? 330 : 380, L = ph ? 47 : 56, R = ph ? 40 : 48, T = 12, B = 26;
+    // cut at zero: what is below is not drawn
+    const hi = Math.max(1, ...rows.flatMap(r => r.v)) * 1.06, raw = hi / 5, e = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 2.5, 5, 10].map(x => x * e).find(x => x >= raw), N = Math.max(...rows.map(r => r.of));
+    const X = i => L + i / (N - 1) * (W - L - R), Y = v => T + (1 - Math.max(0, v) / hi) * (H - T - B), full = v => T + (1 - v / hi) * (H - T - B), path = r => r.v.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${full(v).toFixed(1)}`).join('');
+    // the name of each month at the end of its line, moved apart when they touch
+    const lab = rows.map(r => ({ r, y: Y(r.end) })).sort((a, b) => b.r.end - a.r.end), gap = 15, pools = [], mid = p => Math.min(H - B + 6 - (p.length - 1) * gap / 2, Math.max(T + 6 + (p.length - 1) * gap / 2, p.reduce((t, q) => t + Y(q.r.end), 0) / p.length));
+    for (const l of lab) { pools.push([l]); for (;;) { const b = pools.at(-1), a = pools.at(-2); if (!a || mid(a) + (a.length - 1) * gap / 2 + gap <= mid(b) - (b.length - 1) * gap / 2) break; pools.splice(-2, 2, [...a, ...b]); } }
+    for (const p of pools) p.forEach((l, i) => { l.y = mid(p) + (i - (p.length - 1) / 2) * gap; });
+    const kind = r => r === now ? 'now' : r === best ? 'best' : '', ticks = []; for (let v = 0; v <= hi; v += st) ticks.push(v);
+    box.innerHTML = `<svg class="ml-s" width="${W}" height="${H}" data-noswipe role="img" aria-label="Cumulative P/L of each month of ${mline.year}, by trading day"><clipPath id="ml-c"><rect x="0" y="0" width="${W}" height="${H - B + 1.5}"/></clipPath>
+      ${ticks.map(v => `<line class="g${v ? '' : ' z'}" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${L - 8}" y="${Y(v) + 4}">${ph && !quiet && v >= 1000 ? `€${num(v / 1000, v % 1000 ? 1 : 0)}k` : eur(v)}</text>`).join('')}${[1, 5, 10, 15, 20].map(n => `<text class="ax d" x="${X(n - 1)}" y="${H - 6}">${n}</text>`).join('')}
+      ${lab.map(l => `<line class="ld" x1="${X(l.r.v.length - 1) + 4}" y1="${Y(l.r.end)}" x2="${W - R + 5}" y2="${l.y}"/>`).join('')}
+      <g clip-path="url(#ml-c)">${[...rows].sort((a, b) => !!kind(a) - !!kind(b)).map(r => `<path class="ml-p ${kind(r)}" data-m="${r.k}" d="${path(r)}"/>`).join('')}<path class="ml-p hold" id="ml-h"/></g><line class="ml-x" y1="${T}" y2="${H - B}"/><circle class="ml-d" r="5"/>
+      ${lab.map(l => `<text class="nm ${kind(l.r)}" x="${W - R + 8}" y="${l.y + 4}" data-m="${l.r.k}">${l.r.name}</text>`).join('')}</svg>`;
+    const svg = box.firstChild, rd = $('#ml-rd'), x = svg.querySelector('.ml-x'), dot = svg.querySelector('.ml-d'), over = svg.querySelector('#ml-h'), item = (r, c, t) => `<span class="ml-i ${c}"><small>${t}</small><b>${signed(r.end)}</b></span>`;
+    const rest = () => { svg.classList.remove('held'); svg.querySelectorAll('.nm.hold').forEach(t => t.classList.remove('hold')); rd.innerHTML = (now ? item(now, 'now', now.name + (now === best ? ', best month' : '')) : '') + (best !== now ? item(best, 'best', `${best.name}, best month`) : ''); };
+    const read = ev => {
+      const q = svg.getBoundingClientRect(), px = ev.clientX - q.left, py = ev.clientY - q.top, name = px > W - R, i = Math.max(0, Math.min(N - 1, Math.round((px - L) / (W - L - R) * (N - 1)))), seen = rows.filter(r => i < r.v.length && r.v[i] >= 0);
+      const r = name || !seen.length ? lab.slice().sort((a, b) => Math.abs(a.y - py) - Math.abs(b.y - py))[0].r : seen.sort((a, b) => Math.abs(Y(a.v[i]) - py) - Math.abs(Y(b.v[i]) - py))[0], at = name ? r.v.length - 1 : Math.min(i, r.v.length - 1), v = r.v[at], c = kind(r) || 'hold';
+      svg.classList.add('held'); over.setAttribute('d', c === 'hold' ? path(r) : ''); svg.querySelectorAll('.nm').forEach(t => t.classList.toggle('hold', c === 'hold' && +t.dataset.m === r.k));
+      x.setAttribute('x1', X(at)); x.setAttribute('x2', X(at)); dot.setAttribute('cx', X(at)); dot.setAttribute('cy', Y(v)); dot.setAttribute('class', `ml-d ${c}`);
+      rd.innerHTML = `<span class="ml-i ${c}"><small>${fmonth(r.month)}</small><b>${signed(v)}</b></span><span class="ml-w">${sdate(r.days[at])}<br>day ${at + 1}</span>`; };
+    svg.onpointerdown = svg.onpointermove = read; svg.onpointerleave = svg.onpointercancel = rest; svg.onpointerup = ev => { if (ev.pointerType !== 'mouse') rest(); }; rest();
+  };
+  load(); onWidth(box, draw);
+  $('#ml-y').onclick = e => { if (e.target.tagName === 'BUTTON') { mline.year = e.target.textContent; load(); draw(); } };
+}
 function monthsCard(months) {
   const years = [...new Set(months.map(r => r.month.slice(0, 4)))].sort(); if (!years.includes(monthYear)) monthYear = years.at(-1); // oldest year first, latest shown
   const draw = () => { $('#mo-y').innerHTML = years.map(y => `<button class="${y === monthYear ? 'on' : ''}">${y}</button>`).join('');
@@ -1098,6 +1148,7 @@ routes[''] = async function dashboard() {
     <section class="frame ov-hero" id="hero" data-s="results"></section>
     <section data-s="results" id="curve"><div class="card-head"><div class="seg" id="views" style="margin-left:-9px">${Object.entries(VIEWS).map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('')}</div><div class="row"><div class="legend" id="rp-lg"></div><div id="eqr">${rangeButtons('eqrange', d.cycle, eqRange)}</div><div id="rpr">${yearButtons('rprange', d.cycle, curveRange)}</div></div></div><div id="rp"></div></section>
     <section data-s="results" id="months"><div class="card-head"><h2>Monthly results</h2><div class="seg sm" id="mo-y"></div></div><div id="pf-m"></div></section>
+    <section data-s="results" id="mcurves"><div class="card-head"><h2>Months compared</h2><div class="seg sm" id="ml-y"></div></div><div class="ml-rd" id="ml-rd"></div><div id="ml-g"></div><p class="muted ml-n">Trading days of the month. ${TAP === 'tap' ? 'Hold a line' : 'Point at a line'} to see its month.</p></section>
     <section data-s="now"><h2>Risk</h2><div class="risk" id="acct"></div></section>
     <section data-s="now"><div class="card-head"><h2>Open positions</h2><a class="more" href="#/trading/positions">Details</a></div><div id="pos-l"></div></section></div>
     <aside class="rail"><section id="eq-now" data-s="results"></section><section data-s="now"><div class="card-head"><h2>Results</h2><a class="more" href="#/trading/journal">Journal</a></div><div class="hexs" id="pls"></div><div id="steps"></div></section>
@@ -1191,7 +1242,7 @@ routes[''] = async function dashboard() {
       { name: 'Realised P/L', color: 'var(--ink-2)', values: realised, dash: true }] });
   };
   const draw = () => { if (lens !== 'results') return; drawHero(); drawCurve(); }; draw(); routes[''].redraw = draw;
-  if (lens === 'results') { api('performance').then(p => { if (!$('#months')) return; monthsCard(p.months); const of = Y => p.months.filter(r => r.month.startsWith(Y) && r.real != null).sort((a, b) => b.real - a.real), Y = +today().slice(0, 4), now = of(`${Y}`), last = now.length < 2, y = last ? of(`${Y - 1}`) : now, w = y.at(-1); $('#say-res').hidden = y.length < 2; if (y.length > 1) $('#say-res').innerHTML = `Best month${last ? ` of ${Y - 1}` : ''}: ${MONTHS[+y[0].month.slice(5) - 1]}, <b>${signed(y[0].real)}</b>. Hardest: ${MONTHS[+w.month.slice(5) - 1]}, <b>${signed(w.real)}</b>.`; }).catch(() => {}); return; }
+  if (lens === 'results') { monthLines(d.series, d.cycle); api('performance').then(p => { if (!$('#months')) return; monthsCard(p.months); const of = Y => p.months.filter(r => r.month.startsWith(Y) && r.real != null).sort((a, b) => b.real - a.real), Y = +today().slice(0, 4), now = of(`${Y}`), last = now.length < 2, y = last ? of(`${Y - 1}`) : now, w = y.at(-1); $('#say-res').hidden = y.length < 2; if (y.length > 1) $('#say-res').innerHTML = `Best month${last ? ` of ${Y - 1}` : ''}: ${MONTHS[+y[0].month.slice(5) - 1]}, <b>${signed(y[0].real)}</b>. Hardest: ${MONTHS[+w.month.slice(5) - 1]}, <b>${signed(w.real)}</b>.`; }).catch(() => {}); return; }
   const pick = (id, fn) => { $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); fn(b); }; };
   pick('#rprange', b => { curveRange = b.textContent; drawCurve(); });
   pick('#views', b => { dashView = b.dataset.v; drawCurve(); });
