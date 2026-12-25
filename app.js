@@ -1302,7 +1302,7 @@ const HOME3 = ['trading', 'cash', 'savings']; // the three parts of net worth: t
 const homePick = () => { try { const l = JSON.parse(localStorage.getItem('ledger.home')); return Array.isArray(l) && l.length === 3 && l.join() !== 'trading,budget,debts' ? l : HOME3; } catch { return HOME3; } };
 function chooseHome(figs) {
   let l = homePick().filter(k => figs[k]); const s = openSheet('<div id="hp"></div>', 'Home figures');
-  const draw = () => { $('#hp').innerHTML = `<h2>Home figures</h2><p class="muted">Tap three, in the order you want</p><div class="hp-g">${Object.entries(figs).map(([k, f]) => `<button type="button" data-k="${k}" class="${l.includes(k) ? 'on' : ''}" aria-pressed="${l.includes(k)}"><span>${f.name}</span><b>${f.value}</b>${l.includes(k) ? `<i>${l.indexOf(k) + 1}</i>` : ''}</button>`).join('')}</div><button type="button" id="hp-ok" ${l.length === 3 ? '' : 'disabled'}>Done</button>`; };
+  const draw = () => { $('#hp').innerHTML = `<h2>Home figures</h2><p class="muted">Tap three, in the order you want</p><div class="hp-g">${Object.entries(figs).map(([k, f]) => `<button type="button" data-k="${k}" class="${l.includes(k) ? 'on' : ''}" aria-pressed="${l.includes(k)}"><span>${f.name}</span><b class="${cls0(f.small)}">${f.small[0] || '–'}</b>${l.includes(k) ? `<i>${l.indexOf(k) + 1}</i>` : ''}</button>`).join('')}</div><button type="button" id="hp-ok" ${l.length === 3 ? '' : 'disabled'}>Done</button>`; };
   draw(); s.onclick = e => { const k = e.target.closest('[data-k]')?.dataset.k; if (k) { l = l.includes(k) ? l.filter(x => x !== k) : l.length < 3 ? [...l, k] : l; return draw(); } if (e.target.id === 'hp-ok') { localStorage.setItem('ledger.home', JSON.stringify(l)); closeSheet(); render(); } };
 }
 // ---- goals reached and not celebrated yet; the first time, what is already reached counts as seen
@@ -1318,11 +1318,11 @@ function celebrate(names, n) {
 routes.home = async function home() {
   const [w, o, fl, al] = await Promise.all([api('wealth'), api('overview'), api('budget/flow/' + today().slice(0, 4)), api('alerts').catch(() => [])]); if (current !== 'home') return;
   const { now } = w, k = o.kpi, f = fl.months.find(m => m.month === today().slice(0, 7)), T = debtTotals(w), prev = w.history.at(-1), next = milestones(w, T).filter(b => !b.on).sort((a, b) => b.p - a.p)[0];
-  const tile = (to, name, v, small, tone = '', c = '') => `<a href="#/${to}"${c}><small>${name}</small><b class="${tone}">${v}</b><span class="${cls0(small)}">${small[0]}</span></a>`;
+  const tile = f => `<a href="#/${f.to}"${f.cmp || ''}><small>${f.name}</small><b class="${cls0(f.small)}">${f.small[0] || '–'}</b></a>`; // only what changed: the amounts are on their own pages, or by a long press
   const why = prev && ['trading', 'savings', 'cash'].map(x => [NW_SERIES[x][0], now[x] - prev[x], x]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0], pm = prev && fl.months.find(m => m.month === prev.month), lab = [MON[+today().slice(5, 7) - 1], prev && MON[+prev.month.slice(5) - 1]];
   const vs = (t, a, b, bad) => b == null ? '' : cmp({ t, n: [lab[0], a], w: [lab[1], b], bad });
   // under each figure, always the same thing: the change since the last month, green when it is good news
-  const was = prev && o.months.find(m => m.month === prev.month), d = (a, b, bad) => { if (a == null || b == null) return ['', 0]; const v = Math.round(a - b); return v ? [`${signed(v)} vs ${lab[1]}`, bad ? -v : v] : [`same as ${lab[1]}`, 0]; };
+  const was = prev && o.months.find(m => m.month === prev.month), d = (a, b, bad) => { if (a == null || b == null) return ['', 0]; const v = Math.round(a - b); return [signed(v), bad ? -v : v]; };
   // rounded so that the three parts add up exactly to the big figure
   const part = {}; if (prev?.total != null) {
     const raw = ['trading', 'cash', 'savings'].map(x => [x, now[x] - prev[x]]); for (const [x, v] of raw) part[x] = Math.round(v);
@@ -1331,22 +1331,22 @@ routes.home = async function home() {
   }
   // loans: against what was owed on the 15th of the month before (the last statement known that day)
   const on15 = prev && `${prev.month}-15`, st = on15 && w.debts.find(x => x.date <= on15), owed15 = st ? st.items.reduce((a, i) => a + Math.max(0, i.remaining), 0) : null;
-  const dv = d(T.left, owed15, true); dv[0] = dv[0].replace(/(vs|as) /, '$1 15 '); const vsDebt = owed15 == null ? '' : cmp({ t: 'Debts', n: [lab[0], T.left], w: [`15 ${lab[1]}`, owed15], bad: true });
-  const debts = homePick().includes('debts') ? '' : `<a class="hd-l" href="#/wealth/debts"${vsDebt}><small>Debts</small><b>${eur(T.left)}</b><span class="${cls0(dv)}">${dv[0]}</span></a>`;
+  const dv = d(T.left, owed15, true), vsDebt = owed15 == null ? '' : cmp({ t: 'Debts', n: [lab[0], T.left], w: [`15 ${lab[1]}`, owed15], bad: true });
+  const debts = homePick().includes('debts') ? '' : `<a class="hd-l" href="#/wealth/debts"${vsDebt}><small>Debts</small><b class="${cls0(dv)}">${dv[0] || '–'}</b></a>`;
   const figs = {
-    trading: { to: 'trading', name: 'Trading', value: eur(k.realtime), small: d(part.trading, 0), cmp: vs('Trading', now.trading, prev?.trading) },
-    budget: { to: 'budget', name: 'Budget', value: f ? eur(f.left) : '–', small: f ? d(f.left, pm?.left) : ['nothing yet', 0], tone: f?.left < 0 ? 'neg' : '', cmp: f ? vs('Left', f.left, pm?.left) : '' },
-    debts: { to: 'wealth/debts', name: 'Debts', value: eur(T.left), small: dv, cmp: vsDebt },
-    savings: { to: 'wealth/overview', name: 'Savings', value: eur(now.savings), small: d(part.savings, 0), cmp: vs('Savings', now.savings, prev?.savings) },
-    cash: { to: 'wealth/overview', name: 'Cash', value: eur(now.cash), small: d(part.cash, 0), cmp: vs('Cash', now.cash, prev?.cash) },
-    equity: { to: 'trading/performance/return', name: 'Total equity', value: eur(k.equity), small: d(k.equity, was?.H) },
-    loss: { to: 'trading/performance/risk', name: 'Open loss', value: eur(k.unrealised), small: d(k.unrealised, was && was.H - was.RT, true) },
-    out: { to: 'budget', name: 'Spent', value: f ? eur(f.expenses) : '–', small: f ? d(f.expenses, pm?.expenses, true) : ['nothing yet', 0], cmp: f ? vs('Spent', f.expenses, pm?.expenses, true) : '' },
-    in: { to: 'budget', name: 'Income', value: f ? eur(f.income) : '–', small: f ? d(f.income, pm?.income) : ['nothing yet', 0], cmp: f ? vs('Income', f.income, pm?.income) : '' },
+    trading: { to: 'trading', name: 'Trading', small: d(part.trading, 0), cmp: vs('Trading', now.trading, prev?.trading) },
+    budget: { to: 'budget', name: 'Budget', small: f ? d(f.left, pm?.left) : ['–', 0], cmp: f ? vs('Left', f.left, pm?.left) : '' },
+    debts: { to: 'wealth/debts', name: 'Debts', small: dv, cmp: vsDebt },
+    savings: { to: 'wealth/overview', name: 'Savings', small: d(part.savings, 0), cmp: vs('Savings', now.savings, prev?.savings) },
+    cash: { to: 'wealth/overview', name: 'Cash', small: d(part.cash, 0), cmp: vs('Cash', now.cash, prev?.cash) },
+    equity: { to: 'trading/performance/return', name: 'Total equity', small: d(k.equity, was?.H) },
+    loss: { to: 'trading/performance/risk', name: 'Open loss', small: d(k.unrealised, was && was.H - was.RT, true) },
+    out: { to: 'budget', name: 'Spent', small: f ? d(f.expenses, pm?.expenses, true) : ['–', 0], cmp: f ? vs('Spent', f.expenses, pm?.expenses, true) : '' },
+    in: { to: 'budget', name: 'Income', small: f ? d(f.income, pm?.income) : ['–', 0], cmp: f ? vs('Income', f.income, pm?.income) : '' },
   }, reached = milestones(w, T).filter(b => b.on), won = reached.filter(b => newlyDone(reached.map(x => x.name)).includes(b.name));
-  view.innerHTML = `<h1 class="sr">Home</h1>${prev?.total == null ? heroHtml(skyNow(), 'Net worth', eur(now.total), '') : heroHtml(skyNow(), new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' }), signed(Math.round(now.total - prev.total)), `Net worth ${eur(now.total)}`, cls(Math.round(now.total - prev.total)))}
+  view.innerHTML = `<h1 class="sr">Home</h1>${prev?.total == null ? heroHtml(skyNow(), 'Net worth', eur(now.total), '') : heroHtml(skyNow(), new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' }), signed(Math.round(now.total - prev.total)), '', cls(Math.round(now.total - prev.total)))}
     ${say(why && Math.abs(why[1]) >= 1 ? `${why[0]} moved the most this month: <b>${signed(part[why[2]])}</b>.` : '')}
-    <div class="t3">${homePick().map(x => figs[x] || figs.trading).map(f => tile(f.to, f.name, f.value, f.small, f.tone, f.cmp)).join('')}</div>${debts}${won.map(b => `<a class="won-a" href="#/wealth/goals"><b>${esc(b.name)}</b> reached</a>`).join('')}
+    <div class="t3">${homePick().map(x => figs[x] || figs.trading).map(tile).join('')}</div>${debts}${won.map(b => `<a class="won-a" href="#/wealth/goals"><b>${esc(b.name)}</b> reached</a>`).join('')}
     <div class="pg"><div class="card"><div class="card-head"><h2>To do</h2><span class="muted">${al.length || ''}</span></div>${al.map(a => { const [to, html] = ALERT[a.type](a); return `<a class="td ${a.level}" href="#/${to}"><i></i><span>${html}</span><em>${SITE[to.split('/')[0]][0]}</em></a>`; }).join('') || emptyCard('check', 'Nothing to do')}</div>
     ${next ? `<a class="card nx" href="#/wealth/goals"><div class="card-head"><h2>Next milestone</h2><span class="muted">Goals</span></div>${badgeRing(next, true)}</a>` : ''}</div><button type="button" class="link-btn hp-b" id="hp-open">Choose the three figures</button>`;
   heroBg(); $('#hp-open').onclick = () => chooseHome(figs);
