@@ -47,8 +47,12 @@ const clean = v => String(v ?? '').replace(',', '.').replace(/\s/g, '');
 
 // ============================================================ tooltip
 const tip = $('#tip');
-function showTip(e, html) { tip.innerHTML = html; tip.hidden = false; const w = tip.offsetWidth, h = tip.offsetHeight; let x = e.clientX + 14, y = e.clientY + 14; if (x + w > innerWidth - 8) x = e.clientX - w - 14; if (y + h > innerHeight - 8) y = e.clientY - h - 14; tip.style.left = x + 'px'; tip.style.top = y + 'px'; }
-const hideTip = () => (tip.hidden = true);
+function showTip(e, html) { tip.innerHTML = html; tip.hidden = false; const w = tip.offsetWidth, h = tip.offsetHeight; let x = e.clientX + 14, y = e.clientY + 14; if (x + w > innerWidth - 8) x = e.clientX - w - 14; if (y + h > innerHeight - 8) y = e.clientY - h - 14; tip.style.left = x + 'px'; tip.style.top = y + 'px'; clearTimeout(tip.t); if (tip.touch) tip.t = setTimeout(hideTip, 4000); }
+const hideTip = () => { clearTimeout(tip.t); tip.hidden = true; };
+// a finger never "leaves" a chart: the bubble goes on scroll, on the next touch, or after 4 s
+addEventListener('scroll', () => { if (!tip.hidden) hideTip(); }, { passive: true, capture: true });
+addEventListener('pointerdown', e => { tip.touch = e.pointerType !== 'mouse'; if (tip.touch) hideTip(); }, { passive: true, capture: true });
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse') tip.touch = false; }, { passive: true, capture: true });
 const tipLine = (color, label, value) => `<div class="l"><span>${color ? `<i style="background:${color}"></i>` : ''}${esc(label)}</span><b>${value}</b></div>`;
 
 const hush = t => { const s = String(t ?? '').replace(/(\d[\d.,]*) ?€/g, '€$1'); return quiet ? s.replace(/€\d[\d.,]*/g, '€' + DOTS).replace(/\d[\d.,]*%/g, DOTS + '%') : s; }; // texts stored with their amounts: €35, not 35 €
@@ -1786,7 +1790,7 @@ if (!window.bxTip) { window.bxTip = true; const tip = document.createElement('di
   const show = (el, x, y) => { tip.textContent = el.dataset.tip; tip.hidden = false; const w = tip.offsetWidth; tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, x - w / 2)) + 'px'; tip.style.top = Math.max(6, y - tip.offsetHeight - 12) + 'px'; };
   document.addEventListener('mousemove', e => { const el = e.target.closest?.('[data-tip]'); if (el) show(el, e.clientX, e.clientY); else tip.hidden = true; });
   document.addEventListener('click', e => { const el = e.target.closest?.('[data-tip]'); if (!el) { tip.hidden = true; return; } show(el, e.clientX, e.clientY); clearTimeout(tip.t); tip.t = setTimeout(() => tip.hidden = true, 2500); });
-  addEventListener('scroll', () => tip.hidden = true, { passive: true }); }
+  addEventListener('scroll', () => tip.hidden = true, { passive: true, capture: true }); }
 
 // ---- the traveller: what the year's trips cost, month after month
 function travelCard(year, ms, inc) {
