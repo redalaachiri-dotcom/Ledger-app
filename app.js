@@ -1319,7 +1319,7 @@ routes.home = async function home() {
   const [w, o, fl] = await Promise.all([api('wealth'), api('overview'), api('budget/flow/' + today().slice(0, 4))]); if (current !== 'home') return;
   const { now } = w, k = o.kpi, f = fl.months.find(m => m.month === today().slice(0, 7)), T = debtTotals(w), prev = w.history.at(-1), next = milestones(w, T).filter(b => !b.on).sort((a, b) => b.p - a.p)[0];
   const tile = f => `<a href="#/${f.to}"${f.cmp || ''}><small>${f.name}</small><b class="${cls0(f.small)}">${f.small[0] || '–'}</b></a>`; // only what changed: the amounts are on their own pages, or by a long press
-  const why = prev && ['trading', 'savings', 'cash'].map(x => [NW_SERIES[x][0], now[x] - prev[x], x]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0], pm = prev && fl.months.find(m => m.month === prev.month), lab = [MON[+today().slice(5, 7) - 1], prev && MON[+prev.month.slice(5) - 1]];
+  const pm = prev && fl.months.find(m => m.month === prev.month), lab = [MON[+today().slice(5, 7) - 1], prev && MON[+prev.month.slice(5) - 1]];
   const vs = (t, a, b, bad) => b == null ? '' : cmp({ t, n: [lab[0], a], w: [lab[1], b], bad });
   // under each figure, always the same thing: the change since the last month, green when it is good news
   const was = prev && o.months.find(m => m.month === prev.month), d = (a, b, bad) => { if (a == null || b == null) return ['', 0]; const v = Math.round(a - b); return [signed(v), bad ? -v : v]; };
@@ -1345,7 +1345,6 @@ routes.home = async function home() {
     in: { to: 'budget', name: 'Income', small: f ? d(f.income, pm?.income) : ['–', 0], cmp: f ? vs('Income', f.income, pm?.income) : '' },
   }, reached = milestones(w, T).filter(b => b.on), won = reached.filter(b => newlyDone(reached.map(x => x.name)).includes(b.name));
   view.innerHTML = `<h1 class="sr">Home</h1>${prev?.total == null ? heroHtml(skyNow(), 'Net worth', eur(now.total), '') : heroHtml(skyNow(), new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' }), signed(Math.round(now.total - prev.total)), '', cls(Math.round(now.total - prev.total)))}
-    ${say(why && Math.abs(why[1]) >= 1 ? `${why[0]} moved the most this month: <b>${signed(part[why[2]])}</b>.` : '')}
     <div class="t3">${homePick().map(x => figs[x] || figs.trading).map(tile).join('')}</div>${debts}${won.map(b => `<a class="won-a" href="#/wealth/goals"><b>${esc(b.name)}</b> reached</a>`).join('')}
     <div class="pg">${next ? `<a class="card nx" href="#/wealth/goals"><div class="card-head"><h2>Next milestone</h2><span class="muted">Goals</span></div>${badgeRing(next, true)}</a>` : ''}</div><button type="button" class="link-btn hp-b" id="hp-open">Choose the three figures</button>`;
   heroBg(); $('#hp-open').onclick = () => chooseHome(figs);
