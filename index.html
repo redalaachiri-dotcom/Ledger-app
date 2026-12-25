@@ -13,14 +13,15 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" id="brand" role="button" tabindex="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18h17M4 16l5.5-6 4.5 4 7-9"/></svg>Ledger</a>
+    <a class="brand" id="brand" role="button" tabindex="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18h17M4 16l5.5-6 4.5 4 7-9"/></svg><span id="brand-t">Ledger</span></a>
     <nav id="sidenav"></nav>
     <div class="end">
       <a class="kbar" id="kbar" href="#/trading" hidden></a>
       <i id="sync-dot" hidden></i><div class="bell-w"><button class="bell" id="bell" hidden aria-label="Alerts" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6M4 17h16M10 20.5h4"/></svg><em></em></button><div id="alerts" hidden></div></div>
-      <button id="btn-log" onclick="openLog()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>Log today</button>
+      <button id="btn-log" onclick="openAdd()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>Add</button>
     </div>
   </header>
+  <nav id="subnav" aria-label="Pages" hidden></nav>
   <main id="view"></main>
   <footer class="foot-bar"><span id="status"></span><span id="sync"></span><button id="btn-backup">Back up now</button><button id="btn-off">Disconnect</button><a class="credit" href="https://www.tradingview.com/" target="_blank" rel="noopener">Charts by TradingView</a></footer>
   <div id="tip" class="tip" hidden></div>
