@@ -808,7 +808,7 @@ const routes = [
   }],
   ['PUT', /^\/api\/day-inputs\/(\d{4}-\d{2}-\d{2})$/, async (req, _, m) => {
     const b = await body(req); need(isDate(m[1]), 'invalid date');
-    for (const [k, t] of [['deposit', 'deposit'], ['capital_withdrawal', 'capital withdrawal'], ['profit_withdrawal', 'profit withdrawal'], ['unrealised_loss', 'unrealised loss']]) need(num(b[k]) == null || Number.isFinite(num(b[k])), `invalid ${t}`);
+    for (const [k, t] of [['deposit', 'deposit'], ['capital_withdrawal', 'capital withdrawal'], ['profit_withdrawal', 'profit withdrawal'], ['unrealised_loss', 'open loss']]) need(num(b[k]) == null || Number.isFinite(num(b[k])), `invalid ${t}`);
     run(`INSERT INTO day_inputs(date, deposit, capital_withdrawal, profit_withdrawal, unrealised_loss, note, source) VALUES (?,?,?,?,?,?,'manual')
          ON CONFLICT(date) DO UPDATE SET deposit=excluded.deposit, capital_withdrawal=excluded.capital_withdrawal, profit_withdrawal=excluded.profit_withdrawal,
          unrealised_loss=excluded.unrealised_loss, note=excluded.note`,
