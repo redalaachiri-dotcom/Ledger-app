@@ -1298,8 +1298,8 @@ view.addEventListener('animationend', e => { if (e.target === view) view.classLi
 const badgeRing = (b, small) => `<div class="bg ${b.on ? 'on' : ''}" title="${esc(b.tip || '')}"><div class="bg-i" style="--p:${b.on ? 100 : Math.max(0, Math.min(99, b.p * 100)).toFixed(0)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${b.icon}"/></svg></div><${small ? 'div' : 'b'}>${small ? `<b>${b.name}</b><span>${b.sub}</span></div>` : `${b.name}</b><span>${b.sub}</span>`}</div>`;
 const SUN = [[8.6, 17.3], [7.9, 18.1], [7, 18.9], [7, 20.6], [6.1, 21.3], [5.8, 21.9], [6.1, 21.7], [6.8, 21], [7.5, 19.9], [8.2, 18.8], [7.9, 17.2], [8.6, 16.9]]; // sunrise and sunset in Paris, month by month
 function skyNow(t = new Date()) { const h = t.getHours() + t.getMinutes() / 60, [up, down] = SUN[t.getMonth()]; return h < up - 0.8 || h > down + 0.9 ? 'deep' : h < up + 1.3 ? 'dawn' : h > down - 1.4 ? 'gold' : 'day'; }
-const HOME3 = ['trading', 'budget', 'debts'];
-const homePick = () => { try { const l = JSON.parse(localStorage.getItem('ledger.home')); return Array.isArray(l) && l.length === 3 ? l : HOME3; } catch { return HOME3; } };
+const HOME3 = ['trading', 'cash', 'savings']; // the three parts of net worth: their changes add up to the change of the month
+const homePick = () => { try { const l = JSON.parse(localStorage.getItem('ledger.home')); return Array.isArray(l) && l.length === 3 && l.join() !== 'trading,budget,debts' ? l : HOME3; } catch { return HOME3; } };
 function chooseHome(figs) {
   let l = homePick().filter(k => figs[k]); const s = openSheet('<div id="hp"></div>', 'Home figures');
   const draw = () => { $('#hp').innerHTML = `<h2>Home figures</h2><p class="muted">Tap three, in the order you want</p><div class="hp-g">${Object.entries(figs).map(([k, f]) => `<button type="button" data-k="${k}" class="${l.includes(k) ? 'on' : ''}" aria-pressed="${l.includes(k)}"><span>${f.name}</span><b>${f.value}</b>${l.includes(k) ? `<i>${l.indexOf(k) + 1}</i>` : ''}</button>`).join('')}</div><button type="button" id="hp-ok" ${l.length === 3 ? '' : 'disabled'}>Done</button>`; };
@@ -1319,24 +1319,31 @@ routes.home = async function home() {
   const [w, o, fl, al] = await Promise.all([api('wealth'), api('overview'), api('budget/flow/' + today().slice(0, 4)), api('alerts').catch(() => [])]); if (current !== 'home') return;
   const { now } = w, k = o.kpi, f = fl.months.find(m => m.month === today().slice(0, 7)), T = debtTotals(w), prev = w.history.at(-1), next = milestones(w, T).filter(b => !b.on).sort((a, b) => b.p - a.p)[0];
   const tile = (to, name, v, small, tone = '', c = '') => `<a href="#/${to}"${c}><small>${name}</small><b class="${tone}">${v}</b><span class="${cls0(small)}">${small[0]}</span></a>`;
-  const why = prev && ['trading', 'savings', 'cash'].map(x => [NW_SERIES[x][0], now[x] - prev[x]]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0], pm = prev && fl.months.find(m => m.month === prev.month), lab = [MON[+today().slice(5, 7) - 1], prev && MON[+prev.month.slice(5) - 1]];
+  const why = prev && ['trading', 'savings', 'cash'].map(x => [NW_SERIES[x][0], now[x] - prev[x], x]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0], pm = prev && fl.months.find(m => m.month === prev.month), lab = [MON[+today().slice(5, 7) - 1], prev && MON[+prev.month.slice(5) - 1]];
   const vs = (t, a, b, bad) => b == null ? '' : cmp({ t, n: [lab[0], a], w: [lab[1], b], bad });
   // under each figure, always the same thing: the change since the last month, green when it is good news
   const was = prev && o.months.find(m => m.month === prev.month), d = (a, b, bad) => { if (a == null || b == null) return ['', 0]; const v = Math.round(a - b); return v ? [`${signed(v)} vs ${lab[1]}`, bad ? -v : v] : [`same as ${lab[1]}`, 0]; };
+  // rounded so that the three parts add up exactly to the big figure
+  const part = {}; if (prev?.total != null) {
+    const raw = ['trading', 'cash', 'savings'].map(x => [x, now[x] - prev[x]]); for (const [x, v] of raw) part[x] = Math.round(v);
+    const rest = Math.round(now.total - prev.total) - raw.reduce((a, [x]) => a + part[x], 0);
+    if (Math.abs(rest) <= 2) for (let i = 0; i < Math.abs(rest); i++) { const [x] = raw.sort((a, b) => Math.sign(rest) * ((b[1] - part[b[0]]) - (a[1] - part[a[0]])))[0]; part[x] += Math.sign(rest); }
+  }
+  const debts = homePick().includes('debts') ? '' : `<a class="hd-l" href="#/wealth/debts"${vs('Net debt', now.debt, prev?.debt, true)}><small>Debts</small><b>${eur(T.left)}</b><span>${T.full > 0 ? `${pct(1 - T.left / T.full, 0)} repaid` : ''}</span></a>`;
   const figs = {
-    trading: { to: 'trading', name: 'Trading', value: eur(k.realtime), small: d(now.trading, prev?.trading), cmp: vs('Trading', now.trading, prev?.trading) },
+    trading: { to: 'trading', name: 'Trading', value: eur(k.realtime), small: d(part.trading, 0), cmp: vs('Trading', now.trading, prev?.trading) },
     budget: { to: 'budget', name: 'Budget', value: f ? eur(f.left) : '–', small: f ? d(f.left, pm?.left) : ['nothing yet', 0], tone: f?.left < 0 ? 'neg' : '', cmp: f ? vs('Left', f.left, pm?.left) : '' },
     debts: { to: 'wealth/debts', name: 'Debts', value: eur(T.left), small: d(now.debt, prev?.debt, true), cmp: vs('Net debt', now.debt, prev?.debt, true) },
-    savings: { to: 'wealth/overview', name: 'Savings', value: eur(now.savings), small: d(now.savings, prev?.savings), cmp: vs('Savings', now.savings, prev?.savings) },
-    cash: { to: 'wealth/overview', name: 'Cash', value: eur(now.cash), small: d(now.cash, prev?.cash), cmp: vs('Cash', now.cash, prev?.cash) },
+    savings: { to: 'wealth/overview', name: 'Savings', value: eur(now.savings), small: d(part.savings, 0), cmp: vs('Savings', now.savings, prev?.savings) },
+    cash: { to: 'wealth/overview', name: 'Cash', value: eur(now.cash), small: d(part.cash, 0), cmp: vs('Cash', now.cash, prev?.cash) },
     equity: { to: 'trading/performance/return', name: 'Total equity', value: eur(k.equity), small: d(k.equity, was?.H) },
     loss: { to: 'trading/performance/risk', name: 'Open loss', value: eur(k.unrealised), small: d(k.unrealised, was && was.H - was.RT, true) },
     out: { to: 'budget', name: 'Spent', value: f ? eur(f.expenses) : '–', small: f ? d(f.expenses, pm?.expenses, true) : ['nothing yet', 0], cmp: f ? vs('Spent', f.expenses, pm?.expenses, true) : '' },
     in: { to: 'budget', name: 'Income', value: f ? eur(f.income) : '–', small: f ? d(f.income, pm?.income) : ['nothing yet', 0], cmp: f ? vs('Income', f.income, pm?.income) : '' },
   }, reached = milestones(w, T).filter(b => b.on), won = reached.filter(b => newlyDone(reached.map(x => x.name)).includes(b.name));
   view.innerHTML = `<h1 class="sr">Home</h1>${prev?.total == null ? heroHtml(skyNow(), 'Net worth', eur(now.total), '') : heroHtml(skyNow(), new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' }), signed(Math.round(now.total - prev.total)), `Net worth ${eur(now.total)}`, cls(Math.round(now.total - prev.total)))}
-    ${say(why && Math.abs(why[1]) >= 1 ? `${why[0]} moved the most this month: <b>${signed(why[1])}</b>.` : '')}
-    <div class="t3">${homePick().map(x => figs[x] || figs.trading).map(f => tile(f.to, f.name, f.value, f.small, f.tone, f.cmp)).join('')}</div>${won.map(b => `<a class="won-a" href="#/wealth/goals"><b>${esc(b.name)}</b> reached</a>`).join('')}
+    ${say(why && Math.abs(why[1]) >= 1 ? `${why[0]} moved the most this month: <b>${signed(part[why[2]])}</b>.` : '')}
+    <div class="t3">${homePick().map(x => figs[x] || figs.trading).map(f => tile(f.to, f.name, f.value, f.small, f.tone, f.cmp)).join('')}</div>${debts}${won.map(b => `<a class="won-a" href="#/wealth/goals"><b>${esc(b.name)}</b> reached</a>`).join('')}
     <div class="pg"><div class="card"><div class="card-head"><h2>To do</h2><span class="muted">${al.length || ''}</span></div>${al.map(a => { const [to, html] = ALERT[a.type](a); return `<a class="td ${a.level}" href="#/${to}"><i></i><span>${html}</span><em>${SITE[to.split('/')[0]][0]}</em></a>`; }).join('') || emptyCard('check', 'Nothing to do')}</div>
     ${next ? `<a class="card nx" href="#/wealth/goals"><div class="card-head"><h2>Next milestone</h2><span class="muted">Goals</span></div>${badgeRing(next, true)}</a>` : ''}</div><button type="button" class="link-btn hp-b" id="hp-open">Choose the three figures</button>`;
   heroBg(); $('#hp-open').onclick = () => chooseHome(figs);
