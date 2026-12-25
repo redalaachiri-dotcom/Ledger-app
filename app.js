@@ -1295,7 +1295,6 @@ view.addEventListener('animationend', e => { if (e.target === view) view.classLi
 
 // ============================================================ Home: where I stand, what to do, what is next
 const badgeRing = (b, small) => `<div class="bg ${b.on ? 'on' : ''}" title="${esc(b.tip || '')}"><div class="bg-i" style="--p:${b.on ? 100 : Math.max(0, Math.min(99, b.p * 100)).toFixed(0)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${b.icon}"/></svg></div><${small ? 'div' : 'b'}>${small ? `<b>${b.name}</b><span>${b.sub}</span></div>` : `${b.name}</b><span>${b.sub}</span>`}</div>`;
-const upDown = (d, when) => d == null ? '' : `<span class="${Math.abs(d) < 1 ? '' : cls(d)}">${Math.abs(d) < 1 ? '= no change' : `${d > 0 ? '↑' : '↓'} ${eur(Math.abs(d))}`} ${when}</span>`;
 const SUN = [[8.6, 17.3], [7.9, 18.1], [7, 18.9], [7, 20.6], [6.1, 21.3], [5.8, 21.9], [6.1, 21.7], [6.8, 21], [7.5, 19.9], [8.2, 18.8], [7.9, 17.2], [8.6, 16.9]]; // sunrise and sunset in Paris, month by month
 function skyNow(t = new Date()) { const h = t.getHours() + t.getMinutes() / 60, [up, down] = SUN[t.getMonth()]; return h < up - 0.8 || h > down + 0.9 ? 'deep' : h < up + 1.3 ? 'dawn' : h > down - 1.4 ? 'gold' : 'day'; }
 const HOME3 = ['trading', 'budget', 'debts'];
@@ -1332,7 +1331,7 @@ routes.home = async function home() {
     out: { to: 'budget', name: 'Spent', value: f ? eur(f.expenses) : '–', small: [`in ${mName}`, 0], cmp: f ? vs('Spent', f.expenses, pm?.expenses, true) : '' },
     in: { to: 'budget', name: 'Income', value: f ? eur(f.income) : '–', small: [`in ${mName}`, 0], cmp: f ? vs('Income', f.income, pm?.income) : '' },
   }, reached = milestones(w, T).filter(b => b.on), won = reached.filter(b => newlyDone(reached.map(x => x.name)).includes(b.name));
-  view.innerHTML = `<h1 class="sr">Home</h1>${heroHtml(skyNow(), 'Net worth', eur(now.total), upDown(prev?.total == null ? null : now.total - prev.total, 'this month'))}
+  view.innerHTML = `<h1 class="sr">Home</h1>${prev?.total == null ? heroHtml(skyNow(), 'Net worth', eur(now.total), '') : heroHtml(skyNow(), new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' }), signed(Math.round(now.total - prev.total)), `Net worth ${eur(now.total)}`, cls(Math.round(now.total - prev.total)))}
     ${say(why && Math.abs(why[1]) >= 1 ? `${why[0]} moved the most this month: <b>${signed(why[1])}</b>.` : '')}
     <div class="t3">${homePick().map(x => figs[x] || figs.trading).map(f => tile(f.to, f.name, f.value, f.small, f.tone, f.cmp)).join('')}</div>${won.map(b => `<a class="won-a" href="#/wealth/goals"><b>${esc(b.name)}</b> reached</a>`).join('')}
     <div class="pg"><div class="card"><div class="card-head"><h2>To do</h2><span class="muted">${al.length || ''}</span></div>${al.map(a => { const [to, html] = ALERT[a.type](a); return `<a class="td ${a.level}" href="#/${to}"><i></i><span>${html}</span><em>${SITE[to.split('/')[0]][0]}</em></a>`; }).join('') || emptyCard('check', 'Nothing to do')}</div>
@@ -2429,7 +2428,7 @@ routes.patrimoine = async function patrimoine() {
   const recent = moves.slice(0, 7), lastPs = w.savingsMoves[0];
 
   view.innerHTML = `
-    <h1 class="sr">Wealth</h1><div data-s="overview">${heroHtml('night', 'Net worth', eur(now.total), upDown(prev?.total == null ? null : now.total - prev.total, 'this month') + `<span class="nw-af">${eur(own - now.debt)} once your debts are paid</span>`)}
+    <h1 class="sr">Wealth</h1><div data-s="overview">${heroHtml('night', 'Net worth', eur(now.total), `<span class="nw-af">${eur(own - now.debt)} once your debts are paid</span>`)}
     ${(() => { const top = hist.reduce((a, h) => h.total > a.total ? h : a); return say(top.month === month ? 'This is your highest net worth so far.' : `Highest: <b>${eur(top.total)}</b> in ${fmonth(top.month)}. You are ${eur(top.total - now.total)} below.`); })()}
     <div class="t3 nw-t3">${['trading', 'savings', 'cash'].map(k => `<button type="button" data-t="${k}"${prev?.[k] == null ? '' : cmp({ t: NW_SERIES[k][0], n: [MON[+month.slice(5) - 1], now[k]], w: [MON[+prev.month.slice(5) - 1], prev[k]] })} aria-expanded="${k === nwTile}"><small>${NW_SERIES[k][0]}</small><b>${eur(now[k])}</b></button>`).join('')}</div></div>
     <div class="nw-ks" data-s="overview">

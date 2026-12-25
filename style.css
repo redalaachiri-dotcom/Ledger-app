@@ -1664,6 +1664,7 @@ body { --sec: #4da3ff; } body[data-p="home"] { --sec: #7fc4ff; } body[data-p="bu
   main[data-p="wealth overview"] > .nw-ks { grid-column: 2; grid-template-columns: minmax(0, 1fr) !important; gap: 14px; margin: 0; } main[data-p="wealth overview"] > .nw-ks > .card { margin: 0; }
 }
 .day .sc-t, .gold .sc-t { text-shadow: 0 1px 10px rgba(3,24,46,.55); } .day .sc-t small .pos, .gold .sc-t small .pos { color: #9dffc9; }
+.day .sc-t .big.pos, .gold .sc-t .big.pos { color: #9dffc9; } .day .sc-t .big.neg, .gold .sc-t .big.neg { color: #ffb3b3; }
 
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
