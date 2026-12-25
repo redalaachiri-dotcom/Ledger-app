@@ -289,6 +289,7 @@ function lineChart(el, { x, series, height = 300, fmt = v => eur(v), days, range
     for (const l of s.levels || []) ls.createPriceLine({ price: l.price, color: css(l.color), lineWidth: 1, lineStyle: LWC.LineStyle.Dashed, axisLabelVisible: true, title: l.title });
   });
   pillTip(chart, el, x, i => `<span class="lp-d">${title(x[i])}</span>` + series.map(s => (s.raw || s.values)[i] == null ? '' : `<span title="${esc(s.name)}"><i style="background:${s.color}"></i>${fmt((s.raw || s.values)[i])}</span>`).join(''));
+  { const k = series.findIndex(q => !q.bar && !q.dash && !q.dots && !q.step), at = k < 0 ? -1 : series[k].values.findLastIndex(v => v != null); if (at >= 0 && LWC.createSeriesMarkers) LWC.createSeriesMarkers(made[k], [{ time: x[at], position: 'inBar', shape: 'circle', color: css(series[k].baseline && series[k].values[at] >= 0 ? 'var(--pos)' : series[k].color), size: 1 }], { autoScale: false }); }
   if (gap) addGap(chart, made[gap[0]], made[gap[1]], el, x, series[gap[0]].values, series[gap[1]].values, gap[2], gap[3]);
   if (nav) addNavigator(chart, el, x, (series.find(s => !s.dash) || series[0]).values);
   if (range) showRange(chart, x, range); else showDays(chart, x, days);
@@ -510,7 +511,8 @@ async function render() {
   const fn = routes[name];
   current = name;
   hideTip(); destroyCharts();
-  try { await fn(); if (current === name) { applyLens(); enter(); } flashPrices(); markPricing(); } catch (e) { if (current !== name) return; view.innerHTML = `<div class="card"><h2>Error</h2><p class="neg">${esc(e.message)}</p></div>`; console.error(e); }
+  const was = view.firstChild, wait = entering ? setTimeout(() => { if (current === name && view.firstChild === was) view.innerHTML = '<div class="sk-w" aria-hidden="true"><i class="sk-h"></i><i class="sk-3"></i><i class="sk-c"></i><i class="sk-c"></i></div>'; }, 150) : 0; // only if the page is slow to come
+  try { await fn(); clearTimeout(wait); if (current === name) { applyLens(); enter(); } flashPrices(); markPricing(); } catch (e) { clearTimeout(wait); if (current !== name) return; view.innerHTML = `<div class="card"><h2>Error</h2><p class="neg">${esc(e.message)}</p></div>`; console.error(e); }
 }
 const SOFT = /€?•••%?/g, SOFT_ALL = /€?•••%?|€\d[\d.,]*k?|\d[\d.,]*%/g; // the second one also takes the figures written in the texts themselves, such as the goals
 function soften(root) {
@@ -1055,12 +1057,18 @@ function landscape(W, H) {
 }
 
 // real P/L of each month as bars, one year at a time
+const skyOf = v => v < -800 ? 'storm' : v < 0 ? 'mist' : v < 1000 ? 'dawn' : 'gold';
+const ridge2 = (n, base, amp) => { let r = n * 97 + base * 13; const R = () => (r = r * 16807 % 2147483647) / 2147483647, p = Array.from({ length: 7 }, (_, i) => `${(i / 6 * 100).toFixed(0)} ${(base - (i % 2 ? .4 + R() * .6 : R() * .35) * amp).toFixed(1)}`); return `M0 70L${p.join('L')}L100 70Z`; };
+const miniSky = (n, mood) => `<svg viewBox="0 0 100 70" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="fz${n}" x2="0" y2="1"><stop class="k1"/><stop class="k2" offset=".45"/><stop class="k3" offset=".8"/></linearGradient></defs><rect width="100" height="70" fill="url(#fz${n})"/>${mood === 'storm' ? '' : `<circle class="su" cx="${32 + n * 41 % 38}" cy="20" r="6"/>`}<path class="m1" d="${ridge2(n, 46, 22)}"/><path class="m3" d="${ridge2(n + 5, 55, 16)}"/><path class="m5" d="${ridge2(n + 9, 64, 11)}"/></svg>`;
+function frieze(months, year) {
+  return `<div class="fz">${MON.map((m, i) => { const key = `${year}-${String(i + 1).padStart(2, '0')}`, r = months.find(x => x.month === key); return !r || r.real == null ? `<span class="fzc no"><small>${m}</small></span>` : `<button type="button" class="fzc ${skyOf(r.real)}" data-fz="${key}" title="${fmonth(key)}: real P/L ${signed(r.real)}">${miniSky(i + 1, skyOf(r.real))}<b>${Math.abs(r.real) < 999.5 || quiet ? signed(r.real) : `${r.real < 0 ? '−' : '+'}€${num(Math.abs(r.real) / 1000, 1)}k`}</b><small>${m}</small></button>`; }).join('')}</div>`;
+}
 function monthsCard(months) {
   const years = [...new Set(months.map(r => r.month.slice(0, 4)))].sort(); if (!years.includes(monthYear)) monthYear = years.at(-1); // oldest year first, latest shown
   const draw = () => { $('#mo-y').innerHTML = years.map(y => `<button class="${y === monthYear ? 'on' : ''}">${y}</button>`).join('');
     if (months.some(r => r.real == null)) { $('#pf-m').innerHTML = '<div class="empty">Restart Ledger to see the monthly results</div>'; return; }
-    $('#pf-m').innerHTML = `<div class="mb-head"><div class="legend"><span><i style="background:var(--pos-fill)"></i>Gain</span><span><i style="background:var(--neg-fill)"></i>Loss</span><span><i style="background:var(--lime)"></i>Realised P/L</span>${PHONE.matches ? '<span>in €</span>' : ''}</div></div>${monthBars(months, monthYear, { val: r => r.real, tick: r => r.realised, fmt: v => !PHONE.matches ? signed(v) : `${v < 0 ? '−' : ''}${quiet ? DOTS : Math.abs(v) >= 999.5 ? num(Math.abs(v) / 1000, 1) + 'k' : Math.round(Math.abs(v))}` })}`; };
-  draw(); $('#mo-y').onclick = e => { if (e.target.tagName !== 'BUTTON') return; monthYear = e.target.textContent; draw(); };
+    $('#pf-m').innerHTML = `${frieze(months, monthYear)}<div class="mb-head"><div class="legend"><span><i style="background:var(--pos-fill)"></i>Gain</span><span><i style="background:var(--neg-fill)"></i>Loss</span><span><i style="background:var(--lime)"></i>Realised P/L</span>${PHONE.matches ? '<span>in €</span>' : ''}</div></div>${monthBars(months, monthYear, { val: r => r.real, tick: r => r.realised, fmt: v => !PHONE.matches ? signed(v) : `${v < 0 ? '−' : ''}${quiet ? DOTS : Math.abs(v) >= 999.5 ? num(Math.abs(v) / 1000, 1) + 'k' : Math.round(Math.abs(v))}` })}`; };
+  draw(); $('#pf-m').onclick = e => { const b = e.target.closest('[data-fz]'); if (b) { calMonth = b.dataset.fz; calDay = calRange = null; location.hash = '#/trading/journal/daily'; } }; $('#mo-y').onclick = e => { if (e.target.tagName !== 'BUTTON') return; monthYear = e.target.textContent; draw(); };
 }
 let dashView = 'real', dashRange = 'Since restart', curveRange = 'Since restart', eqRange = 'Since restart';
 const RT_MODES = { monthly: 'Month', yearly: 'Year', total: 'Total' }, RT_NAMES = { monthly: 'Avg return per month', yearly: 'Avg return per year', total: 'Total return' }, RT_SHORT = { monthly: '/ month', yearly: '/ year', total: 'total' };
@@ -1219,7 +1227,7 @@ routes[''] = async function dashboard() {
   if (lens === 'now') {
   $('#say-now').innerHTML = buf == null ? 'No open position to test.' : buf < 0 ? `If every market reached its stress price, <b class="neg">${eur(-buf)}</b> would be missing.` : `If every market reached its stress price, <b>${eur(buf)}</b> would be left.`;
   drawAcct();
-  $('#pos-l').innerHTML = act.map(i => { const far = i.stress?.price && i.price ? Math.abs(i.stress.price / i.price - 1) : null; return `<a class="ps" href="#/trading/positions"><span class="ps-b" data-bloom="${esc(i.id)}"></span><span><b>${esc(i.name)}</b><small>${i.positions.length} position${i.positions.length === 1 ? '' : 's'}${far == null ? '' : ` · ${pct(far)} to stress`}</small></span><strong class="${cls(i.pnl)}">${signed(i.pnl)}</strong></a>`; }).join('') || '<div class="empty">No open position</div>'; drawInst($('#pos-l'), act);
+  $('#pos-l').innerHTML = act.map(i => { const far = i.stress?.price && i.price ? Math.abs(i.stress.price / i.price - 1) : null; return `<a class="ps" href="#/trading/positions"><span class="ps-b" data-bloom="${esc(i.id)}"></span><span><b>${esc(i.name)}</b><small>${i.positions.length} position${i.positions.length === 1 ? '' : 's'}${far == null ? '' : ` · ${pct(far)} to stress`}</small></span><strong class="${cls(i.pnl)}">${signed(i.pnl)}</strong></a>`; }).join('') || emptyCard('pos', 'No open position', 'position', 'Open a position'); drawInst($('#pos-l'), act);
   marketList($('#mlist'), p); api('sparks').then(s => { sparkCache = s; if (current === '') marketList($('#mlist'), p); }).catch(() => {});
   canIOpen($('#can-open'), p, k.equity, k.realtime); return; }
   const loadNext = async () => { const ev = await api('calendar?from=' + Math.floor(Date.now() / 1000)).catch(() => []), el = $('#next'); if (!el) return; el.innerHTML = '<div></div>'; nextList(el.firstChild, ev, p); }; // a new box each time: the timer of the old one stops by itself
@@ -1235,6 +1243,10 @@ function heroBg() {
     const at = Math.round(H * .74), glints = Array.from({ length: 15 }, (_, i) => `<path d="M${(W * .74 - 60 + (i * 37) % 46).toFixed(0)} ${at + 7 + i * 6}h${38 + (i * 53) % 62}" opacity="${(.8 - i * .05).toFixed(2)}"/>`).join('');
     el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${landscape(W, H + 60)}${el.parentElement.classList.contains('lake') ? `<defs><linearGradient id="lk" x2="0" y2="1"><stop stop-color="#8fbfe0" stop-opacity=".5"/><stop offset=".12" stop-color="#3a7bb0" stop-opacity=".92"/><stop offset="1" stop-color="#08294a"/></linearGradient></defs><rect y="${at}" width="${W}" height="${H - at}" fill="url(#lk)"/><g class="gl">${glints}</g>` : ''}</svg>`; });
 }
+// a card with nothing in it yet: a small drawing, and what to do
+const EMPTY = { check: 'M8 25l10 10 22-23', goal: 'M12 42V8M12 9h22l-6 7 6 7H12', pos: 'M6 38l12-14 9 8 15-20M33 12h9v9', card: 'M6 12h36v25H6zM6 20h36M12 30h9' };
+const emptyCard = (i, text, act = '', label = '') => `<div class="em"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="23"/><path d="${EMPTY[i]}" transform="translate(9.6 9.6) scale(.6)"/></svg><p>${text}</p>${act ? `<button type="button" class="small" data-do="${act}">${label}</button>` : ''}</div>`;
+view.addEventListener('click', e => { const d = e.target.closest('[data-do]')?.dataset.do; if (d === 'goal') $('#gl-new')?.click(); else if (d) addAct(d); });
 // one sentence under the title: what the page says, in words
 const say = (t, attr = '') => t ? `<p class="say" ${attr}>${t}</p>` : '';
 const ct = t => String(t).replace(/\.\d\d$/, c => `<sub class="ct">${c}</sub>`); // quiet cents
@@ -1284,18 +1296,48 @@ view.addEventListener('animationend', e => { if (e.target === view) view.classLi
 // ============================================================ Home: where I stand, what to do, what is next
 const badgeRing = (b, small) => `<div class="bg ${b.on ? 'on' : ''}" title="${esc(b.tip || '')}"><div class="bg-i" style="--p:${b.on ? 100 : Math.max(0, Math.min(99, b.p * 100)).toFixed(0)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${b.icon}"/></svg></div><${small ? 'div' : 'b'}>${small ? `<b>${b.name}</b><span>${b.sub}</span></div>` : `${b.name}</b><span>${b.sub}</span>`}</div>`;
 const upDown = (d, when) => d == null ? '' : `<span class="${Math.abs(d) < 1 ? '' : cls(d)}">${Math.abs(d) < 1 ? '= no change' : `${d > 0 ? '↑' : '↓'} ${eur(Math.abs(d))}`} ${when}</span>`;
+const SUN = [[8.6, 17.3], [7.9, 18.1], [7, 18.9], [7, 20.6], [6.1, 21.3], [5.8, 21.9], [6.1, 21.7], [6.8, 21], [7.5, 19.9], [8.2, 18.8], [7.9, 17.2], [8.6, 16.9]]; // sunrise and sunset in Paris, month by month
+function skyNow(t = new Date()) { const h = t.getHours() + t.getMinutes() / 60, [up, down] = SUN[t.getMonth()]; return h < up - 0.8 || h > down + 0.9 ? 'deep' : h < up + 1.3 ? 'dawn' : h > down - 1.4 ? 'gold' : 'day'; }
+const HOME3 = ['trading', 'budget', 'debts'];
+const homePick = () => { try { const l = JSON.parse(localStorage.getItem('ledger.home')); return Array.isArray(l) && l.length === 3 ? l : HOME3; } catch { return HOME3; } };
+function chooseHome(figs) {
+  let l = homePick().filter(k => figs[k]); const s = openSheet('<div id="hp"></div>', 'Home figures');
+  const draw = () => { $('#hp').innerHTML = `<h2>Home figures</h2><p class="muted">Tap three, in the order you want</p><div class="hp-g">${Object.entries(figs).map(([k, f]) => `<button type="button" data-k="${k}" class="${l.includes(k) ? 'on' : ''}" aria-pressed="${l.includes(k)}"><span>${f.name}</span><b>${f.value}</b>${l.includes(k) ? `<i>${l.indexOf(k) + 1}</i>` : ''}</button>`).join('')}</div><button type="button" id="hp-ok" ${l.length === 3 ? '' : 'disabled'}>Done</button>`; };
+  draw(); s.onclick = e => { const k = e.target.closest('[data-k]')?.dataset.k; if (k) { l = l.includes(k) ? l.filter(x => x !== k) : l.length < 3 ? [...l, k] : l; return draw(); } if (e.target.id === 'hp-ok') { localStorage.setItem('ledger.home', JSON.stringify(l)); closeSheet(); render(); } };
+}
+// ---- goals reached and not celebrated yet; the first time, what is already reached counts as seen
+function newlyDone(keys, mark) {
+  let seen = null; try { seen = JSON.parse(localStorage.getItem('ledger.done')); } catch {}
+  const l = Array.isArray(seen) ? keys.filter(k => !seen.includes(k)) : []; if (mark || !Array.isArray(seen)) localStorage.setItem('ledger.done', JSON.stringify([...new Set([...(seen || []), ...keys])])); return l;
+}
+function celebrate(names, n) {
+  const box = view.querySelector('.ms-s'); if (!box || !names.length) return; const img = box.querySelector('img'), to = img.src, calm = STILL.matches;
+  box.insertAdjacentHTML('beforeend', `<div class="won-t" role="status"><small>Reached</small><b>${esc(names.join(', '))}</b></div>${calm ? '' : Array.from({ length: 18 }, (_, i) => `<em style="left:${28 + i * 37 % 46}%;top:${18 + i * 23 % 48}%;--d:${(i * 0.09).toFixed(2)}s;--x:${(i % 2 ? 1 : -1) * (14 + i * 11 % 60)}px;--s:${6 + i * 7 % 15}px"></em>`).join('')}`); box.classList.add('won');
+  if (!calm && n > 0) { img.src = `statue/${n - 1}.webp`; setTimeout(() => { if (img.isConnected) img.src = to; }, 900); } setTimeout(() => { box.classList.remove('won'); box.querySelectorAll('em').forEach(e => e.remove()); }, 5200); setTimeout(() => box.querySelector('.won-t')?.remove(), 9000);
+}
 routes.home = async function home() {
   const [w, o, fl, al] = await Promise.all([api('wealth'), api('overview'), api('budget/flow/' + today().slice(0, 4)), api('alerts').catch(() => [])]); if (current !== 'home') return;
   const { now } = w, k = o.kpi, f = fl.months.find(m => m.month === today().slice(0, 7)), T = debtTotals(w), prev = w.history.at(-1), next = milestones(w, T).filter(b => !b.on).sort((a, b) => b.p - a.p)[0];
   const tile = (to, name, v, small, tone = '', c = '') => `<a href="#/${to}"${c}><small>${name}</small><b class="${tone}">${v}</b><span class="${cls0(small)}">${small[0]}</span></a>`;
   const why = prev && ['trading', 'savings', 'cash'].map(x => [NW_SERIES[x][0], now[x] - prev[x]]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0], pm = prev && fl.months.find(m => m.month === prev.month), lab = [MON[+today().slice(5, 7) - 1], prev && MON[+prev.month.slice(5) - 1]];
   const vs = (t, a, b, bad) => b == null ? '' : cmp({ t, n: [lab[0], a], w: [lab[1], b], bad });
-  view.innerHTML = `<h1 class="sr">Home</h1>${heroHtml('dawn', 'Net worth', eur(now.total), upDown(prev?.total == null ? null : now.total - prev.total, 'this month'))}
+  const mName = MONTHS[+today().slice(5, 7) - 1], figs = {
+    trading: { to: 'trading', name: 'Trading', value: eur(k.realtime), small: [`${signed(k.plMonth)} in ${mName}`, k.plMonth], cmp: vs('Trading', now.trading, prev?.trading) },
+    budget: { to: 'budget', name: 'Budget', value: f ? eur(f.left) : '–', small: [f ? f.left < 0 ? 'missing' : 'left today' : 'nothing yet', 0], tone: f?.left < 0 ? 'neg' : '', cmp: f ? vs('Left', f.left, pm?.left) : '' },
+    debts: { to: 'wealth/debts', name: 'Debts', value: eur(T.left), small: [T.full > 0 ? `${pct(1 - T.left / T.full, 0)} repaid` : '', 0], cmp: vs('Net debt', now.debt, prev?.debt, true) },
+    savings: { to: 'wealth/overview', name: 'Savings', value: eur(now.savings), small: [prev ? `${signed(now.savings - prev.savings)} in ${mName}` : '', prev ? now.savings - prev.savings : 0], cmp: vs('Savings', now.savings, prev?.savings) },
+    cash: { to: 'wealth/overview', name: 'Cash', value: eur(now.cash), small: ['on the accounts', 0], cmp: vs('Cash', now.cash, prev?.cash) },
+    equity: { to: 'trading/performance/return', name: 'Total equity', value: eur(k.equity), small: ['open losses aside', 0] },
+    loss: { to: 'trading/performance/risk', name: 'Open loss', value: eur(k.unrealised), small: [`${pct(k.latentShare || 0, 0)} of equity`, 0] },
+    out: { to: 'budget', name: 'Spent', value: f ? eur(f.expenses) : '–', small: [`in ${mName}`, 0], cmp: f ? vs('Spent', f.expenses, pm?.expenses, true) : '' },
+    in: { to: 'budget', name: 'Income', value: f ? eur(f.income) : '–', small: [`in ${mName}`, 0], cmp: f ? vs('Income', f.income, pm?.income) : '' },
+  }, reached = milestones(w, T).filter(b => b.on), won = reached.filter(b => newlyDone(reached.map(x => x.name)).includes(b.name));
+  view.innerHTML = `<h1 class="sr">Home</h1>${heroHtml(skyNow(), 'Net worth', eur(now.total), upDown(prev?.total == null ? null : now.total - prev.total, 'this month'))}
     ${say(why && Math.abs(why[1]) >= 1 ? `${why[0]} moved the most this month: <b>${signed(why[1])}</b>.` : '')}
-    <div class="t3">${tile('trading', 'Trading', eur(k.realtime), [`${signed(k.plMonth)} in ${MONTHS[+today().slice(5, 7) - 1]}`, k.plMonth], '', vs('Trading', now.trading, prev?.trading))}${tile('budget', 'Budget', f ? eur(f.left) : '–', [f ? f.left < 0 ? 'missing' : 'left today' : 'nothing yet', 0], f?.left < 0 ? 'neg' : '', f ? vs('Left', f.left, pm?.left) : '')}${tile('wealth/debts', 'Debts', eur(T.left), [T.full > 0 ? `${pct(1 - T.left / T.full, 0)} repaid` : '', 0], '', vs('Net debt', now.debt, prev?.debt, true))}</div>
-    <div class="pg"><div class="card"><div class="card-head"><h2>To do</h2><span class="muted">${al.length || ''}</span></div>${al.map(a => { const [to, html] = ALERT[a.type](a); return `<a class="td ${a.level}" href="#/${to}"><i></i><span>${html}</span><em>${SITE[to.split('/')[0]][0]}</em></a>`; }).join('') || '<p class="muted td-0">Nothing to do</p>'}</div>
-    ${next ? `<a class="card nx" href="#/wealth/goals"><div class="card-head"><h2>Next milestone</h2><span class="muted">Goals</span></div>${badgeRing(next, true)}</a>` : ''}</div>`;
-  heroBg();
+    <div class="t3">${homePick().map(x => figs[x] || figs.trading).map(f => tile(f.to, f.name, f.value, f.small, f.tone, f.cmp)).join('')}</div>${won.map(b => `<a class="won-a" href="#/wealth/goals"><b>${esc(b.name)}</b> reached</a>`).join('')}
+    <div class="pg"><div class="card"><div class="card-head"><h2>To do</h2><span class="muted">${al.length || ''}</span></div>${al.map(a => { const [to, html] = ALERT[a.type](a); return `<a class="td ${a.level}" href="#/${to}"><i></i><span>${html}</span><em>${SITE[to.split('/')[0]][0]}</em></a>`; }).join('') || emptyCard('check', 'Nothing to do')}</div>
+    ${next ? `<a class="card nx" href="#/wealth/goals"><div class="card-head"><h2>Next milestone</h2><span class="muted">Goals</span></div>${badgeRing(next, true)}</a>` : ''}</div><button type="button" class="link-btn hp-b" id="hp-open">Choose the three figures</button>`;
+  heroBg(); $('#hp-open').onclick = () => chooseHome(figs);
 };
 const cls0 = ([, v]) => v ? cls(v) : '';
 
@@ -1403,7 +1445,7 @@ routes.positions = async function positions() {
     <div class="card flush sumbar">
       <div class="sb-row">${kpis.map(x => `<button class="sb ${posUi.kpi === x.id ? 'on' : ''} ${x.tone ? 'tone-' + x.tone : ''}" data-kpi="${x.id}"><span class="label">${x.label} <i>›</i></span><b>${x.value}</b><small>${x.sub}</small></button>`).join('')}</div>
       ${posUi.kpi ? `<div class="sb-detail">${detail[posUi.kpi]()}</div>` : ''}</div>
-    ${active.length ? `<div class="grp-grid">${active.map(group).join('')}</div>` : '<div class="card empty" style="margin-top:30px">No open position</div>'}
+    ${active.length ? `<div class="grp-grid">${active.map(group).join('')}</div>` : `<div class="card" style="margin-top:30px">${emptyCard('pos', 'No open position', 'position', 'Open a position')}</div>`}
     ${idle.length ? `<div class="idle-row"><span class="label">No position</span>${idle.map(i => `<a href="#/trading/markets/prices" title="${esc(i.name)} · ${px(i.price)}"><b>${esc(i.id)}</b> <span class="${cls(i.fromAnchor)}">${spct(i.fromAnchor)}</span></a>`).join('')}</div>` : ''}`;
 
   drawInst(view, active);
@@ -2201,7 +2243,7 @@ routes.budget = async function budget() {
       return `<div class="bd-day"><span>${dayName(d)}</span><span title="Expenses of the day, your share">${out ? eur(out, 2) : ''}</span></div>` + l.map(e => `<div class="bd-w"${e.source === 'regul' ? '' : ' data-row="' + e.id + '"'}><button class="bd-line" data-id="${e.id}" ${e.source === 'regul' ? 'disabled title="Recalculated when you update the balances in Net worth"' : 'title="Details"'}>
         ${catIcon(e.category, meta)}<span class="bd-what">${esc(e.source === 'regul' ? 'REGUL' : e.category === 'Income' && e.account === 'Edenred' ? 'Meal vouchers' : cat(e.category))}<small class="muted">${e.source === 'regul' ? 'automatic' : `${esc(e.account)}${e.label ? ' · ' + esc(e.label) : ''}`}</small></span>
         <span class="bd-am"><b class="${e.amount < 0 ? 'pos' : ''}">${e.amount < 0 ? '+' : ''}${ct(eur(Math.abs(e.full ?? e.amount), 2))}</b>${e.full != null ? `<small class="muted" title="Your share, the part counted in the budget">mine ${eur(Math.abs(e.amount), 2)}</small>` : ''}</span></button></div>`).join('');
-    }).join('') || '<div class="empty">No transactions</div>';
+    }).join('') || emptyCard('card', c || q || day ? 'Nothing matches' : 'No transactions this month', c || q || day ? '' : 'expense', 'Add an expense');
     $('#bd-list').onclick = e => { const w = e.target.closest('[data-row]'), a = e.target.closest('[data-sw]')?.dataset.sw; if (!w) return; const x = mo.entries.find(y => y.id === +w.dataset.row);
       if (a === 'del') return dropEntry('budget', x); if (!a && w.classList.contains('sw')) { w.classList.remove('sw'); return w.style.setProperty('--x', '0px'); } entrySheet(x, a === 'edit'); };
   };
@@ -2466,7 +2508,7 @@ routes.patrimoine = async function patrimoine() {
       return `<div class="gl-g"><div><b>${esc(g.name)}</b><span class="nw-pill ${tone}">${word}</span><button class="icon" data-del="${g.i}" title="Delete this goal" aria-label="Delete ${esc(g.name)}">✕</button></div><div class="nw-bar"><i style="width:${(got / g.amount * 100).toFixed(1)}%"></i></div>
         <div class="muted tiny"><span>${pct(got / g.amount, 0)} of ${eur(g.amount)} · ${fdate(g.date)}</span><span>${done || g.date < today() ? '' : `${eur(left / Math.max(1, n))}/mo`}</span></div></div>`; }).join('');
     $('#goals').innerHTML = `<div class="card-head"><h2>Goals</h2></div><div class="gl-cols"><div>
-        <div class="gl-top"><div class="eyebrow">Savings</div><button class="ghost small" id="gl-new">+ Add</button></div>${rows ? `<div title="${eur(now.savings)} saved, filling the nearest date first. Pace: ${signed(pace)} a month over the last 3 months.">${rows}</div>` : '<p class="muted tiny" id="gl-none">No goal yet</p>'}
+        <div class="gl-top"><div class="eyebrow">Savings</div><button class="ghost small" id="gl-new">+ Add</button></div>${rows ? `<div title="${eur(now.savings)} saved, filling the nearest date first. Pace: ${signed(pace)} a month over the last 3 months.">${rows}</div>` : `<div id="gl-none">${emptyCard('goal', 'No savings goal yet', 'goal', 'Add a goal')}</div>`}
         <form class="gl-add" id="gl-add" hidden><label class="field">Goal<input name="name" maxlength="60" placeholder="Name" required></label><label class="field">Amount (€)<input name="amount" inputmode="decimal" required></label><label class="field">By<input type="date" name="date" min="${today()}" required></label><button>Add</button></form></div>
       <div>${loans.length ? `<div class="gl-top"><div class="eyebrow" title="Estimate from the ${fdate(D.date)} statement">End of the debts</div><button class="ghost small" id="gl-edit">Payments and rates</button></div><div class="gl-sum" id="gl-sum"></div>
         <div class="gl-x" title="Goes to the highest rate first, then to the next debt. Check the early repayment terms of each loan."><label for="gl-in">Pay extra</label><input type="range" id="gl-rg" min="0" max="500" step="10" value="${Math.min(500, payExtra)}" aria-label="Extra per month"><span><input id="gl-in" inputmode="decimal" value="${payExtra || ''}" placeholder="0" aria-label="Extra per month in euros"> €/mo</span></div>
@@ -2640,6 +2682,7 @@ routes.patrimoine = async function patrimoine() {
     };
     const i = view.querySelector('.nw-d input') || form.elements.name; i.focus({ preventScroll: true }); i.select();
   };
+  if (lens === 'goals') { let pot = Math.max(0, now.savings); const on = badges.filter(b => b.on).map(b => b.name), saved = (G?.savings || []).slice().sort((a, b) => a.date.localeCompare(b.date)).filter(g => (pot -= g.amount) > -0.5).map(g => g.name), l = newlyDone([...on, ...saved], true); if (l.length) celebrate(l, l.some(x => on.includes(x)) ? Math.min(5, Math.round(on.length / badges.length * 5)) : 0); }
 };
 
 // ============================================================ Plus500
@@ -2709,7 +2752,7 @@ routes.scenario = async function scenario() {
   const act = d.instruments.filter(i => i.positions.length && i.price && Math.abs(i.netQty) > 1e-9);
   const used = d.instruments.reduce((a, i) => a + (i.margin || 0), 0), pnl0 = d.instruments.reduce((a, i) => a + (i.pnl || 0), 0), gap0 = ov.kpi.realtime - used / 2;
   const presets = { Today: () => 0, 'Stress test': i => i.stress?.price ? i.stress.price / i.price - 1 : 0, 'Indices −10%': i => i.side === 'sell' ? scen[i.id] || 0 : -0.1, 'Oil +20%': i => i.side === 'sell' ? 0.2 : scen[i.id] || 0 };
-  view.innerHTML = `<div class="head"><h1>Positions</h1>${tabsHtml}</div>` + (!act.length ? '<div class="card"><div class="empty">No open position</div></div>' : `<div class="sc-grid">
+  view.innerHTML = `<div class="head"><h1>Positions</h1>${tabsHtml}</div>` + (!act.length ? `<div class="card">${emptyCard('pos', 'No open position', 'position', 'Open a position')}</div>` : `<div class="sc-grid">
     <div class="card sc-net"><div class="seg" id="sc-pre">${Object.keys(presets).map(k => `<button>${k}</button>`).join('')}</div><div id="sc-net" title="Plus500 closes positions when the real-time equity falls under 50% of the margin used (${eur(used / 2)})"></div><p class="muted tiny">Room left before the margin call · 1 dot = 1 open position, bigger = weighs more</p></div>
     <div class="card sc-side"><div class="card-head"><h2>If prices move</h2></div>
       <div class="sc-rows">${act.map(i => `<div class="sc-row" data-i="${i.id}">
@@ -2966,7 +3009,7 @@ routes.performance = async function performance() {
     + say(byDay[bd] > 0 ? `Your best day is <b>${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][bd]}</b>: ${signed(byDay[bd])} since the restart.` : '', 'data-s="habits"')
     + say(peak < -0.5 ? `You are <b>${eur(-peak)}</b> below your highest result.` : 'You are at your highest result.', 'data-s="risk"') + `
     <div class="pg" data-s="return">
-      ${RETURN_KINDS.map(([k]) => `<div class="card full${shown(k)}" data-kind="${k}" title="Money-weighted: each deposit and withdrawal counts from its date"><div class="seg ret-k" role="group" aria-label="Kind of return">${RETURN_KINDS.map(([x, , t]) => `<button data-to="${x}" class="${x === k ? 'on' : ''}">${t}</button>`).join('')}</div><div id="pf-r${k}"></div><div class="ret-f">${yearButtons('pf-range-' + k, restart, returnView[k].range).replace('class="seg"', 'class="seg sm"')}<div class="seg sm" id="pf-unit-${k}" role="group" aria-label="Unit">${['%', '€'].map(u => `<button class="${u === returnView[k].unit ? 'on' : ''}">${u}</button>`).join('')}</div></div></div>`).join('')}
+      ${RETURN_KINDS.map(([k]) => `<div class="card full${shown(k)}" data-kind="${k}" title="Money-weighted: each deposit and withdrawal counts from its date"><div class="seg ret-k" role="group" aria-label="Kind of return">${RETURN_KINDS.map(([x, , t]) => `<button data-to="${x}" class="${x === k ? 'on' : ''}">${t}</button>`).join('')}</div><div class="ret-f">${yearButtons('pf-range-' + k, restart, returnView[k].range).replace('class="seg"', 'class="seg sm"')}<div class="seg sm" id="pf-unit-${k}" role="group" aria-label="Unit">${['%', '€'].map(u => `<button class="${u === returnView[k].unit ? 'on' : ''}">${u}</button>`).join('')}</div></div><div id="pf-r${k}"></div></div>`).join('')}
       <div class="card" id="pf-goal" data-fd="goal"></div><div class="card" id="pf-kept" data-fd="kept"></div>
       <div class="card" id="pf-all-eq" data-fd="alleq" title="Transfers: deposits minus withdrawals, added up"></div><div class="card" id="pf-all-pl" data-fd="allpl"></div>
     </div>
