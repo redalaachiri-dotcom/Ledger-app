@@ -1072,7 +1072,7 @@ function tradingDays(month) {
   for (let d = new Date(Date.UTC(y, m - 1, 1)); d.getUTCMonth() === m - 1; d.setUTCDate(d.getUTCDate() + 1)) { const iso = d.toISOString().slice(0, 10); if (d.getUTCDay() % 6 && !shut.has(iso)) out.push(iso); }
   return out;
 }
-const mline = { year: null };
+const mline = { year: null, avg: false }; // avg: the total so far divided by the number of trading days so far
 function monthLines(series, cycle) {
   // closed trades, since the restart
   const years = [...new Set(series.filter(r => r.n && r.date >= cycle).map(r => r.date.slice(0, 4)))].sort(); if (!years.length) return $('#mcurves').remove();
@@ -1081,8 +1081,9 @@ function monthLines(series, cycle) {
   // a trade written on a closed day goes with the trading day before it (or the first of the month)
   const load = () => { rows = MONTHS.map((name, k) => {
     const month = `${mline.year}-${String(k + 1).padStart(2, '0')}`, all = tradingDays(month), days = all.filter(d => d <= today()), own = series.filter(r => r.date.startsWith(month) && r.date >= cycle); if (!days.length || !own.some(r => r.n)) return null;
-    let c = 0, j = 0; const v = days.map((d, i) => { const next = days[i + 1]; while (j < own.length && (!next || own[j].date < next)) c += own[j++].pl; return Math.round(c * 100) / 100; });
-    return { k, name, month, days, v, end: v.at(-1), of: all.length }; }).filter(Boolean); $('#ml-y').innerHTML = years.map(y => `<button class="${y === mline.year ? 'on' : ''}">${y}</button>`).join(''); };
+    let c = 0, j = 0; const v = days.map((d, i) => { const next = days[i + 1]; while (j < own.length && (!next || own[j].date < next)) c += own[j++].pl; return Math.round(c / (mline.avg ? i + 1 : 1) * 100) / 100; });
+    return { k, name, month, days, v, end: v.at(-1), of: all.length }; }).filter(Boolean); $('#ml-y').innerHTML = years.map(y => `<button class="${y === mline.year ? 'on' : ''}">${y}</button>`).join(''); $('#ml-k').innerHTML = ['Total', 'Average'].map((t, i) => `<button class="${mline.avg === !!i ? 'on' : ''}" aria-pressed="${mline.avg === !!i}">${t}</button>`).join(''); };
+  const amt = v => signed(v, mline.avg ? 2 : 0);
   // grey, except the current month and the best one (dashed); another month takes a colour only while it is held or pointed at
   const draw = () => {
     if (!rows.length) { box.innerHTML = emptyCard('pos', 'No closed trades yet'); $('#ml-rd').innerHTML = ''; return; }
@@ -1095,23 +1096,24 @@ function monthLines(series, cycle) {
     for (const l of lab) { pools.push([l]); for (;;) { const b = pools.at(-1), a = pools.at(-2); if (!a || mid(a) + (a.length - 1) * gap / 2 + gap <= mid(b) - (b.length - 1) * gap / 2) break; pools.splice(-2, 2, [...a, ...b]); } }
     for (const p of pools) p.forEach((l, i) => { l.y = mid(p) + (i - (p.length - 1) / 2) * gap; });
     const kind = r => r === now ? 'now' : r === best ? 'best' : '', ticks = []; for (let v = 0; v <= hi; v += st) ticks.push(v);
-    box.innerHTML = `<svg class="ml-s" width="${W}" height="${H}" data-noswipe role="img" aria-label="Cumulative P/L of each month of ${mline.year}, by trading day"><clipPath id="ml-c"><rect x="0" y="0" width="${W}" height="${H - B + 1.5}"/></clipPath>
+    box.innerHTML = `<svg class="ml-s" width="${W}" height="${H}" data-noswipe role="img" aria-label="${mline.avg ? 'Average P/L per trading day' : 'Cumulative P/L'} of each month of ${mline.year}, by trading day"><clipPath id="ml-c"><rect x="0" y="0" width="${W}" height="${H - B + 1.5}"/></clipPath>
       ${ticks.map(v => `<line class="g${v ? '' : ' z'}" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${L - 8}" y="${Y(v) + 4}">${ph && !quiet && v >= 1000 ? `€${num(v / 1000, v % 1000 ? 1 : 0)}k` : eur(v)}</text>`).join('')}${[1, 5, 10, 15, 20].map(n => `<text class="ax d" x="${X(n - 1)}" y="${H - 6}">${n}</text>`).join('')}
       ${lab.map(l => `<line class="ld" x1="${X(l.r.v.length - 1) + 4}" y1="${Y(l.r.end)}" x2="${W - R + 5}" y2="${l.y}"/>`).join('')}
       <g clip-path="url(#ml-c)">${[...rows].sort((a, b) => !!kind(a) - !!kind(b)).map(r => `<path class="ml-p ${kind(r)}" data-m="${r.k}" d="${path(r)}"/>`).join('')}<path class="ml-p hold" id="ml-h"/></g><line class="ml-x" y1="${T}" y2="${H - B}"/><circle class="ml-d" r="5"/>
       ${lab.map(l => `<text class="nm ${kind(l.r)}" x="${W - R + 8}" y="${l.y + 4}" data-m="${l.r.k}">${l.r.name}</text>`).join('')}</svg>`;
-    const svg = box.firstChild, rd = $('#ml-rd'), x = svg.querySelector('.ml-x'), dot = svg.querySelector('.ml-d'), over = svg.querySelector('#ml-h'), item = (r, c, t) => `<span class="ml-i ${c}"><small>${t}</small><b>${signed(r.end)}</b></span>`;
+    $('#ml-n').textContent = `${mline.avg ? 'P/L so far ÷ trading days so far.' : 'P/L so far, by trading day.'} ${TAP === 'tap' ? 'Hold a line' : 'Point at a line'} to see its month.`;
+    const svg = box.firstChild, rd = $('#ml-rd'), x = svg.querySelector('.ml-x'), dot = svg.querySelector('.ml-d'), over = svg.querySelector('#ml-h'), item = (r, c, t) => `<span class="ml-i ${c}"><small>${t}</small><b>${amt(r.end)}</b></span>`;
     const rest = () => { svg.classList.remove('held'); svg.querySelectorAll('.nm.hold').forEach(t => t.classList.remove('hold')); rd.innerHTML = (now ? item(now, 'now', now.name + (now === best ? ', best month' : '')) : '') + (best !== now ? item(best, 'best', `${best.name}, best month`) : ''); };
     const read = ev => {
       const q = svg.getBoundingClientRect(), px = ev.clientX - q.left, py = ev.clientY - q.top, name = px > W - R, i = Math.max(0, Math.min(N - 1, Math.round((px - L) / (W - L - R) * (N - 1)))), seen = rows.filter(r => i < r.v.length && r.v[i] >= 0);
       const r = name || !seen.length ? lab.slice().sort((a, b) => Math.abs(a.y - py) - Math.abs(b.y - py))[0].r : seen.sort((a, b) => Math.abs(Y(a.v[i]) - py) - Math.abs(Y(b.v[i]) - py))[0], at = name ? r.v.length - 1 : Math.min(i, r.v.length - 1), v = r.v[at], c = kind(r) || 'hold';
       svg.classList.add('held'); over.setAttribute('d', c === 'hold' ? path(r) : ''); svg.querySelectorAll('.nm').forEach(t => t.classList.toggle('hold', c === 'hold' && +t.dataset.m === r.k));
       x.setAttribute('x1', X(at)); x.setAttribute('x2', X(at)); dot.setAttribute('cx', X(at)); dot.setAttribute('cy', Y(v)); dot.setAttribute('class', `ml-d ${c}`);
-      rd.innerHTML = `<span class="ml-i ${c}"><small>${fmonth(r.month)}</small><b>${signed(v)}</b></span><span class="ml-w">${sdate(r.days[at])}<br>day ${at + 1}</span>`; };
+      rd.innerHTML = `<span class="ml-i ${c}"><small>${fmonth(r.month)}</small><b>${amt(v)}</b></span><span class="ml-w">${sdate(r.days[at])}<br>day ${at + 1}</span>`; };
     svg.onpointerdown = svg.onpointermove = read; svg.onpointerleave = svg.onpointercancel = rest; svg.onpointerup = ev => { if (ev.pointerType !== 'mouse') rest(); }; rest();
   };
   load(); onWidth(box, draw);
-  $('#ml-y').onclick = e => { if (e.target.tagName === 'BUTTON') { mline.year = e.target.textContent; load(); draw(); } };
+  $('#ml-y').onclick = e => { if (e.target.tagName === 'BUTTON') { mline.year = e.target.textContent; load(); draw(); } }; $('#ml-k').onclick = e => { if (e.target.tagName === 'BUTTON') { mline.avg = e.target.textContent === 'Average'; load(); draw(); } };
 }
 function monthsCard(months) {
   const years = [...new Set(months.map(r => r.month.slice(0, 4)))].sort(); if (!years.includes(monthYear)) monthYear = years.at(-1); // oldest year first, latest shown
@@ -1148,7 +1150,7 @@ routes[''] = async function dashboard() {
     <section class="frame ov-hero" id="hero" data-s="results"></section>
     <section data-s="results" id="curve"><div class="card-head"><div class="seg" id="views" style="margin-left:-9px">${Object.entries(VIEWS).map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('')}</div><div class="row"><div class="legend" id="rp-lg"></div><div id="eqr">${rangeButtons('eqrange', d.cycle, eqRange)}</div><div id="rpr">${yearButtons('rprange', d.cycle, curveRange)}</div></div></div><div id="rp"></div></section>
     <section data-s="results" id="months"><div class="card-head"><h2>Monthly results</h2><div class="seg sm" id="mo-y"></div></div><div id="pf-m"></div></section>
-    <section data-s="results" id="mcurves"><div class="card-head"><h2>Months compared</h2><div class="seg sm" id="ml-y"></div></div><div class="ml-rd" id="ml-rd"></div><div id="ml-g"></div><p class="muted ml-n">Trading days of the month. ${TAP === 'tap' ? 'Hold a line' : 'Point at a line'} to see its month.</p></section>
+    <section data-s="results" id="mcurves"><div class="card-head"><h2>Months compared</h2><div class="seg sm" id="ml-y"></div></div><div class="seg sm" id="ml-k"></div><div class="ml-rd" id="ml-rd"></div><div id="ml-g"></div><p class="muted ml-n" id="ml-n"></p></section>
     <section data-s="now"><h2>Risk</h2><div class="risk" id="acct"></div></section>
     <section data-s="now"><div class="card-head"><h2>Open positions</h2><a class="more" href="#/trading/positions">Details</a></div><div id="pos-l"></div></section></div>
     <aside class="rail"><section id="eq-now" data-s="results"></section><section data-s="now"><div class="card-head"><h2>Results</h2><a class="more" href="#/trading/journal">Journal</a></div><div class="hexs" id="pls"></div><div id="steps"></div></section>
