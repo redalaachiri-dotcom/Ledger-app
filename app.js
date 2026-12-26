@@ -698,7 +698,7 @@ function econEvents(el, list, pos) {
 function marketList(el, pos) {
   if (!el) return;
   const list = [...pos.instruments].sort((a, b) => !!b.positions.length - !!a.positions.length);
-  el.innerHTML = list.map(i => { const c = (sparkCache[i.symbol] || []).map(b => b.close); return `<button type="button" class="${i.positions.length ? 'hit' : ''}" data-s="${esc(i.symbol)}" title="${esc(i.name)}${i.quotedAt ? ' · quoted ' + new Date(i.quotedAt).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''} · line: 30 days"><b>${esc(i.id)}</b>${spark(c, 110, 22, 'var(--ink-2)')}<span>${px(i.price)}</span><span class="${cls(i.dayChange)}">${i.dayChange == null ? '–' : spct(i.dayChange, 2)}</span></button>`; }).join('');
+  el.innerHTML = list.map(i => { const c = (sparkCache[i.symbol] || []).map(b => b.close); return `<button type="button" class="${i.positions.length ? 'hit' : ''}" data-s="${esc(i.symbol)}" title="${esc(i.name)}${i.quotedAt ? ' · quoted ' + new Date(i.quotedAt).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''} · line: 30 days"><b>${esc(i.id)}</b>${spark(c, 110, 22, 'var(--ink-2)')}<span>${px(i.price)}</span><span><em class="chg ${cls(i.dayChange)}">${i.dayChange == null ? '–' : spct(i.dayChange, 2)}</em></span></button>`; }).join('');
   el.onclick = e => { const b = e.target.closest('[data-s]'); if (b) { marketSym = b.dataset.s; location.hash = '#/trading/markets/prices'; } };
 }
 // The hand of "Can I open?": open = the trade leaves all the stress buffer, a fist = nothing left. Drawn in 3D (WebGL) only when it moves.
@@ -890,7 +890,7 @@ const posRays = i => {
     tip: `<div class="t">${fdate(p.open_date)}</div>` + tipLine('', 'Entry', px(p.entry_price)) + tipLine('', 'Move', spct(p.move)) + tipLine('', 'Net P/L', signed(p.pnl, 2)) + tipLine('', 'Held', `${p.days} d`) }));
 };
 // instrument frame: the positions as rays, then the result
-const instFace = (i, tail) => `<span class="tag ${i.pnl < 0 ? 'bad' : 'on'}">${i.netQty < 0 ? 'Short' : 'Long'} ${num(Math.abs(i.netQty), 2)}</span><span class="vz" data-bloom="${esc(i.id)}"></span>
+const instFace = (i, tail) => `<span class="tag ${i.netQty < 0 ? 'short' : 'on'}">${i.netQty < 0 ? 'Short' : 'Long'} ${num(Math.abs(i.netQty), 2)}</span><span class="vz" data-bloom="${esc(i.id)}"></span>
   <span class="r"><span class="u"><span>${esc(i.name)}</span><b class="big ${cls(i.pnl)}">${signed(i.pnl)}</b><small>${i.positions.length} position${i.positions.length === 1 ? '' : 's'}</small></span>
   <span class="d"><span><b data-pxk="${esc(i.id)}" data-pxv="${i.price}">${px(i.price)}</b> <span class="${cls(i.dayChange)}">${i.dayChange == null ? '' : spct(i.dayChange, 2)}</span></span><span class="go">${tail}</span></span></span>`;
 const drawInst = (root, list) => root.querySelectorAll('[data-bloom]').forEach(el => { const i = list.find(x => x.id === el.dataset.bloom); if (i) bloom(el, posRays(i), { rx: 0.38, ry: 0.38, bend: 0.25, along: true }); });
@@ -1054,7 +1054,7 @@ function landscape(W, H) {
     return `<path class="${c}" d="${d}M0 ${H}V${f1(y(base + 14))}H${W}V${H}Z"/>`; };
   const mist = (at, o) => `<rect y="${f1(y(at))}" width="${W}" height="${f1(y(90))}" fill="url(#sc-mist)" opacity="${o}"/>`;
   return `<defs><linearGradient id="sc-sky" x2="0" y2="1"><stop class="k1"/><stop class="k2" offset=".4"/><stop class="k3" offset=".62"/></linearGradient><radialGradient id="sc-sun"><stop class="k4" stop-opacity=".6"/><stop class="k4" offset="1" stop-opacity="0"/></radialGradient>
-    <linearGradient id="sc-mist" x2="0" y2="1"><stop class="k3" stop-opacity="0"/><stop class="k3" offset=".6" stop-opacity=".4"/><stop class="k3" offset="1" stop-opacity="0"/></linearGradient><linearGradient id="sc-fade" x2="0" y2="1"><stop class="k0" stop-opacity=".75"/><stop class="k0" offset=".34" stop-opacity=".2"/><stop class="k0" offset=".7" stop-opacity="0"/><stop class="k0" offset="1"/></linearGradient></defs>
+    <linearGradient id="sc-mist" x2="0" y2="1"><stop class="k3" stop-opacity="0"/><stop class="k3" offset=".6" stop-opacity=".4"/><stop class="k3" offset="1" stop-opacity="0"/></linearGradient><linearGradient id="sc-fade" x2="0" y2="1"><stop class="k9"/><stop class="k9" offset=".34" stop-opacity=".2"/><stop class="k0" offset=".7" stop-opacity="0"/><stop class="k0" offset="1"/></linearGradient></defs>
     <rect width="${W}" height="${H}" fill="url(#sc-sky)"/><circle cx="${f1(W * .74)}" cy="${f1(y(196))}" r="${f1(y(120))}" fill="url(#sc-sun)"/>
     ${ridge(262, 105, .5, 'm1')}${mist(185, .7)}${ridge(292, 100, .5, 'm2')}${mist(225, .5)}${ridge(325, 80, .5, 'm3')}${mist(270, .3)}${ridge(352, 45, .5, 'm4')}${pines(46, 365, 48, 'm4')}${pines(30, 400, 82, 'm5')}${pines(17, 450, 135, 'm6')}<rect width="${W}" height="${H}" fill="url(#sc-fade)"/>`;
 }
@@ -2933,7 +2933,7 @@ routes.markets = async function markets() {
   if (inline && open) $('#syms .on')?.after($('#mk-card'));
   const cards = () => { for (const i of pos.instruments) { const b = $('#syms')?.querySelector(`[data-s="${CSS.escape(i.symbol)}"]`); if (!b) return;
     const c = (sparkCache[i.symbol] || []).map(b => b.close), last = i.price ?? c.at(-1), prev = c.length > 1 ? c.at(-2) : null, d = i.dayChange ?? (prev ? last / prev - 1 : null), m = c.length > 1 ? last / c[0] - 1 : null, n = i.positions.length;
-    b.innerHTML = `<span class="mk-id"><b>${esc(i.id)}</b><small class="${n ? 'has' : ''}">${n ? `${n} open` : esc(i.name)}</small></span><span class="mk-s" title="Last 30 days: ${spct(m)}">${spark(c, 92, 30, n ? 'var(--accent)' : 'var(--ink-2)')}</span><strong data-pxk="${esc(i.id)}" data-pxv="${last}">${ct(px(last))}</strong><em class="${cls(d)}">${d == null ? '' : spct(d, 2)}</em>`; } };
+    b.innerHTML = `<span class="mk-id"><b>${esc(i.id)}</b><small class="${n ? 'has' : ''}">${n ? `${n} open` : esc(i.name)}</small></span><span class="mk-s" title="Last 30 days: ${spct(m)}">${spark(c, 92, 30, n ? 'var(--accent)' : 'var(--ink-2)')}</span><strong data-pxk="${esc(i.id)}" data-pxv="${last}">${ct(px(last))}</strong><em class="chg ${cls(d)}">${d == null ? '' : spct(d, 2)}</em>`; } };
   cards(); toNow(); draw(); routes.markets.redraw = draw; if (scrollY !== y0) scrollTo(0, y0);
   // plan: cost of buying the next N grid levels (N levels × Q positions): margin and stress buffer left
   const plan = () => { const el = $('#plan'), i = pos.instruments.find(x => x.symbol === marketSym), g = nextGrid(i); if (!el || !i || !g) { if (el) el.innerHTML = ''; return; }
