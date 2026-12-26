@@ -1390,9 +1390,9 @@ routes.home = async function home() {
     const rest = Math.round(now.total - prev.total) - raw.reduce((a, [x]) => a + part[x], 0);
     if (Math.abs(rest) <= 2) for (let i = 0; i < Math.abs(rest); i++) { const [x] = raw.sort((a, b) => Math.sign(rest) * ((b[1] - part[b[0]]) - (a[1] - part[a[0]])))[0]; part[x] += Math.sign(rest); }
   }
-  // loans: against what was owed on the 15th of the month before (the last statement known that day)
-  const on15 = prev && `${prev.month}-15`, st = on15 && w.debts.find(x => x.date <= on15), owed15 = st ? st.items.reduce((a, i) => a + Math.max(0, i.remaining), 0) : null;
-  const dv = d(T.left, owed15, true), vsDebt = owed15 == null ? '' : cmp({ t: 'Debts', n: [lab[0], T.left], w: [`15 ${lab[1]}`, owed15], bad: true });
+  // loans: from the last statement known on the 23rd of a month to the one known on the 23rd of the next, as the cash: a repayment counts in one month only
+  const owedOn = date => { const st = w.debts.find(x => x.date <= date); return st ? st.items.reduce((a, i) => a + Math.max(0, i.remaining), 0) : null; }, owedNow = owedOn(`${today().slice(0, 7)}-23`), owedWas = prev ? owedOn(`${prev.month}-23`) : null;
+  const dv = d(owedNow, owedWas, true), vsDebt = owedWas == null ? '' : cmp({ t: 'Debts', n: [lab[0], owedNow], w: [lab[1], owedWas], bad: true });
   const debts = homePick().includes('debts') ? '' : `<a class="hd-l" href="#/wealth/debts"${vsDebt}><small>Debts</small><b class="${cls0(dv)}">${dv[0] || '–'}</b></a>`;
   const figs = {
     trading: { to: 'trading', name: 'Trading', small: d(part.trading, 0), cmp: vs('Trading', now.trading, prev?.trading) },

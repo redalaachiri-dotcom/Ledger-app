@@ -728,9 +728,9 @@ function saveGoals(b) {
   run("INSERT INTO settings(key, value) VALUES ('goals', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", JSON.stringify({ savings, loans }));
   return goals();
 }
-// Month by month, cash and savings close with the budget month, on the 23rd: what comes in or goes out from the 24th on is for the month after. Trading and debts
-// go to the end of the calendar month. From Dec 2026 on: the months closed before keep their figures. null = not closed yet.
-const CLOSE_FROM = '2026-12', closeOf = (daily, m) => { const r = m < CLOSE_FROM || localDate() <= budgetEnd(m) ? null : daily.find(d => d.date === budgetEnd(m)); return r ? { cash: r.cash, savings: r.savings } : null; };
+// Month by month, cash, savings and debts close with the budget month, on the 23rd: what comes in or goes out from the 24th on is for the month after. Trading
+// goes to the end of the calendar month. From Dec 2026 on: the months closed before keep their figures. null = not closed yet.
+const CLOSE_FROM = '2026-12', closeOf = (daily, m) => { const r = m < CLOSE_FROM || localDate() <= budgetEnd(m) ? null : daily.find(d => d.date === budgetEnd(m)); return r ? { cash: r.cash, savings: r.savings, ...(r.debt == null ? {} : { debt: r.debt }) } : null; };
 function wealth() {
   const { unrealised, ...now } = recordNetWorth(), daily = netWorthDaily();
   const snaps = all('SELECT * FROM balance_snapshots ORDER BY date DESC, id DESC');
