@@ -663,9 +663,10 @@ const DAILY_FROM = '2025-04-30', nextDay = d => { const t = new Date(d + 'T12:00
 function netWorthDaily() {
   const today = localDate(), now = netWorthNow(), share = jointShares(), hist = recordedMonths();
   const known = new Map(hist.filter(h => h.month < CASH_START.slice(0, 7)).map(h => [`${h.month}-${daysIn(h.month)}`, h.cash]));
-  // a pay of the statement's day typed in after it is on top of the statement, as in liveBalances: otherwise it would be spread over the next days
+  // what is typed in after a statement on the same day is on top of it, as in liveBalances: otherwise it would be spread over the next days, and a closed month
+  // would keep moving. Before the 23rd of Dec 2026, only for a pay: those days keep their figures.
   for (const b of all('SELECT date, total, created_at FROM balance_snapshots WHERE date >= ? ORDER BY date, id', CASH_START)) known.set(b.date, b.total
-    - all("SELECT account, amount FROM budget_entries WHERE source = 'manual' AND category = 'Income' AND account <> 'Amex' AND date = ? AND created_at > ?", b.date, b.created_at).reduce((a, e) => a + e.amount * (isJoint(e.account) ? share(b.date.slice(0, 7)) : 1), 0));
+    - all("SELECT account, amount FROM budget_entries WHERE source <> 'regul' AND (category = 'Income' OR date >= ?) AND account <> 'Amex' AND date = ? AND created_at > ?", budgetEnd(CLOSE_FROM), b.date, b.created_at).reduce((a, e) => a + e.amount * (isJoint(e.account) ? share(b.date.slice(0, 7)) : 1), 0));
   known.set(today, now.cash);
   const flow = new Map(), save = new Map(), add = (m, d, v) => m.set(d, (m.get(d) || 0) + v);
   for (const e of all("SELECT date, account, amount, category FROM budget_entries WHERE source <> 'regul' AND date <= ?", today)) {
