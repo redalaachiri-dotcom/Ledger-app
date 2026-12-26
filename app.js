@@ -1286,11 +1286,13 @@ routes[''] = async function dashboard() {
 
 // ---- the same country on every page: dawn (Home), the ridge (Trading), the lake (Budget), the night (Wealth)
 const heroHtml = (mood, label, value, small, tone = '') => `<section class="scene hero ${mood}"><div class="hero-bg" aria-hidden="true"></div><div class="sc-t"><span>${label}</span><b class="big ${tone}" data-up>${value}</b><small>${small}</small></div></section>`;
+// Joint: two sails side by side on the lake, in the colours of the two shares
+const sail = (x, y, k, c) => `<g class="sl ${c}" transform="translate(${x.toFixed(0)} ${y.toFixed(0)}) scale(${k})"><path class="a" d="M1 -36C13 -26 18 -14 18 -5H1Z"/><path class="b" d="M-1.5 -30C-9 -21 -12 -12 -12 -5H-1.5Z"/><path class="h" d="M-16 -2H20C17 4 13 6 8 6H-8C-12 6 -15 3 -16 -2Z"/><path class="w" d="M-12 10H16M-8 15H11M-4 20H6"/></g>`;
 function heroBg() {
   const el = view.querySelector('.hero-bg'); if (!el) return;
   onWidth(el, () => { const W = el.clientWidth, H = el.clientHeight; if (!W) return;
     const at = Math.round(H * .74), glints = Array.from({ length: 15 }, (_, i) => `<path d="M${(W * .74 - 60 + (i * 37) % 46).toFixed(0)} ${at + 7 + i * 6}h${38 + (i * 53) % 62}" opacity="${(.8 - i * .05).toFixed(2)}"/>`).join('');
-    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${landscape(W, H + 60)}${el.parentElement.classList.contains('lake') ? `<defs><linearGradient id="lk" x2="0" y2="1"><stop stop-color="#8fbfe0" stop-opacity=".5"/><stop offset=".12" stop-color="#3a7bb0" stop-opacity=".92"/><stop offset="1" stop-color="#08294a"/></linearGradient></defs><rect y="${at}" width="${W}" height="${H - at}" fill="url(#lk)"/><g class="gl">${glints}</g>` : ''}</svg>`; });
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${landscape(W, H + 60)}${/lake|duo/.test(el.parentElement.className) ? `<defs><linearGradient id="lk" x2="0" y2="1"><stop stop-color="#8fbfe0" stop-opacity=".5"/><stop offset=".12" stop-color="#3a7bb0" stop-opacity=".92"/><stop offset="1" stop-color="#08294a"/></linearGradient></defs><rect y="${at}" width="${W}" height="${H - at}" fill="url(#lk)"/><g class="gl">${glints}</g>${el.parentElement.classList.contains('duo') ? sail(W * .4, at + 13, 1.15, 'me') + sail(W * .4 + 62, at + 22, 1.4, 'ot') : ''}` : ''}</svg>`; });
 }
 // a card with nothing in it yet: a small drawing, and what to do
 const EMPTY = { goal: 'M12 42V8M12 9h22l-6 7 6 7H12', pos: 'M6 38l12-14 9 8 15-20M33 12h9v9', card: 'M6 12h36v25H6zM6 20h36M12 30h9' };
@@ -1302,10 +1304,10 @@ const ct = t => String(t).replace(/\.\d\d$/, c => `<sub class="ct">${c}</sub>`);
 // the main figure stays in the top bar once it has left the screen (phone)
 let stuck = false;
 function stick() {
-  if (!PHONE.matches) return; const el = [...view.querySelectorAll('.hero .big, #scene .big, #hero .big, .ret-t .big, .cl-l b, .jt-t')].find(e => e.offsetParent), t = $('#brand-t'), on = !!el && el.getBoundingClientRect().bottom < 62;
+  if (!PHONE.matches) return; const el = [...view.querySelectorAll('.hero .big, #scene .big, #hero .big, .ret-t .big, .cl-l b')].find(e => e.offsetParent), t = $('#brand-t'), on = !!el && el.getBoundingClientRect().bottom < 62;
   if (!on && !stuck) return; stuck = on;
   if (!on) { t.textContent = SITE[place.split(' ')[0]][0]; return; }
-  const lab = (el.closest('.sc-t')?.querySelector('span') || el.parentElement.querySelector('small, span, .jt-l') || el.previousElementSibling)?.textContent.replace(/[‹›]/g, '').trim() || '', html = `<small>${esc(lab)}</small> ${el.innerHTML}`; if (t.dataset.h !== html || !t.querySelector('small')) { t.innerHTML = html; t.dataset.h = html; }
+  const lab = (el.closest('.sc-t')?.querySelector('span') || el.parentElement.querySelector('small, span') || el.previousElementSibling)?.textContent.replace(/[‹›]/g, '').trim() || '', html = `<small>${esc(lab)}</small> ${el.innerHTML}`; if (t.dataset.h !== html || !t.querySelector('small')) { t.innerHTML = html; t.dataset.h = html; }
 }
 addEventListener('scroll', stick, { passive: true });
 // hold a figure: the same one a month earlier. data-cmp = { t: title, n: [label, value], w: [label, value], bad: more is worse } or { cat }
@@ -2272,7 +2274,7 @@ routes.budget = async function budget() {
   const dayN = mo.isNow ? mo.day : 31, was = flM.months[at - 1], ml = m => MON[+m.slice(5) - 1], upTo = m => (m.daily || []).slice(0, dayN).reduce((a, v) => a + v, 0);
   const why = gapP == null ? '' : Math.abs(gapP) < 1 ? 'Spending is as usual.' : `<b>${eur(Math.abs(gapP))}</b> ${gapP > 0 ? 'more' : 'less'} than usual${drive && Math.abs(drive[1]) > 1 && drive[1] > 0 === gapP > 0 ? `, first because of ${esc(drive[0]).toLowerCase()} (${signed(drive[1])})` : ''}.`;
   const hero = !f ? `<div class="card" data-s="month">${step}${emptyCard('card', `No transactions in ${title}`, 'expense', 'Add an expense')}</div>` : `<div data-s="month">${heroHtml('lake', step, signed(f.left).replace(/^\+/, ''), f.cash != null ? `${f.left >= 0 ? 'left today' : 'missing today'}, after the Amex bill` : f.left >= 0 ? 'left at the end' : 'missing at the end', f.left < 0 ? 'neg' : '')}${say(why)}
-    <div class="t3"><div${was ? cmp({ t: 'Money in', n: [ml(f.month), f.income], w: [ml(was.month), was.income] }) : ''} title="Work, meal vouchers and trading profit"><small>In</small><b class="pos">${eur(f.income)}</b></div><div${was?.daily ? cmp({ t: 'Money out', n: [ml(f.month), upTo(f)], w: [ml(was.month) + (mo.isNow ? ` 1–${mo.day}` : ''), upTo(was)], bad: true }) : ''} title="${f.amex > 0.5 ? `Amex purchases included: ${eur(f.amex)}` : 'No Amex purchase'}"><small>Out</small><b>${eur(f.expenses)}</b></div><div title="Against the average of the previous months, 3 at most"><small>Vs usual</small><b class="${gapP > 1 ? 'lime' : ''}">${gapP == null ? '–' : signed(gapP)}</b></div></div>
+    <div class="t3"><div${was ? cmp({ t: 'Money in', n: [ml(f.month), f.income], w: [ml(was.month), was.income] }) : ''} title="Work, meal vouchers and trading profit"><small>In</small><b>${eur(f.income)}</b></div><div${was?.daily ? cmp({ t: 'Money out', n: [ml(f.month), upTo(f)], w: [ml(was.month) + (mo.isNow ? ` 1–${mo.day}` : ''), upTo(was)], bad: true }) : ''} title="${f.amex > 0.5 ? `Amex purchases included: ${eur(f.amex)}` : 'No Amex purchase'}"><small>Out</small><b>${eur(f.expenses)}</b></div><div title="Against the average of the previous months, 3 at most"><small>Vs usual</small><b class="${gapP > 1 ? 'lime' : ''}">${gapP == null ? '–' : signed(gapP)}</b></div></div>
     <div class="card bx-hero">${ioBars(f)}<p class="muted tiny">${f.cash != null ? `Cash ${eur(f.cash, 2)} − Amex due ${eur(f.amexDue, 2)}` : 'All money in − all money out, with last month’s balance'}</p></div></div>`;
   const share = mo.joint.full ? `<span title="${mo.joint.half ? '50/50 until Oct 2026' : 'Since Nov 2026, every month uses each one’s part of all the joint deposits up to today'}. You count ${eur(mo.joint.mine)} of the ${eur(mo.joint.full)} paid.">Joint Revolut in ${title}: you ${pct(mo.joint.share, 1)}, Partner ${pct(1 - mo.joint.share, 1)}</span>` : 'Your share of every expense';
   view.innerHTML = `
@@ -3237,16 +3239,15 @@ routes.joint = async function joint() {
   const d = await api('joint' + (jointSel ? `?month=${jointSel}` : '')); if (current !== 'joint') return;
   const at = d.months.indexOf(d.month), top = Math.max(1, ...d.cats.map(c => c.total)), both = d.me + d.other;
   view.innerHTML = `
-    <div class="head jt-w"><h1>Joint account</h1><button id="jt-share" class="jt-s">Share</button></div>
-    <div class="jt-w">${say(d.cats[0] && d.total > 0 ? `${esc(cat(d.cats[0].category))} takes <b>${pct(d.cats[0].total / d.total, 0)}</b> of the month.` : '')}
-      <div class="card"><div class="row bx-yr"><button class="ghost small" data-j="-1" aria-label="Previous month" ${at > 0 ? '' : 'disabled'}>‹</button><h2>${jtMonth(d.month)}</h2><button class="ghost small" data-j="1" aria-label="Next month" ${at < d.months.length - 1 ? '' : 'disabled'}>›</button></div>
-        <p class="muted tiny jt-l">Spent together</p><div class="jt-t">${eur(d.total)}</div>
+    <h1 class="sr">Joint account</h1><div class="jt-g"><div>
+      ${heroHtml('duo', `<span class="stp"><button class="st" data-j="-1" aria-label="Previous month" ${at > 0 ? '' : 'disabled'}>‹</button>${jtMonth(d.month)}<button class="st" data-j="1" aria-label="Next month" ${at < d.months.length - 1 ? '' : 'disabled'}>›</button></span>`, eur(d.total), `spent together${d.cats[0] && d.total > 0 ? `, ${pct(d.cats[0].total / d.total, 0)} on ${esc(cat(d.cats[0].category)).toLowerCase()}` : ''}`)}
+      <div class="jt-s1"><div class="t3"><div title="Paid in since the start"><small>Paid by me</small><b class="jt-me">${eur(d.me)}</b></div><div title="Paid in since the start"><small>Paid by Partner</small><b class="jt-ot">${eur(d.other)}</b></div><div title="On the joint accounts today"><small>Left</small><b>${d.left == null ? '–' : eur(d.left)}</b></div></div>
+        ${both > 0 ? `<div class="card"><p class="muted tiny">Share of the deposits, since the start</p><div class="jt-p"><i style="flex:${Math.max(0, d.me)}"></i><i style="flex:${Math.max(0, d.other)}"></i></div><div class="jt-2 muted tiny"><span>${pct(Math.max(0, d.me) / both, 0)}</span><span>${pct(Math.max(0, d.other) / both, 0)}</span></div></div>` : ''}</div></div><div>
+      <div class="card jt-c"><div class="card-head"><h2>Where the money went</h2><button id="jt-share" class="jt-s">Share</button></div>
         ${d.cats.map(c => `<div class="jt-r" title="${esc(cat(c.category))}: ${eur(c.total, 2)}"><span>${esc(cat(c.category))}</span><i><u style="width:${(Math.max(0, c.total) / top * 100).toFixed(1)}%;background:${JT_COL(c)}"></u></i><b>${eur(c.total)}</b></div>`).join('') || '<div class="empty">No transactions</div>'}</div>
-      <div class="card"><p class="muted tiny">Total paid in by each</p>${both > 0 ? `<div class="jt-p"><i style="flex:${Math.max(0, d.me)}"></i><i style="flex:${Math.max(0, d.other)}"></i></div>` : ''}<div class="jt-2"><span class="muted tiny">Me<b>${eur(d.me)}</b></span><span class="muted tiny">Partner<b>${eur(d.other)}</b></span></div></div>
-      ${d.left == null ? '' : `<div class="card jt-2 jt-e"><span class="muted tiny">Left on the account</span><b>${eur(d.left)}</b></div>`}
       <div class="card"><details class="nw-f"><summary><b>Deposits</b><span class="muted tiny">${d.deposits.length}</span></summary><div class="scroll-box"><table><thead><tr><th>Date</th><th>Who</th><th class="r">Deposit</th></tr></thead><tbody>${d.deposits.map(j => `<tr><td>${fdate(j.date)}</td><td>${j.person === 'me' ? 'Me' : 'Partner'}</td><td class="r">${eur(j.amount, 2)}</td></tr>`).join('')}</tbody></table></div></details></div>
-    </div>`;
-  view.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { jointSel = d.months[at + +b.dataset.j]; render(); });
+    </div></div>`;
+  heroBg(); view.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { jointSel = d.months[at + +b.dataset.j]; render(); });
   const btn = $('#jt-share'); btn.disabled = true; await document.fonts?.ready;
   const blob = await new Promise(r => jointPicture(d).toBlob(r, 'image/png')); if (!btn.isConnected || !blob) return; // ready before the tap: Safari only shares straight from a tap
   const file = new File([blob], `joint-account-${d.month}.png`, { type: 'image/png' }); btn.disabled = false;
