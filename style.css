@@ -1703,8 +1703,9 @@ tr[data-dep] { cursor: pointer; } tr[data-dep] td { padding-top: 11px; padding-b
 
 /* ============================================================ mix: a colour at the top of each tab, neutral glass cards, white figures */
 body { --top: #143b6c; } body[data-p^="budget"] { --top: #12645f; } body[data-p^="wealth"] { --top: #4a3f94; }
-body::before { background: linear-gradient(180deg, var(--top) 64px, color-mix(in srgb, var(--top) 55%, #060b14) 230px, #060b14 520px); }
-.topbar { background: var(--top) !important; border-bottom-color: transparent !important; }
+/* the colour belongs to the top of the page: it leaves with it when scrolling, and the bar darkens along (--tp, set in app.js) */
+body::before { --sa: env(safe-area-inset-top, 0px); position: absolute; inset: 0 0 auto; height: calc(520px + var(--sa)); background: linear-gradient(180deg, var(--top) calc(64px + var(--sa)), color-mix(in srgb, var(--top) 55%, #060b14) calc(230px + var(--sa)), #060b14); }
+.topbar { background: color-mix(in srgb, var(--top) var(--tp, 100%), #060b14) !important; border-bottom-color: transparent !important; }
 #sidenav { border-top-color: rgba(255,255,255,.07) !important; } @media (max-width: 760px) { #sidenav { background: rgba(10,15,24,.9) !important; } }
 .card, .frame { box-shadow: none; } .t3 > * + * { border-left-color: rgba(255,255,255,.08) !important; }
 .scene .k0, .night .k0, .deep .k0 { stop-color: #060b14; }

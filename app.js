@@ -1317,6 +1317,9 @@ function stick() {
   const lab = (el.closest('.sc-t')?.querySelector('span') || el.parentElement.querySelector('small, span') || el.previousElementSibling)?.textContent.replace(/[‹›]/g, '').trim() || '', html = `<small>${esc(lab)}</small> ${el.innerHTML}`; if (t.dataset.h !== html || !t.querySelector('small')) { t.innerHTML = html; t.dataset.h = html; }
 }
 addEventListener('scroll', stick, { passive: true });
+// the bar loses the colour of the tab as the top of the page goes away
+let barP = 100;
+addEventListener('scroll', () => { const p = Math.round(100 * (1 - Math.min(1, Math.max(0, scrollY) / 260))); if (p !== barP) $('.topbar').style.setProperty('--tp', `${barP = p}%`); }, { passive: true });
 // hold a figure: the same one a month earlier. data-cmp = { t: title, n: [label, value], w: [label, value], bad: more is worse } or { cat }
 const cmp = o => ` data-cmp="${esc(JSON.stringify(o))}"`;
 let hold = 0, held = false, holdAt = null;
