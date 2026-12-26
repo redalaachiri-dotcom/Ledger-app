@@ -1345,7 +1345,7 @@ function stick() {
   if (!PHONE.matches) return; const el = [...view.querySelectorAll('.hero .big, #scene .big, #hero .big, .ret-t .big, .cl-l b')].find(e => e.offsetParent), t = $('#brand-t'), on = !!el && el.getBoundingClientRect().bottom < 62;
   if (!on && !stuck) return; stuck = on;
   if (!on) { t.textContent = SITE[place.split(' ')[0]][0]; return; }
-  const lab = (el.closest('.sc-t')?.querySelector('span') || el.parentElement.querySelector('small, span') || el.previousElementSibling)?.textContent.replace(/[‹›]/g, '').trim() || '', html = `<small>${esc(lab)}</small> ${el.innerHTML}`; if (t.dataset.h !== html || !t.querySelector('small')) { t.innerHTML = html; t.dataset.h = html; }
+  const from = (el.closest('.sc-t')?.querySelector('span') || el.parentElement.querySelector('small, span') || el.previousElementSibling), lab = (from ? [...from.childNodes].filter(n => n.nodeName !== 'U').map(n => n.textContent).join('') : '').replace(/[‹›]/g, '').trim(), html = `<small>${esc(lab)}</small> ${el.innerHTML}`; if (t.dataset.h !== html || !t.querySelector('small')) { t.innerHTML = html; t.dataset.h = html; }
 }
 addEventListener('scroll', stick, { passive: true });
 // the bar loses the colour of the tab as the top of the page goes away
@@ -1680,7 +1680,7 @@ routes.journalDaily = async function journalDaily() {
   const [days, trades] = await Promise.all([api('journal/day?limit=5000'), api('trades?limit=300')]);
   if (current !== 'journalDaily') return;
   view.innerHTML = '<div class="split"><div class="main">' + journalHead() + `
-    ${(() => { const m = today().slice(0, 7), l = days.filter(d => d.key.startsWith(m) && d.trades > 0), w = l.filter(d => d.pl > 0).length; return say(l.length ? `<b>${w} of ${l.length}</b> days climbed in ${MONTHS[+m.slice(5) - 1]}.` : '', 'id="say-j"'); })()}
+    ${(() => { const m = today().slice(0, 7), l = days.filter(d => d.key.startsWith(m) && d.trades > 0), w = l.filter(d => d.pl > 0).length; return say(l.length ? `<b>${w} of ${l.length}</b> days closed with a gain in ${MONTHS[+m.slice(5) - 1]}.` : '', 'id="say-j"'); })()}
     <section id="cal"></section>
     <section class="j-dots" id="j-dots"></section>
     <div class="grid g2">
@@ -2029,7 +2029,7 @@ async function journalPeriod(period) {
   let chartRows = (isWeek ? weekRows(rows, weekRange) : rows.slice(0, P.chartN)).reverse();
   const cloth = ov ? realMonths(ov) : []; clothBack = Math.max(0, Math.min(clothBack, cloth.length - 4));
   const goodN = recent.filter(r => r.pl > 0).length;
-  view.innerHTML = journalHead() + say(recent.length ? `<b>${goodN} of the last ${recent.length}</b> ${P.unit}s went up.` : '') + `${cloth.length ? `<div class="card cl-card"><div class="cl-h"><h2>Trades, month by month</h2>${cloth.length > 4 ? '<div><button class="icon" data-cl="1" aria-label="Earlier months">‹</button><button class="icon" data-cl="-1" aria-label="Later months">›</button></div>' : ''}</div><div id="cloth" class="cl-b"></div></div>` : ''}
+  view.innerHTML = journalHead() + say(recent.length ? `<b>${goodN} of the last ${recent.length}</b> ${P.unit}s closed with a gain.` : '') + `${cloth.length ? `<div class="card cl-card"><div class="cl-h"><h2>Trades, month by month</h2>${cloth.length > 4 ? '<div><button class="icon" data-cl="1" aria-label="Earlier months">‹</button><button class="icon" data-cl="-1" aria-label="Later months">›</button></div>' : ''}</div><div id="cloth" class="cl-b"></div></div>` : ''}
     <div class="strip">
       <div title="${period === 'year' ? 'All years traded' : `Last ${recent.length} ${P.unit}s traded`}"><div class="label">Average</div><div class="value">${signed(avg)}</div><div class="foot">${pct(winShare, 0)} positive${period === 'year' ? '' : `, last ${recent.length} ${P.unit}s`}</div></div>
       <div><div class="label">Best</div><div class="value">${signed(best?.pl)}</div><div class="foot">${best ? `${P.name(best)}, since ${traded.at(-1).key.slice(0, 4)}` : ''}</div></div>
@@ -3057,7 +3057,9 @@ function threadFace(cv, W, H, n, dark) {
     for (const dir of [0, Math.PI]) { let x = x0, y = y0, a = R() * 7 + dir, w = (R() - 0.5) * 7, dw = (R() - 0.5) * 0.5; const len = 26 + R() * 34;
       for (let j = 0; j < len; j++) { const nx = x + Math.cos(a) * S, ny = y + Math.sin(a) * S, p = P[k][Math.min(8, Math.floor(light(x, y) ** 1.5 * (1 - 0.35 * j / len) * fade(k, x) * 9))];
         p.moveTo(X(x), Y(y)); p.lineTo(X(nx), Y(ny)); x = nx; y = ny; a += w * S; w += dw; if (Math.abs(w) > 7) dw = -dw; } } });
-  for (const k of [1, 0]) P[k].forEach((p, l) => { c.lineWidth = 0.65; c.strokeStyle = k ? `rgba(183,146,61,${0.02 + l * 0.05})` : `rgba(247,243,234,${0.04 + l * 0.085})`; c.stroke(p); });
+  const todo = [1, 0].flatMap(k => P[k].map((p, l) => [k, l, p])); cv.style.opacity = 0; cv.style.transition = 'opacity .4s'; // one shade per image: painting all the threads at once would freeze the page
+  const next = () => { if (!cv.isConnected || cv.job !== todo) return; const [k, l, p] = todo.shift(); c.lineWidth = 0.65; c.strokeStyle = k ? `rgba(183,146,61,${0.02 + l * 0.05})` : `rgba(247,243,234,${0.04 + l * 0.085})`; c.stroke(p); if (todo.length) requestAnimationFrame(next); else cv.style.opacity = 1; };
+  cv.job = todo; requestAnimationFrame(next);
 }
 const lightCard = (l, s) => { // how long the trades in the shadow took: whole months, or days under a month
   const span = from => { const a = from.split('-').map(Number), b = today().split('-').map(Number), m = (b[0] - a[0]) * 12 + b[1] - a[1] - (b[2] < a[2] ? 1 : 0), n = m >= 1 ? m : Math.max(1, Math.round((Date.parse(today()) - Date.parse(from)) / 864e5) + 1); return `${n} ${m >= 1 ? 'month' : 'day'}${n === 1 ? '' : 's'}`; };
@@ -3085,20 +3087,23 @@ function hoursChart(el, l) {
   const rad = Array.from({ length: n + out }, (_, i) => Float64Array.from({ length: A }, (_, a) => 7 + i * 0.5 + rings[Math.min(i, n - 1)][a] * k + (i < n ? 0 : (i - n + 1) * (more + sum[a] / n * 2.6 * k))));
   const dir = Array.from({ length: A }, (_, a) => [Math.sin(a / A * 2 * Math.PI), -Math.cos(a / A * 2 * Math.PI)]), at = (i, a) => { const r = i < 0 ? 3 : rad[i][a]; return [cx + dir[a][0] * r, cy + dir[a][1] * r]; };
   const R = Math.min(3, devicePixelRatio || 1), cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = W * R; cv.height = H * R; cv.style.height = H + 'px'; g.scale(R, R); g.fillStyle = '#0b0a09'; g.fillRect(0, 0, W, H);
-  for (const line of [false, true]) for (let i = n + out - 1; i >= 0; i--) for (let a = 0; a < A; a++) {
+  const ring = (i, line) => { for (let a = 0; a < A; a++) {
     const b = (a + 1) % A, [x1, y1] = at(i, a), [x2, y2] = at(i, b); if (Math.max(x1, x2) < -20 || Math.min(x1, x2) > W + 20 || Math.max(y1, y2) < -20 || Math.min(y1, y2) > H + 20) continue;
     const gap = rad[i][a] - (i ? rad[i - 1][a] : 3), dx = x2 - x1, dy = y2 - y1, lit = (dy * -0.55 + dx * 0.83) / (Math.hypot(dx, dy) || 1) * 0.5 + 0.5, far = i < n ? 1 : Math.max(0, 0.5 * (1 - (i - n) / out));
     g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2);
     if (line) { g.strokeStyle = `rgba(246,226,192,${((0.3 + 0.7 * lit ** 1.3) * far).toFixed(3)})`; g.lineWidth = Math.min(1.25, 0.35 + gap * 0.24); g.stroke(); continue; }
     const [x3, y3] = at(i - 1, b), [x4, y4] = at(i - 1, a), m = (0.12 + 0.88 * Math.max(0, Math.min(1, (gap - 1.3) / 2.6))) * (0.4 + 0.6 * lit) * far;
     g.lineTo(x3, y3); g.lineTo(x4, y4); g.closePath(); g.fillStyle = g.strokeStyle = `rgb(${8 + (150 + 60 * lit) * m | 0},${7 + (112 + 52 * lit) * m | 0},${5 + (52 + 40 * lit) * m | 0})`; g.lineWidth = 0.5; g.fill(); g.stroke();
-  }
+  } };
   const fade = (y0, y1, stops) => { const q = g.createLinearGradient(0, y0, 0, y1); stops.forEach(([p, a]) => q.addColorStop(p, `rgba(14,13,11,${a})`)); g.fillStyle = q; g.fillRect(0, y0, W, y1 - y0); };
-  fade(0, 80, [[0, 0.95], [1, 0]]); fade(H - 110, H, [[0, 0], [0.6, 0.92], [1, 0.97]]);
+  const all = n + out; let job = 0; cv.style.opacity = 0; cv.style.transition = 'opacity .5s'; // drawn in small slices once it comes near the screen, so that the page never stops
+  const slice = () => { if (!cv.isConnected) return; const t0 = performance.now(); while (job < all * 2 && performance.now() - t0 < 5) { ring(all - 1 - job % all, job >= all); job++; } if (job < all * 2) return requestAnimationFrame(slice);
+    fade(0, 80, [[0, 0.95], [1, 0]]); fade(H - 110, H, [[0, 0], [0.6, 0.92], [1, 0.97]]); cv.style.opacity = 1; };
+  const near = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) { near.disconnect(); requestAnimationFrame(slice); } }, { rootMargin: '700px' });
   const SPAN = 8, count = h => { let c = 0; for (let j = 0; j < SPAN; j++) c += by[(h + j) % 24].n; return c; }, from = by.reduce((m, _, h) => count(h) > count(m) ? h : m, 0), best = by.reduce((m, x, h) => x.net > by[m].net ? h : m, 0);
   el.innerHTML = [0, 3, 6, 9, 12, 15, 18, 21].map(h => { const a = h * 12, r = Math.max(46, rad[n - 1][a] + 17); return `<span class="hr-n" style="left:${lim(cx + dir[a][0] * r, 20, W - 20).toFixed(1)}px;top:${(cy + dir[a][1] * r).toFixed(1)}px">${h}h</span>`; }).join('')
     + `<div class="hr-f"><div><b>${pct(count(from) / l.length, 0)}</b><small>of trades, ${from}h to ${(from + SPAN) % 24}h</small></div><div><b>${signed(by[best].net)}</b><small>best hour, ${best}h</small></div></div><i hidden></i><div class="cl-hit"></div>`;
-  cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Closed trades by hour: ' + by.map((x, h) => `${h}h ${x.n}`).join(', ')); el.prepend(cv);
+  cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Closed trades by hour: ' + by.map((x, h) => `${h}h ${x.n}`).join(', ')); el.prepend(cv); near.observe(el);
   const hit = el.querySelector('.cl-hit'), dot = el.querySelector('i');
   hit.onmousemove = hit.onclick = e => {
     const b = hit.getBoundingClientRect(), h = Math.floor((Math.atan2(e.clientX - b.left - cx, cy - (e.clientY - b.top)) / (2 * Math.PI) + 1) % 1 * 24), x = by[h], [px, py] = at(n - 1, h * 12 + 6);
@@ -3349,9 +3354,9 @@ loadStatus();
 render();
 
 // ============================================================ search: pages, figures and transactions from one field
-const FIND = [['Net worth', 'wealth/overview', 'wealth total patrimoine'], ['Live equity', 'trading/now', 'trading account money real-time'], ['Total profit', 'trading/performance/results', 'gain capital realised closed'], ['Risk and stress test', 'trading/now', 'margin unrealised open loss buffer'], ['Open positions', 'trading/positions/open', 'overnight'], ['What if', 'trading/positions/scenario', 'scenario calculator stress'], ['Market prices', 'trading/markets/prices', 'grid levels chart nasdaq oil dax'], ['Market hours', 'trading/markets/hours', 'open close session'], ['Economic calendar', 'trading/markets/outlook', 'news events strategy outlook'],
+const FIND = [['Net worth', 'wealth/overview', 'wealth total patrimoine climb over time'], ['Live equity', 'trading/now', 'trading account money real-time'], ['Total profit', 'trading/performance/results', 'gain capital realised closed'], ['Risk and stress test', 'trading/now', 'safety rope storm margin unrealised open loss buffer'], ['Open positions', 'trading/positions/open', 'still climbing overnight'], ['What if', 'trading/positions/scenario', 'scenario calculator stress change the weather'], ['Market prices', 'trading/markets/prices', 'the weather grid levels chart nasdaq oil dax'], ['Market hours', 'trading/markets/hours', 'open close session'], ['Economic calendar', 'trading/markets/outlook', 'news events strategy outlook'],
   ['Results calendar', 'trading/journal/daily', 'journal days trades'], ['Weekly results', 'trading/journal/weekly', 'journal'], ['Monthly results', 'trading/journal/monthly', 'journal fabric'], ['Yearly results', 'trading/journal/annually', 'journal annual'], ['Return', 'trading/performance/return', 'performance percent'], ['Habits', 'trading/performance/habits', 'hours weekday instrument best day'], ['Drop from the peak', 'trading/performance/risk', 'drawdown peak risk'],
-  ['Budget of the month', 'budget/month', 'left spending pace plan'], ['Budget of the year', 'budget/year', 'targets travel'], ['Transactions', 'budget/transactions', 'expenses list'], ['Joint account', 'budget/joint', 'couple shared'], ['Debts', 'wealth/debts', 'loans credit repay amex'], ['Milestones', 'wealth/goals', 'goals badges'], ['Financial health', 'wealth/goals', 'score'], ['Savings goals', 'wealth/goals', 'saving'], ['Accounts', 'wealth/overview', 'balances bank cash']];
+  ['Budget of the month', 'budget/month', 'left spending your pace plan'], ['Budget of the year', 'budget/year', 'spending targets year path travel'], ['Transactions', 'budget/transactions', 'expenses list'], ['Joint account', 'budget/joint', 'couple shared'], ['Debts', 'wealth/debts', 'loans credit repay amex'], ['Summits', 'wealth/goals', 'milestones goals badges'], ['Fit for the climb', 'wealth/goals', 'financial health score'], ['Savings goals', 'wealth/goals', 'saving'], ['Accounts', 'wealth/overview', 'balances bank cash movements footprints']];
 function closeFind() { const el = document.getElementById('find-w'); if (el && !el.hidden) { el.hidden = true; document.body.classList.remove('drawer-open'); } }
 async function openFind() {
   let el = document.getElementById('find-w'); if (!el) { el = document.createElement('div'); el.id = 'find-w'; document.body.append(el); }
