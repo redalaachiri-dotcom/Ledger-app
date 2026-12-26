@@ -698,9 +698,9 @@ function netWorthDaily() {
 }
 // A closed month is always worth what it was on its last day: an Excel line written before the end of the month,
 // or a month whose last day was never opened, would compare with the wrong figure. Debts keep the recorded figure.
-function netWorthHistory() {
+function netWorthHistory(daily = netWorthDaily()) {
   const now = localDate().slice(0, 7), out = new Map(recordedMonths().map(h => [h.month, h]));
-  for (const r of netWorthDaily()) { const m = r.date.slice(0, 7); if (m < now && r.date === `${m}-${daysIn(m)}`) out.set(m, { month: m, trading: r.trading, savings: r.savings, cash: r.cash, debt: out.get(m)?.debt ?? r.debt ?? 0, total: round(r.trading + r.savings + r.cash) }); }
+  for (const r of daily) { const m = r.date.slice(0, 7); if (m < now && r.date === `${m}-${daysIn(m)}`) out.set(m, { month: m, trading: r.trading, savings: r.savings, cash: r.cash, debt: out.get(m)?.debt ?? r.debt ?? 0, total: round(r.trading + r.savings + r.cash) }); }
   return [...out.values()].sort((a, b) => a.month.localeCompare(b.month));
 }
 // what moved between two dates (Net worth, click on a day or a month): budget entries at your share, trading account moves
@@ -724,17 +724,17 @@ function saveGoals(b) {
   run("INSERT INTO settings(key, value) VALUES ('goals', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", JSON.stringify({ savings, loans }));
   return goals();
 }
-// the pay (work income, meal vouchers) received from the 24th to the end of calendar month m: it is for the month after
-// From Dec 2026 on: the months closed before keep their figures.
-const PAY_AHEAD_FROM = '2026-12', payAhead = m => m < PAY_AHEAD_FROM ? 0 : round(-total(budgetEntries(monthAfter(m)).filter(e => e.category === 'Income' && e.amount < 0 && e.date.startsWith(m) && e.date <= localDate())));
+// Month by month, cash and savings close with the budget month, on the 23rd: what comes in or goes out from the 24th on is for the month after. Trading and debts
+// go to the end of the calendar month. From Dec 2026 on: the months closed before keep their figures. null = not closed yet.
+const CLOSE_FROM = '2026-12', closeOf = (daily, m) => { const r = m < CLOSE_FROM || localDate() <= budgetEnd(m) ? null : daily.find(d => d.date === budgetEnd(m)); return r ? { cash: r.cash, savings: r.savings } : null; };
 function wealth() {
-  const { unrealised, ...now } = recordNetWorth();
+  const { unrealised, ...now } = recordNetWorth(), daily = netWorthDaily();
   const snaps = all('SELECT * FROM balance_snapshots ORDER BY date DESC, id DESC');
   const items = all('SELECT * FROM balance_items');
   const debts = all('SELECT * FROM debt_snapshots ORDER BY date DESC, id DESC');
   const ditems = all('SELECT * FROM debt_items');
   return {
-    now, unrealised, ahead: { now: payAhead(localDate().slice(0, 7)), prev: payAhead(monthBefore(localDate().slice(0, 7))) }, goals: goals(), loanPayments: loanPayments(), history: netWorthHistory().map(h => ({ ...h, ahead: payAhead(h.month) })), live: liveBalances(), amex: amexBills(),
+    now, unrealised, close: closeOf(daily, localDate().slice(0, 7)), goals: goals(), loanPayments: loanPayments(), history: netWorthHistory(daily).map(h => ({ ...h, close: closeOf(daily, h.month) })), live: liveBalances(), amex: amexBills(),
     savingsMoves: all("SELECT date, amount FROM budget_entries WHERE category = 'PS' AND amount <> 0 AND date <= ? ORDER BY date DESC, id DESC LIMIT 5", localDate()),
     balances: snaps.map(s => ({ ...s, items: items.filter(i => i.snapshot_id === s.id) })),
     debts: debts.map(s => ({ ...s, items: ditems.filter(i => i.snapshot_id === s.id), total: round(ditems.filter(i => i.snapshot_id === s.id).reduce((a, i) => a + i.remaining, 0)) })),

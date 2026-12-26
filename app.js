@@ -1373,11 +1373,11 @@ async function budgetFlowAt(m) {
   const y = +m.slice(0, 4), near = m.endsWith('-01') ? y - 1 : m.endsWith('-12') && `${y + 1}-01` <= budgetNow() ? y + 1 : 0, [fl, x] = await Promise.all([api('budget/flow/' + y), near ? api('budget/flow/' + near) : null]);
   return x ? { ...fl, months: [...fl.months, ...x.months].sort((a, b) => a.month.localeCompare(b.month)) } : fl;
 }
+const closed = (x, c) => x && x.total != null && c ? { ...x, ...c, total: x.trading + c.cash + c.savings } : x; // a month with its cash and savings of the 23rd
 routes.home = async function home() {
   const [w, o, fl] = await Promise.all([api('wealth'), api('overview'), budgetFlowAt(budgetNow())]); if (current !== 'home') return;
-  // the pay received from the 24th on belongs to the next month, as in Budget: taken out of both ends, each month has one pay. Wealth keeps the real amounts.
-  const own = (x, pay) => x && x.total != null ? { ...x, cash: x.cash - pay, total: x.total - pay } : x;
-  const now = own(w.now, w.ahead.now), k = o.kpi, f = fl.months.find(m => m.month === budgetNow()), T = debtTotals(w), prev = own(w.history.at(-1), w.ahead.prev), next = milestones(w, T).filter(b => !b.on).sort((a, b) => b.p - a.p)[0];
+  // cash and savings close on the 23rd, as in Budget (server.js, closeOf); trading goes to the end of the month
+  const now = closed(w.now, w.close), k = o.kpi, f = fl.months.find(m => m.month === budgetNow()), T = debtTotals(w), prev = closed(w.history.at(-1), w.history.at(-1)?.close), next = milestones(w, T).filter(b => !b.on).sort((a, b) => b.p - a.p)[0];
   const tile = f => `<a href="#/${f.to}"${f.cmp || ''}><small>${f.name}</small><b class="${cls0(f.small)}">${f.small[0] || '–'}</b></a>`; // only what changed: the amounts are on their own pages, or by a long press
   const pm = fl.months.find(m => m.month === addMonths(budgetNow(), -1)), lab = [MON[+today().slice(5, 7) - 1], prev && MON[+prev.month.slice(5) - 1]];
   const vs = (t, a, b, bad) => b == null ? '' : cmp({ t, n: [lab[0], a], w: [lab[1], b], bad }), bLab = [budgetNow(), addMonths(budgetNow(), -1)].map(m => MON[+m.slice(5) - 1]); // the budget has its own month
@@ -2464,8 +2464,8 @@ routes.patrimoine = async function patrimoine() {
   const [w, moves, byr] = await Promise.all([api('wealth'), api('movements?limit=1000'), Promise.all([1, 0].map(n => api('budget/year/' + (+budgetNow().slice(0, 4) - n)).catch(() => null))).then(l => ({ months: l.flatMap(y => y?.months || []).filter(m => m.month >= addMonths(budgetNow(), -12)) }))]); // the last 12 budget months
   if (current !== 'patrimoine') return;
   const { now, live } = w, month = today().slice(0, 7), past = w.history, prev = past.at(-1), hist = [...past, { month, ...now }];
-  // month by month, a pay received from the 24th on belongs to the next month, which then starts at once: the last point is always the real figure of today
-  const less = (h, pay) => pay ? { ...h, cash: h.cash - pay, total: h.total - pay } : h, curve = [...past.map(h => less(h, h.ahead)), less({ month, ...now }, w.ahead.now), ...(w.ahead.now ? [{ month: addMonths(month, 1), ...now }] : [])], lastM = curve.at(-1).month, from = curve[past.length - 1], mine = curve[past.length];
+  // month by month, cash and savings close on the 23rd and the next month starts at once: the last point is always the real figure of today
+  const curve = [...past.map(h => closed(h, h.close)), closed({ month, ...now }, w.close), ...(w.close ? [{ month: addMonths(month, 1), ...now }] : [])], lastM = curve.at(-1).month, from = curve[past.length - 1], mine = curve[past.length];
   const lastBal = w.balances[0], own = now.trading + now.savings + now.cash;
   const bank = a => { const b = BANKS.find(([re]) => re.test(a)); return b ? { cls: b[1], name: b[2] } : { cls: 'other', name: a }; };
   const cardPos = i => (CARDS.indexOf(i.account) + 1) || 99, cards = (live?.items || []).slice().sort((a, b) => cardPos(a) - cardPos(b) || a.account.localeCompare(b.account));
@@ -2648,10 +2648,10 @@ routes.patrimoine = async function patrimoine() {
     const r = rows[i], p = i ? rows[i - 1] : before, out = $('#nw-day'); if (!out) return;
     const from = day ? r.date : r.date.slice(0, 7) + '-01', when = day ? fdate(r.date) : fmonth(r.date.slice(0, 7));
     out.hidden = false; out.innerHTML = `<div class="nd-h"><b>${when}</b></div><div class="empty">Loading…</div>`;
-    const M = r.date.slice(0, 7), late = !day && M > '2026-12', start = late ? `${addMonths(M, -1)}-24` : from; // the pays of the end of the month before
+    const M = r.date.slice(0, 7), late = !day && M > '2026-12', start = late ? `${addMonths(M, -1)}-24` : from; // the budget month
     let mv; try { mv = await api(`wealth/moves?from=${start}&to=${r.date > today() ? today() : r.date}`); } catch (e) { out.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
     if (out.hidden) return;
-    if (!day && M >= '2026-12') { const of = e => e.category === 'Income' && e.mine < 0 ? budgetMonthOf(e.date) : e.date.slice(0, 7); mv = { trades: mv.trades.filter(t => t.date.slice(0, 7) === M), entries: mv.entries.filter(e => of(e) === M) }; }
+    if (!day && M >= '2026-12') { mv = { trades: mv.trades.filter(t => t.date.slice(0, 7) === M), entries: mv.entries.filter(e => budgetMonthOf(e.date) === M) }; }
     const d = key => p && r[key] != null && p[key] != null ? r[key] - p[key] : null, net = mv.trades.reduce((a, t) => a + t.dep - t.cw - t.pw, 0), pl = d('trading') != null ? d('trading') - net : null;
     const parts = ['trading', 'savings', 'cash', 'debt'].map(key => [key, d(key)]).filter(([, v]) => v != null && Math.abs(v) >= 1);
     const list = [...mv.trades.flatMap(t => [['Deposit to trading', t.dep], ['Capital withdrawn', -t.cw], ['Profit withdrawn', -t.pw]].filter(([, v]) => v).map(([n, v]) => ({ date: t.date, name: n, sub: 'Trading account', v }))),
