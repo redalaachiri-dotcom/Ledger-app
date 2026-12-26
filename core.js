@@ -744,7 +744,10 @@ function jointMonth(month) {
   const list = [...cats].map(([category, total]) => ({ category, group: groupOf(category), total: round(total) })).sort((a, b) => b.total - a.total);
   const deposits = all('SELECT date, person, amount FROM joint_deposits WHERE date <= ? ORDER BY date DESC, id DESC', end), paid = p => round(deposits.filter(d => p === 'me' ? d.person === 'me' : d.person !== 'me').reduce((a, d) => a + d.amount, 0));
   const live = month === now ? liveBalances()?.items.filter(i => i.joint) : null; // the balance is only known today
-  return { month, months, cats: list, total: round(list.reduce((a, c) => a + c.total, 0)), me: paid('me'), other: paid('other'), left: live?.length ? round(live.reduce((a, i) => a + i.amount, 0)) : null, deposits };
+  // the income of month M: the deposits from the 24th of M-1 to the 23rd of M; what comes after counts for the next month
+  const from = `${monthBefore(month)}-24`, to = `${month}-23`, sum = l => round(l.reduce((a, d) => a + d.amount, 0)), inM = deposits.filter(d => d.date >= from && d.date <= to), mine = sum(inM.filter(d => d.person === 'me'));
+  const income = { from, to, total: sum(inM), me: mine, other: round(sum(inM) - mine), next: month === now ? sum(deposits.filter(d => d.date > to)) : 0 };
+  return { month, months, cats: list, total: round(list.reduce((a, c) => a + c.total, 0)), me: paid('me'), other: paid('other'), left: live?.length ? round(live.reduce((a, i) => a + i.amount, 0)) : null, income, deposits };
 }
 
 // Mouvements d'argent : dépôts / retraits du compte de trading, versements sur le compte joint, dépôts de tiers
