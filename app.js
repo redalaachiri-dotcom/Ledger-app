@@ -3256,14 +3256,15 @@ routes.joint = async function joint() {
   view.innerHTML = `
     <h1 class="sr">Joint account</h1><div class="jt-g"><div>
       ${heroHtml('duo', `<span class="stp"><button class="st" data-j="-1" aria-label="Previous month" ${at > 0 ? '' : 'disabled'}>‹</button>${jtMonth(d.month)}<button class="st" data-j="1" aria-label="Next month" ${at < d.months.length - 1 ? '' : 'disabled'}>›</button></span>`, eur(d.total), `spent together${d.cats[0] && d.total > 0 ? `, ${pct(d.cats[0].total / d.total, 0)} on ${esc(cat(d.cats[0].category)).toLowerCase()}` : ''}`)}
-      <div class="jt-s1"><div class="t3"><div><small>Deposits</small><b>${eur(d.income.total)}</b></div><div><small>Paid by me</small><b class="jt-me">${eur(d.income.me)}</b><span>${part(d.income.me)}</span></div><div><small>Paid by Partner</small><b class="jt-ot">${eur(d.income.other)}</b><span>${part(d.income.other)}</span></div></div>
+      <div class="jt-s1"><div class="t3"><div><small>Deposits</small><b>${eur(d.income.total)}</b><button type="button" id="jt-add" class="jt-a" aria-label="Add a deposit">+ Add</button></div><div><small>Paid by me</small><b class="jt-me">${eur(d.income.me)}</b><span>${part(d.income.me)}</span></div><div><small>Paid by Partner</small><b class="jt-ot">${eur(d.income.other)}</b><span>${part(d.income.other)}</span></div></div>
         ${d.income.next ? `<p class="muted tiny jt-pd">${eur(d.income.next)} already for next month</p>` : ''}
         ${both > 0 || d.left != null ? `<div class="card">${both > 0 ? `<p class="muted tiny" style="margin-top:0">All deposits since the start</p><div class="jt-p"><i style="flex:${Math.max(0, d.me)}"></i><i style="flex:${Math.max(0, d.other)}"></i></div><div class="jt-2 muted tiny"><span>Me ${eur(d.me)} · ${pct(Math.max(0, d.me) / both, 0)}</span><span>Partner ${eur(d.other)} · ${pct(Math.max(0, d.other) / both, 0)}</span></div>` : ''}${d.left == null ? '' : `<div class="jt-2 jt-lf"><span>Left on the account</span><b>${eur(d.left)}</b></div>`}</div>` : ''}</div></div><div>
       <div class="card jt-c"><div class="card-head"><h2>Where the money went</h2><button id="jt-share" class="jt-s">Share</button></div>
         ${d.cats.map(c => `<div class="jt-r" title="${esc(cat(c.category))}: ${eur(c.total, 2)}"><span>${esc(cat(c.category))}</span><i><u style="width:${(Math.max(0, c.total) / top * 100).toFixed(1)}%;background:${JT_COL(c)}"></u></i><b>${eur(c.total)}</b></div>`).join('') || '<div class="empty">No transactions</div>'}</div>
-      <div class="card"><details class="nw-f"><summary><b>Deposits</b><span class="muted tiny">${paidIn.length}</span></summary><div class="scroll-box"><table><thead><tr><th>Date</th><th>Who</th><th class="r">Deposit</th></tr></thead><tbody>${paidIn.map(j => `<tr><td>${fdate(j.date)}</td><td>${j.person === 'me' ? 'Me' : 'Partner'}</td><td class="r">${eur(j.amount, 2)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No deposits this month</td></tr>'}</tbody></table></div></details></div>
+      <div class="card"><details class="nw-f"><summary><b>Deposits</b><span class="muted tiny">${paidIn.length}</span></summary><div class="scroll-box"><table><thead><tr><th>Date</th><th>Who</th><th class="r">Deposit</th></tr></thead><tbody>${paidIn.map((j, i) => `<tr data-dep="${i}" tabindex="0" title="Change or delete"><td>${fdate(j.date)}</td><td>${j.person === 'me' ? 'Me' : 'Partner'}</td><td class="r">${eur(j.amount, 2)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No deposits this month</td></tr>'}</tbody></table></div></details></div>
     </div></div>`;
   heroBg(); view.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { jointSel = d.months[at + +b.dataset.j]; render(); });
+  $('#jt-add').onclick = () => depositForm(); view.querySelectorAll('[data-dep]').forEach(r => { r.onclick = () => depositForm(paidIn[+r.dataset.dep]); r.onkeydown = e => { if (e.key === 'Enter') r.onclick(); }; });
   const btn = $('#jt-share'); btn.disabled = true; await document.fonts?.ready;
   const blob = await new Promise(r => jointPicture(d).toBlob(r, 'image/png')); if (!btn.isConnected || !blob) return; // ready before the tap: Safari only shares straight from a tap
   const file = new File([blob], `joint-account-${d.month}.png`, { type: 'image/png' }); btn.disabled = false;
@@ -3272,6 +3273,18 @@ routes.joint = async function joint() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('Picture saved');
   };
 };
+// who, how much, when: the deposit is only noted, the balances of the accounts are updated in Wealth. j = the deposit to change
+function depositForm(j) {
+  const box = openPanel(`<div class="ed"><div class="drawer-head"><div><div class="eyebrow">Joint account</div><h2>${j ? 'Change the deposit' : 'Add a deposit'}</h2></div><button class="icon close" title="Close" aria-label="Close" onclick="closePanel()">✕</button></div>
+    <form class="form" id="jd-f"><label class="field">Who<select name="person"><option value="me">Me</option><option value="other" ${j && j.person !== 'me' ? 'selected' : ''}>Partner</option></select></label><label class="field">Amount (€)<input name="amount" inputmode="decimal" required autocomplete="off" value="${j ? j.amount : ''}"></label><label class="field">Date<input type="date" name="date" value="${j ? j.date : today()}" max="${today()}" required></label><button>${j ? 'Save' : 'Add'}</button>${j ? '<button type="button" class="ghost" id="jd-del">Delete</button>' : ''}</form>
+    <p class="muted tiny">Then update the balances in Wealth.</p></div>`), f = box.querySelector('form'), all = f.querySelectorAll('button'); if (!j) f.amount.focus();
+  const change = (from, to) => api('joint/deposits/change', { method: 'POST', body: { from, to } }), add = b => api('joint/deposits', { method: 'POST', body: b });
+  const go = async (msg, act) => { all.forEach(b => { b.disabled = true; }); try { const undo = await act(); closePanel(); await refreshAll(); toast(msg, undo); } catch (err) { all.forEach(b => { b.disabled = false; }); toast(err.message); } };
+  const was = j && { date: j.date, person: j.person, amount: j.amount };
+  f.onsubmit = e => { e.preventDefault(); const amount = Number(clean(f.amount.value)), b = { date: f.date.value, person: f.person.value, amount }; if (!amount) return toast('Invalid amount');
+    if (j) go('Deposit changed', async () => { await change(was, b); return () => change(b, was); }); else go('Deposit added', async () => undoAdd('joint/deposits', (await add(b)).id)); };
+  if (j) $('#jd-del').onclick = () => go('Deposit deleted', async () => { await change(was, null); return () => add(was); });
+}
 function jointPicture(d) {
   const was = quiet; quiet = false; try { return jointDraw(d); } finally { quiet = was; } // a picture to send always has its amounts
 }

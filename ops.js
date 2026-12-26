@@ -4,11 +4,12 @@
 'use strict';
 (function (root) {
   const CLOSE = /^\/api\/positions\/(\d+)\/close$/;
+  const DEPOSIT = /^\/api\/joint\/deposits\/change$/; // found by its date, person and amount
   const GOALS = /^\/api\/goals$/;
-  const ALLOWED = [['POST', /^\/api\/trades$/, 'trades'], ['POST', /^\/api\/budget$/, 'budget_entries'], ['POST', /^\/api\/balances$/, 'balance_snapshots'], ['POST', /^\/api\/debts$/, 'debt_snapshots'], ['POST', /^\/api\/positions$/, 'positions'], ['POST', CLOSE, null], ['PUT', GOALS, null], ['PUT', /^\/api\/day-inputs\/\d{4}-\d{2}-\d{2}$/, null]];
-  const ROUTE = { trades: '/api/trades/', budget_entries: '/api/budget/', positions: '/api/positions/' }, DAY = ['deposit', 'capital_withdrawal', 'profit_withdrawal', 'unrealised_loss', 'note'];
+  const ALLOWED = [['POST', /^\/api\/trades$/, 'trades'], ['POST', /^\/api\/budget$/, 'budget_entries'], ['POST', /^\/api\/balances$/, 'balance_snapshots'], ['POST', /^\/api\/debts$/, 'debt_snapshots'], ['POST', /^\/api\/positions$/, 'positions'], ['POST', /^\/api\/joint\/deposits$/, 'joint_deposits'], ['POST', DEPOSIT, null], ['POST', CLOSE, null], ['PUT', GOALS, null], ['PUT', /^\/api\/day-inputs\/\d{4}-\d{2}-\d{2}$/, null]];
+  const ROUTE = { trades: '/api/trades/', budget_entries: '/api/budget/', positions: '/api/positions/', joint_deposits: '/api/joint/deposits/' }, DAY = ['deposit', 'capital_withdrawal', 'profit_withdrawal', 'unrealised_loss', 'note'];
   const rule = op => ALLOWED.find(([m, re]) => m === op.method && re.test(op.path));
-  const valid = op => !!op && op.v === 1 && /^[\w-]{8,64}$/.test(op.id) && !Number.isNaN(Date.parse(op.at)) && (op.method === 'CANCEL' ? typeof op.target === 'string' : !!rule(op) && !!op.body && typeof op.body === 'object' && (!CLOSE.test(op.path) || !!op.base) && (!GOALS.test(op.path) || (!!op.body.loans && typeof op.body.loans === 'object' && !op.body.savings)));
+  const valid = op => !!op && op.v === 1 && /^[\w-]{8,64}$/.test(op.id) && !Number.isNaN(Date.parse(op.at)) && (op.method === 'CANCEL' ? typeof op.target === 'string' : !!rule(op) && !!op.body && typeof op.body === 'object' && (!CLOSE.test(op.path) || !!op.base) && (!DEPOSIT.test(op.path) || !!op.body.from) && (!GOALS.test(op.path) || (!!op.body.loans && typeof op.body.loans === 'object' && !op.body.savings)));
   const order = (a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : 1;
   const prepare = core => core.db.exec('CREATE TABLE IF NOT EXISTS mobile_ops(op_id TEXT PRIMARY KEY, tbl TEXT, row_id INTEGER)');
   const mark = (core, id, tbl = null, row = null) => core.db.prepare('INSERT INTO mobile_ops(op_id, tbl, row_id) VALUES (?,?,?)').run(id, tbl, row);
@@ -57,13 +58,14 @@
     try {
       const table = rule(op)[2], closing = CLOSE.test(op.path), pos = closing && !typed ? positionId(core, op) : 0;
       if (pos === undefined) { core.db.exec('ROLLBACK'); return { status: 404, text: '{"error":"position not found"}' }; }
-      const plan = pos === null ? null : closing ? { body: op.body } : table === 'balance_snapshots' && !typed ? balancePlan(core, op) : { body: table === 'debt_snapshots' ? debtBody(core, op) : table ? op.body : GOALS.test(op.path) ? goalsBody(core, op) : dayBody(core, op), at: stamp(op.at) };
+      const plan = pos === null ? null : closing || DEPOSIT.test(op.path) ? { body: op.body } : table === 'balance_snapshots' && !typed ? balancePlan(core, op) : { body: table === 'debt_snapshots' ? debtBody(core, op) : table ? op.body : GOALS.test(op.path) ? goalsBody(core, op) : dayBody(core, op), at: stamp(op.at) };
       if (!plan) { mark(core, op.id); core.db.exec('COMMIT'); return { status: 200, text: '{"ok":true}' }; }
       const r = await core.call(op.method, pos ? `/api/positions/${pos}/close` : op.path, plan.body);
+      if (r.status !== 200 && !typed && DEPOSIT.test(op.path) && /deposit not found/.test(r.text)) { mark(core, op.id); core.db.exec('COMMIT'); return { status: 200, text: '{"ok":true}' }; } // already changed or removed on the other side
       if (r.status !== 200) { core.db.exec('ROLLBACK'); return r; }
       const id = table ? JSON.parse(r.text).id : null;
-      if (table && table !== 'positions') core.db.prepare(`UPDATE ${table} SET created_at = ? WHERE id = ?`).run(plan.at, id);
-      if (table === 'budget_entries' || table === 'balance_snapshots') core.refreshRegul();
+      if (table && table !== 'positions' && table !== 'joint_deposits') core.db.prepare(`UPDATE ${table} SET created_at = ? WHERE id = ?`).run(plan.at, id);
+      if (['budget_entries', 'balance_snapshots', 'joint_deposits'].includes(table) || DEPOSIT.test(op.path)) core.refreshRegul();
       if (ROUTE[table]) mark(core, op.id, table, id); else mark(core, op.id); core.db.exec('COMMIT'); return r;
     } catch (e) { try { core.db.exec('ROLLBACK'); } catch {} throw e; }
   }

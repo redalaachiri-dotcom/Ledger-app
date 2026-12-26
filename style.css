@@ -1680,6 +1680,8 @@ body { --sec: #4da3ff; } body[data-p="home"] { --sec: #7fc4ff; } body[data-p="bu
 :is(.card, .frame, .split > .main > section, .split > .rail > section):not(.scene, #scene, .tv, :has(.card)):is(#mk-card, .pace-card, .orb-card, .cl-card, #pf-lt, :has(#steps, .tv-lightweight-charts, .ml-s, .mb, #curve, .lwc-nav, #bloom)) { background: linear-gradient(160deg, rgba(9,38,66,.92), rgba(4,22,42,.94) 60%, rgba(3,17,33,.95)) !important; }
 /* green is for the main figure of a page and for changes (Home, markets, pills); the other gains are white, the losses stay red */
 .pos, .in-v.pos, .t3 .pos { color: var(--ink); } :is(.sc-t, .face, .syms, .mlist, [data-p="home"]) .pos, .big.pos { color: var(--pos); } .bd-st.ok { color: var(--ink-2) !important; }
+.jt-a { position: relative; background: none !important; border: 0 !important; box-shadow: none !important; padding: 2px 0 !important; min-height: 0; font: 500 13px var(--display); color: var(--sec) !important; cursor: pointer; } .jt-a::after { content: ''; position: absolute; inset: -34px -40px -14px -14px; } /* the whole tile can be tapped */
+tr[data-dep] { cursor: pointer; } tr[data-dep] td { padding-top: 11px; padding-bottom: 11px; } tr[data-dep] td:last-child::after { content: '›'; margin-left: 8px; color: var(--ink-2); }
 
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }

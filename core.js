@@ -621,6 +621,10 @@ function alerts() {
 const total2 = (l, k) => l.reduce((a, x) => a + x[k], 0);
 // a savepoint, not BEGIN: the import of the iPhone entries already runs inside a transaction
 function tx(fn) { db.exec('SAVEPOINT tx'); try { const r = fn(); db.exec('RELEASE tx'); return r; } catch (e) { db.exec('ROLLBACK TO tx; RELEASE tx'); throw e; } }
+function readDeposit(b) {
+  const n = Number(b.amount); need(isDate(b.date) && b.date <= localDate(), 'invalid date'); need(b.person === 'me' || b.person === 'other', 'who paid?'); need(b.amount !== '' && b.amount != null && Number.isFinite(n) && n !== 0, 'invalid amount');
+  return [b.date, b.person, round(n)];
+}
 function readStatement(b) {
   const last = lastStatement();
   need(isDate(b.date) && b.date <= localDate(), 'invalid date'); need(!last || b.date >= last.date, `the date must be ${last?.date} or later`);
@@ -915,6 +919,16 @@ const routes = [
     need(b.income !== '' && Number.isFinite(income) && income > 0, 'invalid yearly income'); need(b.savings_rate !== '' && Number.isFinite(rate) && rate >= 0 && rate < 1, 'the savings rate must be between 0 and 99%');
     run('INSERT INTO budget_plans(year, income, savings_rate) VALUES (?,?,?) ON CONFLICT(year) DO UPDATE SET income = excluded.income, savings_rate = excluded.savings_rate', Number(m[1]), income, rate); return planOf(m[1]);
   }],
+  // a deposit on the joint account: only noted, the balances follow when they are updated
+  ['POST', /^\/api\/joint\/deposits$/, async req => {
+    const id = Number(run('INSERT INTO joint_deposits(date, person, amount) VALUES (?,?,?)', ...readDeposit(await body(req))).lastInsertRowid); refreshRegul(); return { id };
+  }],
+  // changes a deposit, or removes it (to = null). It is found by what it says, not by its number: the phone and the computer can number them differently
+  ['POST', /^\/api\/joint\/deposits\/change$/, async req => {
+    const { from, to } = await body(req), v = to ? readDeposit(to) : null, r = from && get('SELECT id FROM joint_deposits WHERE date = ? AND person = ? AND ABS(amount - ?) < 0.005 ORDER BY id DESC LIMIT 1', String(from.date), String(from.person), Number(from.amount)); need(r, 'deposit not found');
+    if (v) run('UPDATE joint_deposits SET date = ?, person = ?, amount = ? WHERE id = ?', ...v, r.id); else run('DELETE FROM joint_deposits WHERE id = ?', r.id); refreshRegul(); return { ok: true };
+  }],
+  ['DELETE', /^\/api\/joint\/deposits\/(\d+)$/, (_, __, m) => { need(get('SELECT id FROM joint_deposits WHERE id = ?', Number(m[1])), 'deposit not found'); run('DELETE FROM joint_deposits WHERE id = ?', Number(m[1])); refreshRegul(); return { ok: true }; }],
   ['POST', /^\/api\/balances\/preview$/, async req => { const b = readStatement(await body(req)); return cashCheck(b.date, b.items, null, b.extra); }],
   ['POST', /^\/api\/balances$/, async req => {
     const b = readStatement(await body(req));
