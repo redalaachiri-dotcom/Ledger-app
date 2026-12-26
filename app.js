@@ -300,14 +300,14 @@ function lineChart(el, { x, series, height = 300, fmt = v => eur(v), days, range
 }
 
 // Net worth over time: straight line, light under it, orange below zero; by month, one dot and one letter per month
-function wealthChart(el, { x, values, name, color, months, height = 335 }) {
+function wealthChart(el, { x, values, name, color, months, ahead, height = 335 }) { // ahead: the last point is a month not started yet, its line is dashed
   const known = values.map((v, i) => i).filter(i => values[i] != null); if (!known.length) { el.innerHTML = '<div class="empty">No data</div>'; return; }
   const max = Math.max(...known.map(i => Math.abs(values[i]))), k = v => { if (max < 2000 || quiet) return eur(v); const a = Math.round(Math.abs(v) / 100) / 10; return `${v < 0 && a ? '−' : ''}€${a}${a ? 'k' : ''}`; };
   const chart = baseChart(el, { height, fmt: k }), box = el.firstChild, up = css(color), down = css('var(--neg)'), ts = chart.timeScale(), n = x.length;
   chart.applyOptions({ grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(255,255,255,.055)' } }, rightPriceScale: { scaleMargins: { top: 0.14, bottom: 0.12 }, tickMarkDensity: 5 }, timeScale: { visible: !months, fixLeftEdge: false, fixRightEdge: false }, handleScroll: false, handleScale: false });
   const s = chart.addSeries(LWC.BaselineSeries, { baseValue: { type: 'price', price: 0 }, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerRadius: 5,
     topLineColor: up, topFillColor1: alpha(up, 0.42), topFillColor2: alpha(up, 0), bottomLineColor: down, bottomFillColor1: alpha(down, 0), bottomFillColor2: alpha(down, 0.3) });
-  s.setData(x.map((t, i) => values[i] == null ? { time: t } : { time: t, value: values[i] }));
+  s.setData(x.map((t, i) => values[i] == null ? { time: t } : { time: t, value: values[i], ...(ahead && i >= n - 2 ? { topLineColor: 'transparent', bottomLineColor: 'transparent' } : {}) }));
   if (known.some(i => values[i] < 0)) s.createPriceLine({ price: 0, color: 'rgba(255,255,255,.3)', lineWidth: 1, lineStyle: LWC.LineStyle.Solid, axisLabelVisible: false });
   const pad = months ? 0.45 : Math.max(0.5, n * 0.02), fit = () => ts.setVisibleLogicalRange({ from: -pad, to: n - 1 + pad }); fit();
   const last = known.at(-1), hi = known.reduce((a, i) => values[i] > values[a] ? i : a, known[0]), lo = known.reduce((a, i) => values[i] < values[a] ? i : a, known[0]);
@@ -319,8 +319,9 @@ function wealthChart(el, { x, values, name, color, months, height = 335 }) {
     const zero = Math.min(Y(0) ?? height, box.clientHeight - (months ? 0 : ts.height())), tone = v => v < 0 ? down : up, r = gap >= 14 ? 4 : 3, out = [], used = [];
     const px = X(last), py = Y(values[last]);
     out.push(`<line x1="${px}" x2="${px}" y1="${py}" y2="${zero}" stroke="${tone(values[last])}" stroke-opacity=".45" stroke-dasharray="2 4"/>`);
+    if (ahead && known.length > 1) { const i = known.at(-2); out.push(`<line x1="${X(i)}" y1="${Y(values[i])}" x2="${px}" y2="${py}" stroke="${up}" stroke-width="2" stroke-dasharray="5 5"/>`); }
     if (months) for (const i of known) if (i !== last) out.push(`<circle cx="${X(i)}" cy="${Y(values[i])}" r="${r}" fill="var(--page)" stroke="${tone(values[i])}" stroke-width="2"/>`);
-    out.push(`<circle cx="${px}" cy="${py}" r="11" fill="${tone(values[last])}" fill-opacity=".22"/><circle cx="${px}" cy="${py}" r="5.5" fill="${tone(values[last])}" stroke="var(--page)" stroke-width="2"/>`);
+    out.push(`<circle cx="${px}" cy="${py}" r="11" fill="${tone(values[last])}" fill-opacity=".22"/><circle cx="${px}" cy="${py}" r="5.5" fill="${ahead ? 'var(--page)' : tone(values[last])}" stroke="${ahead ? tone(values[last]) : 'var(--page)'}" stroke-width="2"/>`);
     // today first, then the highest and the lowest if there is room
     const label = (i, below, big) => { const t = eur(values[i]), half = t.length * (big ? 4.4 : 3.8), cx = Math.max(half + 2, Math.min(plot - half, X(i))), y = Y(values[i]) + (below ? (big ? 27 : 21) : big ? -18 : -12), b = [cx - half, y - 13, cx + half, y + 3];
       if (y < 12 || y > box.clientHeight - 4 || used.some(u => b[0] < u[2] + 6 && b[2] > u[0] - 6 && b[1] < u[3] + 4 && b[3] > u[1] - 4)) return; used.push(b); out.push(`<text x="${cx}" y="${y}" text-anchor="middle" class="${big ? 'now' : ''}">${t}</text>`); };
@@ -2463,15 +2464,17 @@ routes.patrimoine = async function patrimoine() {
   const [w, moves, byr] = await Promise.all([api('wealth'), api('movements?limit=1000'), Promise.all([1, 0].map(n => api('budget/year/' + (+budgetNow().slice(0, 4) - n)).catch(() => null))).then(l => ({ months: l.flatMap(y => y?.months || []).filter(m => m.month >= addMonths(budgetNow(), -12)) }))]); // the last 12 budget months
   if (current !== 'patrimoine') return;
   const { now, live } = w, month = today().slice(0, 7), past = w.history, prev = past.at(-1), hist = [...past, { month, ...now }];
+  // month by month, a pay received from the 24th on belongs to the next month, which then starts at once: the last point is always the real figure of today
+  const less = (h, pay) => pay ? { ...h, cash: h.cash - pay, total: h.total - pay } : h, curve = [...past.map(h => less(h, h.ahead)), less({ month, ...now }, w.ahead.now), ...(w.ahead.now ? [{ month: addMonths(month, 1), ...now }] : [])], lastM = curve.at(-1).month, from = curve[past.length - 1], mine = curve[past.length];
   const lastBal = w.balances[0], own = now.trading + now.savings + now.cash;
   const bank = a => { const b = BANKS.find(([re]) => re.test(a)); return b ? { cls: b[1], name: b[2] } : { cls: 'other', name: a }; };
   const cardPos = i => (CARDS.indexOf(i.account) + 1) || 99, cards = (live?.items || []).slice().sort((a, b) => cardPos(a) - cardPos(b) || a.account.localeCompare(b.account));
-  const pill = k => { if (prev?.[k] == null) return ''; const d = now[k] - prev[k]; return Math.abs(d) < 1 ? '<span class="nw-pill">= no change</span>' : `<span class="nw-pill ${d > 0 ? 'up' : 'dn'}" title="Since the end of ${fmonth(prev.month)}">${d > 0 ? '↑' : '↓'} ${eur(Math.abs(d))}</span>`; };
+  const pill = k => { if (prev?.[k] == null) return ''; const d = mine[k] - from[k]; return Math.abs(d) < 1 ? '<span class="nw-pill">= no change</span>' : `<span class="nw-pill ${d > 0 ? 'up' : 'dn'}" title="Since the end of ${fmonth(prev.month)}">${d > 0 ? '↑' : '↓'} ${eur(Math.abs(d))}</span>`; };
   const kpi = (k, label, foot, extra = '', act = '') => `<div class="card nw-k${k === nwTile ? ' show' : ''}" data-k="${k}"><div class="nw-kt"><span>${label}</span>${pill(k)}</div><div class="nw-v ${now[k] < 0 ? 'neg' : ''}">${money(now[k], { sign: false })}</div>${extra}<p class="muted tiny">${foot}</p>${act ? `<div class="nw-act">${act}</div>` : ''}</div>`;
   // where the net worth is: one thin bar, the shares only (the amounts are in the tiles)
   const split = (() => { const p = ['trading', 'savings', 'cash'].map(k => ({ k, label: NW_SERIES[k][0], v: Math.max(0, now[k]), color: NW_SERIES[k][1] })), t = p.reduce((a, x) => a + x.v, 0); if (!t) return '';
     return `<div class="nw-split">${p.filter(x => x.v / t >= 0.005).map(x => `<i style="flex:${x.v / t};background:${x.color}" title="${x.label} ${pct(x.v / t, 0)}"></i>`).join('')}</div><div class="nw-lg">${p.map(x => `<div><i style="background:${x.color}"></i><span>${x.label}</span><b>${pct(x.v / t, 0)}</b></div>`).join('')}</div>`; })();
-  const last12 = hist.slice(-13), mini = k => `<div class="nw-sp" title="${fmonth(last12[0].month)}: ${eur(last12[0][k])}, today: ${eur(now[k])}. Lowest ${eur(Math.min(...last12.map(h => h[k])))}, highest ${eur(Math.max(...last12.map(h => h[k])))}">${miniBars(last12.map(h => h[k]))}</div>`;
+  const last12 = curve.slice(-13), mini = k => `<div class="nw-sp" title="${fmonth(last12[0].month)}: ${eur(last12[0][k])}, today: ${eur(now[k])}. Lowest ${eur(Math.min(...last12.map(h => h[k])))}, highest ${eur(Math.max(...last12.map(h => h[k])))}">${miniBars(last12.map(h => h[k]))}</div>`;
   // one bar a month: blue, red when the month went down
   const miniBars = v => { const hi = Math.max(0, ...v), lo = Math.min(0, ...v), span = hi - lo || 1, z = hi / span * 40, bw = 180 / v.length;
     return `<svg class="nw-mb" viewBox="0 0 180 40" preserveAspectRatio="none" aria-hidden="true">${v.map((x, i) => { const hh = Math.max(1.5, Math.abs(x) / span * 40), y0 = x >= 0 ? z - hh : z, dn = i && x < v[i - 1] - 0.5;
@@ -2500,7 +2503,7 @@ routes.patrimoine = async function patrimoine() {
   view.innerHTML = `
     <h1 class="sr">Wealth</h1><div data-s="overview">${heroHtml('night', 'Net worth', eur(now.total), `<span class="nw-af">${eur(own - now.debt)} once your debts are paid</span>`)}
     ${(() => { const top = hist.reduce((a, h) => h.total > a.total ? h : a); return say(top.month === month ? 'This is your highest net worth so far.' : `Highest: <b>${eur(top.total)}</b> in ${fmonth(top.month)}. You are ${eur(top.total - now.total)} below.`); })()}
-    <div class="t3 nw-t3">${['trading', 'savings', 'cash'].map(k => `<button type="button" data-t="${k}"${prev?.[k] == null ? '' : cmp({ t: NW_SERIES[k][0], n: [MON[+month.slice(5) - 1], now[k]], w: [MON[+prev.month.slice(5) - 1], prev[k]] })} aria-expanded="${k === nwTile}"><small>${NW_SERIES[k][0]}</small><b>${eur(now[k])}</b></button>`).join('')}</div></div>
+    <div class="t3 nw-t3">${['trading', 'savings', 'cash'].map(k => `<button type="button" data-t="${k}"${prev?.[k] == null ? '' : cmp({ t: NW_SERIES[k][0], n: [MON[+month.slice(5) - 1], mine[k]], w: [MON[+prev.month.slice(5) - 1], from[k]] })} aria-expanded="${k === nwTile}"><small>${NW_SERIES[k][0]}</small><b>${eur(now[k])}</b></button>`).join('')}</div></div>
     <div class="nw-ks" data-s="overview">
       ${kpi('trading', 'Trading', `Live equity, after ${eur(w.unrealised)} of open losses`, mini('trading'), `<button class="ghost small" onclick="openLog('deposit')">↓ Deposit</button><button class="ghost small" onclick="openLog('capital_withdrawal')">↑ Withdraw</button>`)}
       ${kpi('savings', 'Savings', lastPs ? `Last move: ${signed(lastPs.amount)} on ${sdate(lastPs.date)}` : 'Follows your Savings entries', mini('savings'), `<button class="ghost small" data-save="1">↓ Put in</button><button class="ghost small" data-save="-1">↑ Take out</button>`)}
@@ -2524,7 +2527,7 @@ routes.patrimoine = async function patrimoine() {
     <div class="card hs" data-s="goals" id="health"></div>
     <div class="card" data-s="debts goals" id="goals"></div>
     <div class="card nw-fs" data-s="overview" data-fd="det"><h2>History</h2>
-      ${fold('pos', 'Month by month', `${hist.length} months`, `<div class="scroll-box"><table><thead><tr><th>Month</th><th class="r">Trading</th><th class="r">Savings</th><th class="r">Cash</th><th class="r">Net worth</th><th class="r">Change</th><th class="r">Debts</th></tr></thead><tbody>${hist.map((r, i) => ({ ...r, d: i && hist[i - 1].total != null && r.total != null ? r.total - hist[i - 1].total : null })).reverse().map(r => `<tr><td>${fmonth(r.month)}${r.month === month ? ' <span class="muted">(today)</span>' : ''}</td><td class="r">${eur(r.trading)}</td><td class="r">${eur(r.savings)}</td><td class="r">${eur(r.cash)}</td><td class="r"><b>${eur(r.total)}</b></td><td class="r ${cls(r.d)}">${signed(r.d)}</td><td class="r">${eur(r.debt)}</td></tr>`).join('')}</tbody></table></div>`)}
+      ${fold('pos', 'Month by month', `${curve.length} months`, `<div class="scroll-box"><table><thead><tr><th>Month</th><th class="r">Trading</th><th class="r">Savings</th><th class="r">Cash</th><th class="r">Net worth</th><th class="r">Change</th><th class="r">Debts</th></tr></thead><tbody>${curve.map((r, i) => ({ ...r, d: i && curve[i - 1].total != null && r.total != null ? r.total - curve[i - 1].total : null })).reverse().map(r => `<tr><td>${fmonth(r.month)}${r.month === lastM ? ' <span class="muted">(today)</span>' : ''}</td><td class="r">${eur(r.trading)}</td><td class="r">${eur(r.savings)}</td><td class="r">${eur(r.cash)}</td><td class="r"><b>${eur(r.total)}</b></td><td class="r ${cls(r.d)}">${signed(r.d)}</td><td class="r">${eur(r.debt)}</td></tr>`).join('')}</tbody></table></div>`)}
       ${fold('chk', 'Bank balance checks', `${w.balances.length} checks, bank against expected`, `<div class="scroll-box"><table><thead><tr><th>Date</th><th class="r">Real</th><th class="r">Expected</th><th class="r">Gap</th></tr></thead><tbody>${w.balances.map(b => `<tr title="${esc(b.items.map(i => `${i.account}: ${eur(i.amount, 2)}`).join('\n'))}"><td>${fdate(b.date)}</td><td class="r">${eur(b.total, 2)}</td><td class="r">${eur(b.expected, 2)}</td><td class="r ${cls(b.total - (b.expected ?? b.total))}">${b.expected == null ? '–' : signed(b.total - b.expected, 2)}</td></tr>`).join('')}</tbody></table></div>`)}
       ${fold('mov', 'All movements', `${moves.length} trading, joint and other movements${w.taxes.length ? ` · ${w.taxes.map(t => `${t.year} tax reserve paid ${fdate(t.paid_date)}`).join(', ')}` : ''}`, `<div class="scroll-box">${movementsTable(moves)}</div>`)}
     </div>`;
@@ -2606,12 +2609,12 @@ routes.patrimoine = async function patrimoine() {
   const draw = async () => {
     const step = nwStep, day = step === 'day';
     if (day && !daily) { try { daily = await api('wealth/daily'); } catch (e) { toast(e.message); return; } if (current !== 'patrimoine' || nwStep !== step || !$('#nw-chart')) return; }
-    const k = nwSeries, all = day ? daily : hist.map(r => ({ ...r, date: monthEnd(r.month) })), rows = all.slice(-NW_RANGES[step][nwRange[step]]), vals = rows.map(r => r[k] ?? null), [name, color] = NW_SERIES[k];
+    const k = nwSeries, all = day ? daily : curve.map(r => ({ ...r, date: monthEnd(r.month) })), rows = all.slice(-NW_RANGES[step][nwRange[step]]), vals = rows.map(r => r[k] ?? null), [name, color] = NW_SERIES[k];
     $('#nw-r').innerHTML = Object.keys(NW_RANGES[step]).map(r => `<button data-r="${r}" class="${r === nwRange[step] ? 'on' : ''}">${r}</button>`).join('');
     $('#nw-note').hidden = !day || !['total', 'cash', 'all'].includes(k); $('#nw-key').hidden = k !== 'all'; $('#nw-day').hidden = true;
     const before = all[all.length - rows.length - 1] || null;
     if (k === 'all') { nwDecor(stackChart($('#nw-chart'), rows, !day), rows, before, 'total', day); return; }
-    const chart = wealthChart($('#nw-chart'), { x: rows.map(r => r.date), values: vals, name, color: ['total', 'trading'].includes(k) ? 'var(--accent)' : color, months: !day });
+    const chart = wealthChart($('#nw-chart'), { x: rows.map(r => r.date), values: vals, name, color: ['total', 'trading'].includes(k) ? 'var(--accent)' : color, months: !day, ahead: !day && lastM > month });
     nwDecor(chart, rows, before, k, day);
   };
   // under the chart, one tile per point, right below it: green = better, red = worse (for debts, less is better); text when wide enough.
@@ -2645,8 +2648,10 @@ routes.patrimoine = async function patrimoine() {
     const r = rows[i], p = i ? rows[i - 1] : before, out = $('#nw-day'); if (!out) return;
     const from = day ? r.date : r.date.slice(0, 7) + '-01', when = day ? fdate(r.date) : fmonth(r.date.slice(0, 7));
     out.hidden = false; out.innerHTML = `<div class="nd-h"><b>${when}</b></div><div class="empty">Loading…</div>`;
-    let mv; try { mv = await api(`wealth/moves?from=${from}&to=${r.date}`); } catch (e) { out.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    const M = r.date.slice(0, 7), late = !day && M > '2026-12', start = late ? `${addMonths(M, -1)}-24` : from; // the pays of the end of the month before
+    let mv; try { mv = await api(`wealth/moves?from=${start}&to=${r.date > today() ? today() : r.date}`); } catch (e) { out.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
     if (out.hidden) return;
+    if (!day && M >= '2026-12') { const of = e => e.category === 'Income' && e.mine < 0 ? budgetMonthOf(e.date) : e.date.slice(0, 7); mv = { trades: mv.trades.filter(t => t.date.slice(0, 7) === M), entries: mv.entries.filter(e => of(e) === M) }; }
     const d = key => p && r[key] != null && p[key] != null ? r[key] - p[key] : null, net = mv.trades.reduce((a, t) => a + t.dep - t.cw - t.pw, 0), pl = d('trading') != null ? d('trading') - net : null;
     const parts = ['trading', 'savings', 'cash', 'debt'].map(key => [key, d(key)]).filter(([, v]) => v != null && Math.abs(v) >= 1);
     const list = [...mv.trades.flatMap(t => [['Deposit to trading', t.dep], ['Capital withdrawn', -t.cw], ['Profit withdrawn', -t.pw]].filter(([, v]) => v).map(([n, v]) => ({ date: t.date, name: n, sub: 'Trading account', v }))),

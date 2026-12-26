@@ -725,7 +725,8 @@ function saveGoals(b) {
   return goals();
 }
 // the pay (work income, meal vouchers) received from the 24th to the end of calendar month m: it is for the month after
-const payAhead = m => round(-total(budgetEntries(monthAfter(m)).filter(e => e.category === 'Income' && e.amount < 0 && e.date.startsWith(m) && e.date <= localDate())));
+// From Dec 2026 on: the months closed before keep their figures.
+const PAY_AHEAD_FROM = '2026-12', payAhead = m => m < PAY_AHEAD_FROM ? 0 : round(-total(budgetEntries(monthAfter(m)).filter(e => e.category === 'Income' && e.amount < 0 && e.date.startsWith(m) && e.date <= localDate())));
 function wealth() {
   const { unrealised, ...now } = recordNetWorth();
   const snaps = all('SELECT * FROM balance_snapshots ORDER BY date DESC, id DESC');
@@ -733,7 +734,7 @@ function wealth() {
   const debts = all('SELECT * FROM debt_snapshots ORDER BY date DESC, id DESC');
   const ditems = all('SELECT * FROM debt_items');
   return {
-    now, unrealised, ahead: { now: payAhead(localDate().slice(0, 7)), prev: payAhead(monthBefore(localDate().slice(0, 7))) }, goals: goals(), loanPayments: loanPayments(), history: netWorthHistory(), live: liveBalances(), amex: amexBills(),
+    now, unrealised, ahead: { now: payAhead(localDate().slice(0, 7)), prev: payAhead(monthBefore(localDate().slice(0, 7))) }, goals: goals(), loanPayments: loanPayments(), history: netWorthHistory().map(h => ({ ...h, ahead: payAhead(h.month) })), live: liveBalances(), amex: amexBills(),
     savingsMoves: all("SELECT date, amount FROM budget_entries WHERE category = 'PS' AND amount <> 0 AND date <= ? ORDER BY date DESC, id DESC LIMIT 5", localDate()),
     balances: snaps.map(s => ({ ...s, items: items.filter(i => i.snapshot_id === s.id) })),
     debts: debts.map(s => ({ ...s, items: ditems.filter(i => i.snapshot_id === s.id), total: round(ditems.filter(i => i.snapshot_id === s.id).reduce((a, i) => a + i.remaining, 0)) })),
