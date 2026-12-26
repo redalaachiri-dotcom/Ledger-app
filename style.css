@@ -1,5 +1,9 @@
-@font-face { font-family: "Fraunces"; src: url(font/fraunces.woff2) format("woff2"); font-weight: 100 900; font-display: block; }
-@font-face { font-family: "Inter"; src: url(font/inter.woff2) format("woff2"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Fraunces"; src: url(font/title-500.woff2) format("woff2"); font-weight: 100 549; font-display: block; }
+@font-face { font-family: "Fraunces"; src: url(font/title-600.woff2) format("woff2"); font-weight: 550 900; font-display: block; }
+@font-face { font-family: "Grand"; src: url(font/grand.woff2) format("woff2"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Inter"; src: url(font/text-400.woff2) format("woff2"); font-weight: 100 449; font-display: block; }
+@font-face { font-family: "Inter"; src: url(font/text-500.woff2) format("woff2"); font-weight: 450 549; font-display: block; }
+@font-face { font-family: "Inter"; src: url(font/text-600.woff2) format("woff2"); font-weight: 550 900; font-display: block; }
 :root {
   color-scheme: dark;
   --page: #0b0b09; --surface: #1a1916; --surface-2: #292722; --card: rgba(214,198,156,.1); --card-deep: rgba(200,166,88,.1); --border: rgba(218,202,163,.15);
@@ -1767,7 +1771,7 @@ main .seg.tabs a:not(.on) { background: rgba(236,228,210,.05) !important; color:
 /* embroidery: every title and figure is stitched with thread of its own colour; small texts get the relief only, to stay easy to read */
 :root { --ink: #f8f1e1; } body { text-shadow: 0 1px 0 rgba(0,0,0,.6), 0 -.5px 0 rgba(255,246,220,.14); } button, .tag, em.chg { text-shadow: none; }
 :is(.big, h1, h2, #brand-t, .t3 b, .hd-l b, .nw-v, .value, .cl-l b, .cl-r b, .tv-t b, .f1 b, .orb i b, .g2 b, .jt-lf b, .bx-fam summary > b, .bd-cat b, .nw-dv, .pls b, #pls b, .sc-t .big, .eqb-sum, .eqb-rows b, .ms-s > b, .mb-head > div > b, .mk strong, .pos-r, .bd-line b, .jt-r b, .won-t b, .bg b, .cal-day b, .sh-h b):not(.tag, .chg) {
-  background-image: repeating-linear-gradient(114deg, currentColor 0 var(--th, .9px), color-mix(in srgb, currentColor 66%, #1a1206) var(--tw, 1.5px)) !important; background-color: transparent !important; -webkit-background-clip: text !important; background-clip: text !important; -webkit-text-fill-color: transparent; text-shadow: none !important; filter: drop-shadow(0 1px 0 rgba(0,0,0,.75)); }
+  background-image: linear-gradient(180deg, color-mix(in srgb, currentColor 80%, #1a1206) 14%, currentColor 38%, color-mix(in srgb, currentColor 70%, #fff) 88%) !important; background-color: transparent !important; -webkit-background-clip: text !important; background-clip: text !important; -webkit-text-fill-color: transparent; text-shadow: none !important; filter: drop-shadow(0 1px 0 rgba(0,0,0,.75)); }
 .big { --th: 1.3px; --tw: 2.3px; } h1, h2, #brand-t, .t3 b, .cl-l b, .tv-t b, .f1 b { --th: 1px; --tw: 1.8px; } .big, .t3 b, h2, #brand-t { font-weight: 450 !important; }
 .seg.tabs a.on, main .seg.tabs a.on, body .seg.tabs a.on { background: linear-gradient(160deg, #f0d791, #c79a3f) !important; color: #17130a !important; border: 0 !important; box-shadow: inset 0 1px 0 rgba(255,250,230,.6) !important; text-shadow: none; }
 :root { --card-deep: var(--hide), linear-gradient(200deg, #1b1d23, #101216 60%, #0c0d11); }
@@ -1839,6 +1843,32 @@ main svg text, .nw-band *, .mb-c span, .mb-p b, .wc-ax, .wc-ax * { font-family: 
 .fd-t { background: transparent !important; } .fd-t input { background: #101216 !important; }
 @media (max-width: 760px) { .ms-g .bg { padding-left: 0 !important; padding-right: 0 !important; min-width: 0; } .ms-g .bg span, .ms-g .bg small { font-size: 12px !important; letter-spacing: -.02em; overflow-wrap: normal; } }
 @media (min-width: 761px) { #bd-q { min-width: 270px; } }
+/* ---- the house: the letters themselves are woven (tools/weave.py), more air, the woven label, the letter of the month */
+.big, .ret-t .big, .nw-v, .cl-l b, #hero .big, .lt-l b { font-family: Grand, Georgia, serif !important; }
+.toast { padding: 15px 26px !important; border: 1px solid transparent !important; border-radius: 4px !important; background: linear-gradient(180deg, #17335f, #0e2347) !important; color: #f0d791 !important; box-shadow: 0 14px 34px rgba(0,0,0,.6), inset 0 0 0 1px rgba(240,215,145,.25) !important; text-align: center; }
+.toast:not([hidden]) { animation: sewn .7s cubic-bezier(.2,.8,.2,1); } .toast::before { content: ""; position: absolute; inset: 5px; border: 1px dashed #e2c270; border-radius: 2px; pointer-events: none; animation: thread 1.1s ease-out both; }
+@keyframes sewn { from { opacity: 0; translate: 0 14px; } } @keyframes thread { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+.lbl { display: grid; justify-items: center; gap: 3px; width: 190px; margin: 44px auto 10px; padding: 15px 12px 13px; background: repeating-linear-gradient(0deg, rgba(255,255,255,.028) 0 1px, transparent 1px 3px), linear-gradient(180deg, #17171a, #0f0f11); border-block: 1px solid rgba(226,194,112,.35); box-shadow: 0 6px 16px rgba(0,0,0,.5); position: relative; color: #cdb87f; text-align: center; }
+.lbl::before, .lbl::after { content: ""; position: absolute; top: 5px; bottom: 5px; border-left: 2px dashed #d9b25a; } .lbl::before { left: 6px; } .lbl::after { right: 6px; }
+.lbl b { font: 500 19px var(--display); color: #e8cb85; letter-spacing: .02em; } .lbl small { font-size: 12px; letter-spacing: .04em; color: #c9bfa6; }
+.lt-c { width: 100%; text-align: left; font: inherit; color: inherit; display: grid !important; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: 18px; } .lt-c h2 { margin: 0; } .lt-c span { display: block; margin-top: 4px; color: var(--ink-2); }
+.lt-c svg { width: 74px; display: block; filter: none; } 
+.drawer:has(.letter) { background: #efe6d2 !important; } .letter { max-width: 460px; margin: 0 auto; padding: 14px 10px 40px; color: #2a2118; text-shadow: none; } .letter .close { position: absolute; right: 14px; top: calc(12px + env(safe-area-inset-top)); color: #2a2118 !important; background: none !important; border: 0; font-size: 20px; min-width: 44px; min-height: 44px; }
+.letter .mono { display: block; width: 58px; margin: 34px auto 26px; } .letter .mono * { fill: none; stroke: #9a742b; } .letter .mono .ml { fill: #9a742b; stroke: none; }
+.letter h2 { text-align: center; font-size: 25px; color: #2a2118 !important; margin: 0 0 4px; } .letter .d { text-align: center; color: #6b5c45; margin: 0 0 34px; }
+.letter p { font: 500 19px/1.62 var(--display); margin: 0 0 20px; color: #2a2118; } .letter p b { font-weight: 600; } .letter .up { color: #12603f; } .letter .dn { color: #9a1f38; } .letter .sg { margin-top: 36px; text-align: right; } .letter .sl { display: block; width: 78px; margin: 26px 0 0 auto; }
+@media (max-width: 760px) { main > .card, main > .frame { margin-top: 26px !important; } .pg > .card { margin-top: 0 !important; } main > .pg { margin-top: 26px !important; } .pg { gap: 26px !important; } .say { padding-block: 8px; line-height: 1.6; } }
+@media (prefers-reduced-motion: reduce) { .toast, .toast::before { animation: none !important; } }
+/* engraved: every letter is pressed into the leather, dark upper edge in the shade, lower edge catching the light */
+:root { --cut: 0 -.7px 0 rgba(0,0,0,.95), 0 -1.4px 1px rgba(0,0,0,.6), 0 .7px 0 rgba(255,240,205,.2); }
+body, button, select, .tag, em.chg, .toast, .lbl { text-shadow: var(--cut); }
+:is(.big, h1, h2, #brand-t, .t3 b, .hd-l b, .nw-v, .value, .cl-l b, .cl-r b, .tv-t b, .f1 b, .orb i b, .g2 b, .jt-lf b, .bx-fam summary > b, .bd-cat b, .nw-dv, .pls b, #pls b, .sc-t .big, .eqb-sum, .eqb-rows b, .ms-s > b, .mb-head > div > b, .mk strong, .pos-r, .bd-line b, .jt-r b, .won-t b, .bg b, .cal-day b, .sh-h b):not(.tag, .chg) { filter: drop-shadow(0 -1px 0 rgba(0,0,0,.92)) drop-shadow(0 1px 0 rgba(255,240,205,.34)); }
+.big:not(.tag) { filter: drop-shadow(0 -1.6px .4px rgba(0,0,0,.92)) drop-shadow(0 1.3px 0 rgba(255,240,205,.4)) !important; }
+/* on gold and on paper the light comes from the same side, the groove is dark on light */
+.tag.on, #btn-log2, .seg.tabs a.on, main .seg.tabs a.on, body .seg.tabs a.on, .ed form > button:not(.ghost, [type=button]), .ed-go button:not(.ghost, [type=button]), .bd-edit > button:not(.ghost, [type=button]), .tag.long { text-shadow: 0 1px 0 rgba(255,248,222,.75), 0 -.5px 0 rgba(60,40,5,.5) !important; }
+.letter, .letter :not(x-soft) { text-shadow: 0 1px 0 #fffaf0, 0 -.5px 0 rgba(60,40,10,.45); } .letter h2, .letter h2 { filter: none; -webkit-text-fill-color: #2a2118; background: none !important; }
+main svg text { paint-order: stroke; stroke: rgba(0,0,0,.6); stroke-width: 1.6px; stroke-linejoin: round; }
+@media (max-width: 380px) { main .card .seg.sm { gap: 1px !important; } main .card .seg.sm > * { padding-inline: 3px !important; } }
 
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }

@@ -1445,9 +1445,22 @@ routes.home = async function home() {
   }, reached = milestones(w, T).filter(b => b.on), won = reached.filter(b => newlyDone(reached.map(x => x.name)).includes(b.name));
   view.innerHTML = `<h1 class="sr">Home</h1>${prev?.total == null ? heroHtml(skyNow(), 'Net worth', eur(w.now.total), '') : heroHtml(skyNow(), new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' }), signed(Math.round(now.total - prev.total)), '', cls(Math.round(now.total - prev.total)))}
     <div class="t3">${homePick().map(x => figs[x] || figs.trading).map(tile).join('')}</div>${debts}${won.map(b => `<a class="won-a" href="#/wealth/goals"><b>${esc(b.name)}</b> reached</a>`).join('')}
-    <div class="pg">${next ? `<a class="card nx" href="#/wealth/goals"><div class="card-head"><h2>Next summit</h2><span class="muted">Goals</span></div>${badgeRing(next, true)}</a>` : ''}</div><button type="button" class="link-btn hp-b" id="hp-open">Choose the three figures</button>`;
-  heroBg(); $('#hp-open').onclick = () => chooseHome(figs);
+    <div class="pg">${prev?.total == null ? '' : `<button type="button" class="card lt-c" id="lt-open"><svg viewBox="0 0 74 52" aria-hidden="true"><rect x=".5" y=".5" width="73" height="51" rx="3" fill="#efe6d2"/><path d="M1 50L30 25M73 50L44 25" stroke="#c9b78f" fill="none"/><path d="M1 2l36 29L73 2" fill="#e6dabf" stroke="#c9b78f"/><g transform="translate(25 18) scale(.3)">${SEAL.replace(/<\/?svg[^>]*>/g, '')}</g></svg><div><h2>Your ${MONTH_L(today())} letter</h2><span>What changed since ${MONTH_L(prev.month + '-15')}</span></div></button>`}${next ? `<a class="card nx" href="#/wealth/goals"><div class="card-head"><h2>Next summit</h2><span class="muted">Goals</span></div>${badgeRing(next, true)}</a>` : ''}</div><button type="button" class="link-btn hp-b" id="hp-open">Choose the three figures</button>`;
+  heroBg(); if ($('#lt-open')) $('#lt-open').onclick = () => openLetter({ prev: prev.month, total: Math.round(now.total - prev.total), trading: part.trading, debt: owedWas == null || owedNow == null ? 0 : Math.round(owedNow - owedWas), left: f?.left, next: next?.name }); $('#hp-open').onclick = () => chooseHome(figs);
 };
+// the letter of the month: what changed, in a few sentences, as a private bank would write it
+const SEAL = '<svg class="sl" viewBox="0 0 80 80" aria-hidden="true"><path d="M40 4c7 0 9 5 15 7s11 1 15 8 0 11 3 18 5 10 1 17-9 5-14 11-6 11-14 12-10-4-17-4-13 2-18-4-3-11-7-17-6-9-2-17 7-9 10-15 6-13 14-14 7-2 14-2z" fill="#8d1730"/><circle cx="40" cy="40" r="25" fill="#761026" stroke="#b33a54" stroke-width="1.6"/><path d="M31 25h14v2.200c-3 .2-3.700 1-3.700 3.700v18.400c0 2.500.6 3.200 3 3.200h1.700c4.600 0 6.300-1.800 7.300-6.700h1.900l-.7 9.200H31v-2c2.700-.2 3.300-1 3.300-3.700V30.900c0-2.700-.6-3.500-3.300-3.700z" fill="#c95a72"/></svg>';
+const MONTH_L = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' });
+const hello = () => { const h = new Date().getHours(); return h < 5 || h >= 18 ? 'Good evening' : h < 12 ? 'Good morning' : 'Good afternoon'; };
+function openLetter(x) {
+  const n = v => `<b class="${v < 0 ? 'dn' : 'up'}">${eur(Math.abs(v))}</b>`, was = MONTH_L(x.prev + '-15'), P = [];
+  P.push(x.total ? `Since ${was}, your net worth has ${x.total > 0 ? 'grown' : 'fallen'} by ${n(x.total)}.` : `Your net worth has not moved since ${was}.`);
+  if (x.trading) P.push(`Trading ${x.trading > 0 ? 'brought' : 'took'} ${n(x.trading)}, open losses included.`);
+  if (x.debt) P.push(`Your debts are ${x.debt < 0 ? 'lighter' : 'heavier'} by ${n(-x.debt)}.`);
+  if (x.left != null) P.push(x.left >= 0 ? `This budget month still leaves you ${n(x.left)}.` : `This budget month is over by ${n(x.left)}.`);
+  if (x.next) P.push(`Next summit: <b>${esc(hush(x.next))}</b>.`);
+  openPanel(`<article class="letter"><button class="icon close" aria-label="Close" onclick="closePanel()">✕</button>${$('#brand svg').outerHTML.replace('<svg', '<svg class="mono"')}<h2>${MONTH_L(today())}</h2><p class="d">${new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p><p>${hello()},</p>${P.map(p => `<p>${p}</p>`).join('')}<p class="sg">Ledger</p>${SEAL}</article>`);
+}
 const cls0 = ([, v]) => v ? cls(v) : '';
 
 // ============================================================ "+": everything that can be entered
