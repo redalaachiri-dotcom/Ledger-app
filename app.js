@@ -541,7 +541,7 @@ function soften(root) {
   for (const t of l) {
     const p = t.parentElement; if (!p || p.closest('option, textarea, script, style, x-soft, text[filter], #sc-pre')) continue;
     const re = p.closest('.drawer-wrap') ? SOFT : SOFT_ALL; if (t.data.search(re) < 0) continue; // a drawer keeps what is being typed
-    const svg = p.closest('text'), fake = x => x.endsWith('%') ? '58%' : (x[0] === '€' ? '€' : '') + (svg || parseFloat(getComputedStyle(p).fontSize) < 20 ? '582' : '4,582');
+    const svg = p.closest('text'), fake = x => x.endsWith('%') ? '58%' : (x[0] === '€' ? '€' : '') + (svg || p.closest('.t3') || parseFloat(getComputedStyle(p).fontSize) < 20 ? '582' : '4,582');
     if (svg) { svg.setAttribute('filter', 'url(#soft)'); svg.setAttribute('aria-hidden', 'true'); t.data = t.data.replace(re, fake); continue; } // Safari has no CSS blur inside a drawing
     const f = document.createDocumentFragment(), lay = /flex|grid/.test(getComputedStyle(p).display); let at = 0;
     for (const m of t.data.matchAll(re)) { f.append(t.data.slice(at, m.index)); const b = document.createElement('x-soft'); b.setAttribute('aria-hidden', 'true'); b.textContent = fake(m[0]); f.append(b); at = m.index + m[0].length; } // its own tag: no rule written for a span reaches it

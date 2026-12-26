@@ -1869,6 +1869,9 @@ body, button, select, .tag, em.chg, .toast, .lbl { text-shadow: var(--cut); }
 .letter, .letter :not(x-soft) { text-shadow: 0 1px 0 #fffaf0, 0 -.5px 0 rgba(60,40,10,.45); } .letter h2, .letter h2 { filter: none; -webkit-text-fill-color: #2a2118; background: none !important; }
 main svg text { paint-order: stroke; stroke: rgba(0,0,0,.6); stroke-width: 1.6px; stroke-linejoin: round; }
 @media (max-width: 380px) { main .card .seg.sm { gap: 1px !important; } main .card .seg.sm > * { padding-inline: 3px !important; } }
+/* discreet mode: a woven figure would be painted again, sharp, over its own blur: no thread and no engraving on what is hidden */
+html.quiet body :is(.big, h1, h2, #brand-t, .t3 b, .hd-l b, .nw-v, .value, .cl-l b, .cl-r b, .tv-t b, .f1 b, .orb i b, .g2 b, .jt-lf b, .bx-fam summary > b, .bd-cat b, .nw-dv, .pls b, #pls b, .sc-t .big, .eqb-sum, .eqb-rows b, .ms-s > b, .mb-head > div > b, .mk strong, .pos-r, .bd-line b, .jt-r b, .won-t b, .bg b, .cal-day b, .sh-h b):has(x-soft) { background-image: none !important; -webkit-background-clip: border-box !important; background-clip: border-box !important; -webkit-text-fill-color: currentColor; filter: none !important; }
+html.quiet body x-soft { -webkit-text-fill-color: transparent !important; background: none !important; text-shadow: 0 0 max(8px, .5em) currentColor, 0 0 max(8px, .5em) currentColor, 0 0 max(8px, .5em) currentColor !important; }
 
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav, .setup .topbar .end, .setup .foot-bar { display: none; }
