@@ -659,7 +659,9 @@ const DAILY_FROM = '2025-04-30', nextDay = d => { const t = new Date(d + 'T12:00
 function netWorthDaily() {
   const today = localDate(), now = netWorthNow(), share = jointShares(), hist = recordedMonths();
   const known = new Map(hist.filter(h => h.month < CASH_START.slice(0, 7)).map(h => [`${h.month}-${daysIn(h.month)}`, h.cash]));
-  for (const b of all('SELECT date, total FROM balance_snapshots WHERE date >= ? ORDER BY date, id', CASH_START)) known.set(b.date, b.total);
+  // a pay of the statement's day typed in after it is on top of the statement, as in liveBalances: otherwise it would be spread over the next days
+  for (const b of all('SELECT date, total, created_at FROM balance_snapshots WHERE date >= ? ORDER BY date, id', CASH_START)) known.set(b.date, b.total
+    - all("SELECT account, amount FROM budget_entries WHERE source = 'manual' AND category = 'Income' AND account <> 'Amex' AND date = ? AND created_at > ?", b.date, b.created_at).reduce((a, e) => a + e.amount * (isJoint(e.account) ? share(b.date.slice(0, 7)) : 1), 0));
   known.set(today, now.cash);
   const flow = new Map(), save = new Map(), add = (m, d, v) => m.set(d, (m.get(d) || 0) + v);
   for (const e of all("SELECT date, account, amount, category FROM budget_entries WHERE source <> 'regul' AND date <= ?", today)) {
@@ -722,6 +724,8 @@ function saveGoals(b) {
   run("INSERT INTO settings(key, value) VALUES ('goals', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", JSON.stringify({ savings, loans }));
   return goals();
 }
+// the pay (work income, meal vouchers) received from the 24th to the end of calendar month m: it is for the month after
+const payAhead = m => round(-total(budgetEntries(monthAfter(m)).filter(e => e.category === 'Income' && e.amount < 0 && e.date.startsWith(m) && e.date <= localDate())));
 function wealth() {
   const { unrealised, ...now } = recordNetWorth();
   const snaps = all('SELECT * FROM balance_snapshots ORDER BY date DESC, id DESC');
@@ -729,7 +733,7 @@ function wealth() {
   const debts = all('SELECT * FROM debt_snapshots ORDER BY date DESC, id DESC');
   const ditems = all('SELECT * FROM debt_items');
   return {
-    now, unrealised, goals: goals(), loanPayments: loanPayments(), history: netWorthHistory(), live: liveBalances(), amex: amexBills(),
+    now, unrealised, ahead: { now: payAhead(localDate().slice(0, 7)), prev: payAhead(monthBefore(localDate().slice(0, 7))) }, goals: goals(), loanPayments: loanPayments(), history: netWorthHistory(), live: liveBalances(), amex: amexBills(),
     savingsMoves: all("SELECT date, amount FROM budget_entries WHERE category = 'PS' AND amount <> 0 AND date <= ? ORDER BY date DESC, id DESC LIMIT 5", localDate()),
     balances: snaps.map(s => ({ ...s, items: items.filter(i => i.snapshot_id === s.id) })),
     debts: debts.map(s => ({ ...s, items: ditems.filter(i => i.snapshot_id === s.id), total: round(ditems.filter(i => i.snapshot_id === s.id).reduce((a, i) => a + i.remaining, 0)) })),

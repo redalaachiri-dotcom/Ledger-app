@@ -1374,7 +1374,9 @@ async function budgetFlowAt(m) {
 }
 routes.home = async function home() {
   const [w, o, fl] = await Promise.all([api('wealth'), api('overview'), budgetFlowAt(budgetNow())]); if (current !== 'home') return;
-  const { now } = w, k = o.kpi, f = fl.months.find(m => m.month === budgetNow()), T = debtTotals(w), prev = w.history.at(-1), next = milestones(w, T).filter(b => !b.on).sort((a, b) => b.p - a.p)[0];
+  // the pay received from the 24th on belongs to the next month, as in Budget: taken out of both ends, each month has one pay. Wealth keeps the real amounts.
+  const own = (x, pay) => x && x.total != null ? { ...x, cash: x.cash - pay, total: x.total - pay } : x;
+  const now = own(w.now, w.ahead.now), k = o.kpi, f = fl.months.find(m => m.month === budgetNow()), T = debtTotals(w), prev = own(w.history.at(-1), w.ahead.prev), next = milestones(w, T).filter(b => !b.on).sort((a, b) => b.p - a.p)[0];
   const tile = f => `<a href="#/${f.to}"${f.cmp || ''}><small>${f.name}</small><b class="${cls0(f.small)}">${f.small[0] || '–'}</b></a>`; // only what changed: the amounts are on their own pages, or by a long press
   const pm = fl.months.find(m => m.month === addMonths(budgetNow(), -1)), lab = [MON[+today().slice(5, 7) - 1], prev && MON[+prev.month.slice(5) - 1]];
   const vs = (t, a, b, bad) => b == null ? '' : cmp({ t, n: [lab[0], a], w: [lab[1], b], bad }), bLab = [budgetNow(), addMonths(budgetNow(), -1)].map(m => MON[+m.slice(5) - 1]); // the budget has its own month
@@ -1402,7 +1404,7 @@ routes.home = async function home() {
     out: { to: 'budget', name: 'Spent', small: f ? d(f.expenses, pm?.expenses, true) : ['–', 0], cmp: f ? vsB('Spent', f.expenses, pm?.expenses, true) : '' },
     in: { to: 'budget', name: 'Income', small: f ? d(f.income, pm?.income) : ['–', 0], cmp: f ? vsB('Income', f.income, pm?.income) : '' },
   }, reached = milestones(w, T).filter(b => b.on), won = reached.filter(b => newlyDone(reached.map(x => x.name)).includes(b.name));
-  view.innerHTML = `<h1 class="sr">Home</h1>${prev?.total == null ? heroHtml(skyNow(), 'Net worth', eur(now.total), '') : heroHtml(skyNow(), new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' }), signed(Math.round(now.total - prev.total)), '', cls(Math.round(now.total - prev.total)))}
+  view.innerHTML = `<h1 class="sr">Home</h1>${prev?.total == null ? heroHtml(skyNow(), 'Net worth', eur(w.now.total), '') : heroHtml(skyNow(), new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' }), signed(Math.round(now.total - prev.total)), '', cls(Math.round(now.total - prev.total)))}
     <div class="t3">${homePick().map(x => figs[x] || figs.trading).map(tile).join('')}</div>${debts}${won.map(b => `<a class="won-a" href="#/wealth/goals"><b>${esc(b.name)}</b> reached</a>`).join('')}
     <div class="pg">${next ? `<a class="card nx" href="#/wealth/goals"><div class="card-head"><h2>Next milestone</h2><span class="muted">Goals</span></div>${badgeRing(next, true)}</a>` : ''}</div><button type="button" class="link-btn hp-b" id="hp-open">Choose the three figures</button>`;
   heroBg(); $('#hp-open').onclick = () => chooseHome(figs);
