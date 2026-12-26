@@ -1555,7 +1555,7 @@ main .head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; c
   /* a folded card is one line */
   [data-fd]:not(.open) { height: 54px; overflow: hidden; padding-top: 16px !important; cursor: pointer; } [data-fd]:not(.open) > * { visibility: hidden; } [data-fd]:not(.open) h2 { visibility: visible; } [data-fd] h2 { position: relative; } [data-fd]:not(.open) .zoom-btn { display: none; }
   [data-fd]::before { content: "›"; position: absolute; right: 18px; top: 13px; font-size: 22px; line-height: 26px; color: var(--ink-2); } [data-fd].open::before { content: none; } [data-fd] { position: relative; } [data-fd].open h2::after { content: "⌄"; margin-left: 8px; color: var(--ink-2); font-weight: 400; }
-  .ms-g ~ *, .bg-l { min-width: 0; } .bg-l { display: flex !important; gap: 4px !important; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin: 0 -16px; padding: 0 10px; } .bg-l::-webkit-scrollbar { display: none; } .bg-l .bg { flex: 0 0 116px; scroll-snap-align: start; }
+  .ms-g ~ *, .bg-l { min-width: 0; } .bg-l { display: flex !important; gap: 4px !important; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; scroll-padding: 0 16px; } .bg-l::-webkit-scrollbar { display: none; } .bg-l .bg { flex: 0 0 112px; scroll-snap-align: start; }
   .ret-k button { flex: 1; } .bd-tools h2 { order: 0; }
 }
 

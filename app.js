@@ -1377,7 +1377,8 @@ routes.home = async function home() {
   const { now } = w, k = o.kpi, f = fl.months.find(m => m.month === budgetNow()), T = debtTotals(w), prev = w.history.at(-1), next = milestones(w, T).filter(b => !b.on).sort((a, b) => b.p - a.p)[0];
   const tile = f => `<a href="#/${f.to}"${f.cmp || ''}><small>${f.name}</small><b class="${cls0(f.small)}">${f.small[0] || '–'}</b></a>`; // only what changed: the amounts are on their own pages, or by a long press
   const pm = fl.months.find(m => m.month === addMonths(budgetNow(), -1)), lab = [MON[+today().slice(5, 7) - 1], prev && MON[+prev.month.slice(5) - 1]];
-  const vs = (t, a, b, bad) => b == null ? '' : cmp({ t, n: [lab[0], a], w: [lab[1], b], bad });
+  const vs = (t, a, b, bad) => b == null ? '' : cmp({ t, n: [lab[0], a], w: [lab[1], b], bad }), bLab = [budgetNow(), addMonths(budgetNow(), -1)].map(m => MON[+m.slice(5) - 1]); // the budget has its own month
+  const vsB = (t, a, b, bad) => b == null ? '' : cmp({ t, n: [bLab[0], a], w: [bLab[1], b], bad });
   // under each figure, always the same thing: the change since the last month, green when it is good news
   const was = prev && o.months.find(m => m.month === prev.month), d = (a, b, bad) => { if (a == null || b == null) return ['', 0]; const v = Math.round(a - b); return [signed(v), bad ? -v : v]; };
   // rounded so that the three parts add up exactly to the big figure
@@ -1392,14 +1393,14 @@ routes.home = async function home() {
   const debts = homePick().includes('debts') ? '' : `<a class="hd-l" href="#/wealth/debts"${vsDebt}><small>Debts</small><b class="${cls0(dv)}">${dv[0] || '–'}</b></a>`;
   const figs = {
     trading: { to: 'trading', name: 'Trading', small: d(part.trading, 0), cmp: vs('Trading', now.trading, prev?.trading) },
-    budget: { to: 'budget', name: 'Budget', small: f ? d(f.left, pm?.left) : ['–', 0], cmp: f ? vs('Left', f.left, pm?.left) : '' },
+    budget: { to: 'budget', name: 'Budget', small: f ? d(f.left, pm?.left) : ['–', 0], cmp: f ? vsB('Left', f.left, pm?.left) : '' },
     debts: { to: 'wealth/debts', name: 'Debts', small: dv, cmp: vsDebt },
     savings: { to: 'wealth/overview', name: 'Savings', small: d(part.savings, 0), cmp: vs('Savings', now.savings, prev?.savings) },
     cash: { to: 'wealth/overview', name: 'Cash', small: d(part.cash, 0), cmp: vs('Cash', now.cash, prev?.cash) },
     equity: { to: 'trading/performance/return', name: 'Total equity', small: d(k.equity, was?.H) },
     loss: { to: 'trading/performance/risk', name: 'Open loss', small: d(k.unrealised, was && was.H - was.RT, true) },
-    out: { to: 'budget', name: 'Spent', small: f ? d(f.expenses, pm?.expenses, true) : ['–', 0], cmp: f ? vs('Spent', f.expenses, pm?.expenses, true) : '' },
-    in: { to: 'budget', name: 'Income', small: f ? d(f.income, pm?.income) : ['–', 0], cmp: f ? vs('Income', f.income, pm?.income) : '' },
+    out: { to: 'budget', name: 'Spent', small: f ? d(f.expenses, pm?.expenses, true) : ['–', 0], cmp: f ? vsB('Spent', f.expenses, pm?.expenses, true) : '' },
+    in: { to: 'budget', name: 'Income', small: f ? d(f.income, pm?.income) : ['–', 0], cmp: f ? vsB('Income', f.income, pm?.income) : '' },
   }, reached = milestones(w, T).filter(b => b.on), won = reached.filter(b => newlyDone(reached.map(x => x.name)).includes(b.name));
   view.innerHTML = `<h1 class="sr">Home</h1>${prev?.total == null ? heroHtml(skyNow(), 'Net worth', eur(now.total), '') : heroHtml(skyNow(), new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' }), signed(Math.round(now.total - prev.total)), '', cls(Math.round(now.total - prev.total)))}
     <div class="t3">${homePick().map(x => figs[x] || figs.trading).map(tile).join('')}</div>${debts}${won.map(b => `<a class="won-a" href="#/wealth/goals"><b>${esc(b.name)}</b> reached</a>`).join('')}
@@ -2181,13 +2182,13 @@ async function budgetYearPage() {
   budgetMonthSel = budgetMonthSel || budgetNow();
   const year = budgetYearSel || +(budgetMonthSel === budgetNow() ? today() : budgetMonthSel).slice(0, 4), fl = await api('budget/flow/' + year);
   if (current !== 'budget' || budgetView !== 'year') return;
-  const T = fl.targets, ms = fl.months, inc = ms.reduce((t, m) => t + m.income, 0), last = ms.at(-1)?.month;
-  const span = ms.length ? `${MONTHS[+ms[0].month.slice(5) - 1]} to ${MONTHS[+last.slice(5) - 1]} ${year}${year === +fl.now.slice(0, 4) ? ', to date' : ''}` : '';
+  const T = fl.targets, ms = fl.months, inc = ms.reduce((t, m) => t + m.income, 0), last = ms.at(-1)?.month, lived = ms.filter(m => m.income || m.expenses); // a month just started, still empty, is neither good nor bad
+  const span = ms.length ? `${MONTHS[+ms[0].month.slice(5) - 1]}${ms.length > 1 ? ` to ${MONTHS[+last.slice(5) - 1]}` : ''} ${year}${year === +fl.now.slice(0, 4) ? ', to date' : ''}` : '';
   const rows = TARGET_FAMS.map(([name, keys, hint]) => { const v = ms.reduce((t, m) => t + famVal(m, keys), 0), tgt = ms.reduce((t, m) => t + m.income * T[name], 0); return { name, keys, hint, v, tgt, g: gapOf(name, v, tgt) }; });
   const top = Math.max(1, ...rows.map(r => Math.max(r.v, r.tgt))), gap = v => PHONE.matches ? signed(v).replace('€', '') : signed(v); // seven columns on a phone
   view.innerHTML = `
     <h1 class="sr">Budget, year</h1>
-    ${say(ms.length ? `Income covered spending in <b>${ms.filter(m => m.income >= m.expenses).length} of ${ms.length}</b> months.` : '')}${budgetSpheres(fl)}
+    ${say(lived.length ? `Income covered spending in <b>${lived.filter(m => m.income >= m.expenses).length} of ${lived.length}</b> month${lived.length > 1 ? 's' : ''}.` : '')}${budgetSpheres(fl)}
     ${!ms.length ? '<div class="card bx-macro"><div class="empty">No transactions</div></div>' : `<div class="card bx-macro"><div class="card-head" title="White mark: target, a share of each month’s income (50/30/20: needs 35 + 15, wants 30, saving 20). Saving = personal saving + trading deposits, less what was taken back."><h2>Spending and targets</h2><span class="muted tiny">${span} · income ${eur(inc)}</span></div>
       ${rows.map(r => `<div class="bx-mr" style="--c:var(${FAM[r.keys[0]][1]})"><span class="bx-fn"><i></i>${famName(r.name)} · ${pct(T[r.name], 0)}<small class="muted">${r.hint}</small></span>
         <span class="bx-cum" title="${eur(r.v)} for a target of ${eur(r.tgt)}"><i class="${r.g.bad ? 'bad' : ''}" style="width:${(Math.max(0, r.v) / top * 100).toFixed(1)}%;--at:${(r.v > r.tgt ? r.tgt / r.v * 100 : 100).toFixed(1)}%"></i><u style="left:${(r.tgt / top * 100).toFixed(1)}%"></u></span>
@@ -2280,9 +2281,9 @@ routes.budget = async function budget() {
   const drive = mo.cats.filter(c => c.group !== 'Adjustment').map(c => [cat(c.category), c.total - ((mo.isNow ? c.avgToDate : c.avg) ?? c.total)]).sort((a, b) => gapP > 0 ? b[1] - a[1] : a[1] - b[1])[0], big = mo.entries.filter(e => e.kind === 'expense' && e.source !== 'regul').sort((a, b) => b.amount - a.amount)[0];
   const dayN = mo.isNow ? mo.day : 31, was = flM.months[at - 1], ml = m => MON[+m.slice(5) - 1], upTo = m => (m.daily || []).slice(0, dayN).reduce((a, v) => a + v, 0);
   const why = gapP == null ? '' : Math.abs(gapP) < 1 ? 'Spending is as usual.' : `<b>${eur(Math.abs(gapP))}</b> ${gapP > 0 ? 'more' : 'less'} than usual${drive && Math.abs(drive[1]) > 1 && drive[1] > 0 === gapP > 0 ? `, first because of ${esc(drive[0]).toLowerCase()} (${signed(drive[1])})` : ''}.`;
-  const hero = !f ? `<div class="card" data-s="month">${step}${emptyCard('card', `No transactions in ${title}`, 'expense', 'Add an expense')}</div>` : `<div data-s="month">${heroHtml('lake', step, signed(f.left).replace(/^\+/, ''), f.cash != null ? `${f.left >= 0 ? 'left today' : 'missing today'}, after the Amex bill` : f.left >= 0 ? 'left at the end' : 'missing at the end', f.left < 0 ? 'neg' : '')}${say(why)}
+  const hero = !f ? `<div class="card" data-s="month">${step}${emptyCard('card', `No transactions in ${title}`, 'expense', 'Add an expense')}</div>` : `<div data-s="month">${heroHtml('lake', step, signed(f.left).replace(/^\+/, ''), f.cash != null ? `${f.left >= 0 ? 'left today' : 'missing today'}${f.amexDue ? ', after the Amex bill' : ''}` : f.left >= 0 ? 'left at the end' : 'missing at the end', f.left < 0 ? 'neg' : '')}${say(f.income || f.expenses ? why : '')}
     <div class="t3"><div${was ? cmp({ t: 'Money in', n: [ml(f.month), f.income], w: [ml(was.month), was.income] }) : ''} title="Work, meal vouchers and trading profit"><small>In</small><b>${eur(f.income)}</b></div><div${was?.daily ? cmp({ t: 'Money out', n: [ml(f.month), upTo(f)], w: [ml(was.month) + (mo.isNow ? ` to day ${mo.day}` : ''), upTo(was)], bad: true }) : ''} title="${f.amex > 0.5 ? `Amex purchases included: ${eur(f.amex)}` : 'No Amex purchase'}"><small>Out</small><b>${eur(f.expenses)}</b></div><div title="Against the average of the previous months, 3 at most"><small>Vs usual</small><b class="${gapP > 1 ? 'lime' : ''}">${gapP == null ? '–' : signed(gapP)}</b></div></div>
-    <div class="card bx-hero">${ioBars(f)}<p class="muted tiny">${f.cash != null ? `Cash ${eur(f.cash, 2)} − Amex due ${eur(f.amexDue, 2)}` : 'All money in − all money out, with last month’s balance'}</p></div></div>`;
+    <div class="card bx-hero">${ioBars(f)}<p class="muted tiny">${f.cash != null ? `Cash ${eur(f.cash, 2)}${f.amexDue ? ` − Amex due ${eur(f.amexDue, 2)}` : ''}` : 'All money in − all money out, with last month’s balance'}</p></div></div>`;
   const share = mo.joint.full ? `<span title="${mo.joint.half ? '50/50 until Oct 2026' : 'Since Nov 2026, every month uses each one’s part of all the joint deposits up to today'}. You count ${eur(mo.joint.mine)} of the ${eur(mo.joint.full)} paid.">Joint Revolut in ${title}: you ${pct(mo.joint.share, 1)}, Partner ${pct(1 - mo.joint.share, 1)}</span>` : 'Your share of every expense';
   view.innerHTML = `
     <h1 class="sr">Budget</h1>
@@ -2457,7 +2458,7 @@ function milestones(w, { left, full }) {
 }
 let nwTile = null; // tile of Wealth opened on the phone
 routes.patrimoine = async function patrimoine() {
-  const [w, moves, byr] = await Promise.all([api('wealth'), api('movements?limit=1000'), api('budget/year/' + today().slice(0, 4)).catch(() => null)]);
+  const [w, moves, byr] = await Promise.all([api('wealth'), api('movements?limit=1000'), Promise.all([1, 0].map(n => api('budget/year/' + (+budgetNow().slice(0, 4) - n)).catch(() => null))).then(l => ({ months: l.flatMap(y => y?.months || []).filter(m => m.month >= addMonths(budgetNow(), -12)) }))]); // the last 12 budget months
   if (current !== 'patrimoine') return;
   const { now, live } = w, month = today().slice(0, 7), past = w.history, prev = past.at(-1), hist = [...past, { month, ...now }];
   const lastBal = w.balances[0], own = now.trading + now.savings + now.cash;
@@ -2537,7 +2538,7 @@ routes.patrimoine = async function patrimoine() {
     const parts = [
       { n: 'Savings rate', v: saveRate == null ? null : cl(saveRate / target), why: saveRate == null ? 'No complete month yet' : `${pct(saveRate, 0)} of income kept over the last ${done.length} months, target ${pct(target, 0)}` },
       { n: 'Debts', v: yearInc ? cl(1 - now.debt / yearInc) : null, why: yearInc ? `Net debt ${eur(now.debt)}, ${pct(now.debt / yearInc, 0)} of a year of income` : 'No income yet' },
-      { n: 'Months on budget', v: ys.length ? under / ys.length : null, why: ys.length ? `${under} of ${ys.length} months within 75% of their income this year` : 'No complete month yet' },
+      { n: 'Months on budget', v: ys.length ? under / ys.length : null, why: ys.length ? `${under} of ${ys.length} months within 75% of their income` : 'No complete month yet' },
       { n: 'Open losses', v: uShare == null ? null : cl(1 - uShare / 0.65), why: uShare == null ? 'No trading equity' : `Open loss ${pct(uShare, 0)} of equity; alert at 65%` }].filter(p => p.v != null);
     const score = parts.length ? Math.round(parts.reduce((t, p) => t + p.v, 0) / parts.length * 100) : null, tone = score >= 70 ? 'pos' : 'warn';
     const box = $('#health'); if (box) { if (score == null) box.remove(); else {
