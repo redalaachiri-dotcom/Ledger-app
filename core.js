@@ -374,10 +374,17 @@ function jointShares() {
   };
 }
 // entries with amount = the user's part; `full` = the amount paid, on joint accounts only
+// The budget month M runs from the 24th of M-1 to the 23rd of M, whatever the day the salary arrives (trading, wealth and Home keep calendar months).
+// The cash corrections stay in the month they were written for. e.month = budget month, e.day = day of that month (1 = the 24th).
+const BUDGET_DAY = 24, budgetStart = m => `${monthBefore(m)}-${BUDGET_DAY}`, budgetEnd = m => `${m}-${BUDGET_DAY - 1}`, budgetDays = m => daysIn(monthBefore(m));
+const budgetMonthOf = date => (+date.slice(8, 10) >= BUDGET_DAY ? monthAfter(date.slice(0, 7)) : date.slice(0, 7));
+const budgetDay = (date, m) => Math.min(budgetDays(m), Math.max(1, Math.round((Date.parse(date) - Date.parse(budgetStart(m))) / 864e5) + 1));
 function budgetEntries(prefix) {
-  const share = jointShares();
-  return all('SELECT * FROM budget_entries WHERE substr(date,1,?) = ? ORDER BY date DESC, id DESC', prefix.length, prefix)
-    .map(e => (isJoint(e.account) ? { ...e, full: e.amount, amount: e.amount * share(e.date.slice(0, 7)) } : e));
+  const share = jointShares(), today = localDate(), [from, to] = prefix.length === 7 ? [prefix, prefix] : prefix ? [`${prefix}-01`, `${prefix}-12`] : ['0001-02', '9999-11'];
+  return all('SELECT * FROM budget_entries WHERE date BETWEEN ? AND ? ORDER BY date DESC, id DESC', budgetStart(from), `${to}-31`).map(e => {
+    const month = e.category === 'Adjustment' ? e.date.slice(0, 7) : budgetMonthOf(e.date), date = e.source === 'regul' && e.date > today ? today : e.date;
+    return { ...e, date, month, day: budgetDay(date, month), ...(isJoint(e.account) ? { full: e.amount, amount: e.amount * share(e.date.slice(0, 7)) } : {}) };
+  }).filter(e => e.month >= from && e.month <= to);
 }
 // Three kinds of lines: income, transfers (savings, trading deposits, loans: money moved, neither earned nor spent), expenses (all the rest)
 const INCOME_CATS = ['Income', 'IncomeTrading'], TRANSFER_CATS = ['PS', 'CS', 'Investment', 'Borrowed'], GROUPS = { Fixed: ['Rent', 'Bills', 'Subscriptions', 'Debt'], Everyday: ['Groceries', 'Transport', 'Health'], Leisure: ['Outfood', 'Entertainment', 'Shopping', 'Trip'], Occasional: ['Support', 'Taxes'], Adjustment: ['Adjustment'] };
@@ -405,43 +412,40 @@ function expectedBills(month, now, m1, m2) {
   const bills = l => l.filter(e => isBill(e) && (e.full ?? e.amount) > 0), paid = e => e.full ?? e.amount;
   const same = (a, b) => a.account === b.account && a.category === b.category && Math.abs(paid(a) - paid(b)) <= 0.03 * paid(a);
   const take = (l, e) => { const n = l.findIndex(x => same(e, x)); return n < 0 ? null : l.splice(n, 1)[0]; };
-  const cur = bills(now), old = bills(m2), share = jointShares()(month), last = daysIn(month), out = [];
+  const cur = bills(now), old = bills(m2), share = jointShares()(month), out = [];
   for (const e of bills(m1)) {
     const before = take(old, e); if (!before || take(cur, e)) continue;
-    out.push({ date: month + '-' + String(Math.min(last, +e.date.slice(8))).padStart(2, '0'), account: e.account, category: e.category, label: e.label || before.label, paid: paid(e), mine: round(paid(e) * (isJoint(e.account) ? share : 1)) });
+    const dd = +e.date.slice(8), cal = dd >= BUDGET_DAY ? monthBefore(month) : month; out.push({ date: cal + '-' + String(Math.min(daysIn(cal), dd)).padStart(2, '0'), account: e.account, category: e.category, label: e.label || before.label, paid: paid(e), mine: round(paid(e) * (isJoint(e.account) ? share : 1)) });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 // every transaction whose category, account, label or amount contains the text; totals of the expenses, my share
 function budgetSearch(q, cats) {
-  const t = String(q || '').trim().toLowerCase(), now = localDate(), list = t.length < 2 ? [] : budgetEntries('').filter(e => cats.includes(e.category) || `${e.source === 'regul' ? 'regul' : e.account} ${e.label || ''}`.toLowerCase().includes(t) || Math.abs(e.full ?? e.amount).toFixed(2).startsWith(t));
-  const spent = p => round(total(list.filter(e => e.date.startsWith(p) && kindOf(e.category) === 'expense')));
-  return { n: list.length, month: now.slice(0, 7), monthTotal: spent(now.slice(0, 7)), yearTotal: spent(now.slice(0, 4)), entries: list.slice(0, 40).map(e => ({ ...e, amount: round(e.amount) })) };
+  const t = String(q || '').trim().toLowerCase(), now = budgetMonthOf(localDate()), list = t.length < 2 ? [] : budgetEntries('').filter(e => cats.includes(e.category) || `${e.source === 'regul' ? 'regul' : e.account} ${e.label || ''}`.toLowerCase().includes(t) || Math.abs(e.full ?? e.amount).toFixed(2).startsWith(t));
+  const spent = p => round(total(list.filter(e => e.month.startsWith(p) && kindOf(e.category) === 'expense')));
+  return { n: list.length, month: now, monthTotal: spent(now), yearTotal: spent(now.slice(0, 4)), entries: list.slice(0, 40).map(e => ({ ...e, amount: round(e.amount) })) };
 }
 function budgetMonth(month) {
-  const entries = budgetEntries(month), now = localDate(), isNow = month === now.slice(0, 7), days = daysIn(month), day = isNow ? +now.slice(8) : days;
+  const entries = budgetEntries(month), now = localDate(), isNow = month === budgetMonthOf(now), days = budgetDays(month), day = isNow ? budgetDay(now, month) : days;
   const prev = []; for (let m = month, n = 0; n < 3; n++) { m = monthBefore(m); const l = budgetEntries(m); if (l.length) prev.push(l); }
   const of = (l, kind) => l.filter(e => kindOf(e.category) === kind), exp = of(entries, 'expense'), prevExp = prev.map(l => of(l, 'expense'));
   const avg = fn => prev.length ? round(prevExp.reduce((a, l) => a + total(l.filter(fn)), 0) / prev.length) : null;
-  const upTo = (e, d) => +e.date.slice(8) <= d;
+  const upTo = (e, d) => e.day <= d;
   const cats = [...new Set([exp, ...prevExp].flat().map(e => e.category))].map(c => { const l = exp.filter(e => e.category === c);
     return { category: c, group: groupOf(c), total: round(total(l)), n: l.length, avg: avg(e => e.category === c), avgToDate: avg(e => e.category === c && upTo(e, day)) }; })
     .filter(c => c.n || c.avg).sort((a, b) => b.total - a.total || (b.avg || 0) - (a.avg || 0));
   const income = round(-total(of(entries, 'income'))), expenses = round(total(exp)), moved = of(entries, 'transfer');
-  const pace = Array.from({ length: days }, (_, n) => ({ date: month + '-' + String(n + 1).padStart(2, '0'), spent: n < day ? round(total(exp.filter(e => upTo(e, n + 1)))) : null, avg: avg(e => upTo(e, n + 1 === days ? 31 : n + 1)) }));
+  const pace = Array.from({ length: days }, (_, n) => ({ date: new Date(Date.parse(budgetStart(month)) + n * 864e5).toISOString().slice(0, 10), spent: n < day ? round(total(exp.filter(e => upTo(e, n + 1)))) : null, avg: avg(e => upTo(e, n + 1 === days ? 31 : n + 1)) }));
   const joint = entries.filter(e => e.full != null), // the plan follows the real income: money borrowed or capital taken back from trading does not raise the budget
     plan = planFor(budgetFlow(+month.slice(0, 4)).months.find(m => m.month === month)?.income ?? income);
-  // what the bank accounts allow until the end of the month: cash today less the Amex bill still to be paid this month
-  const live = isNow ? liveBalances() : null, bill = live && amexBills().bills.find(b => b.due.slice(0, 7) === month);
-  const limit = live ? { cash: round(live.total), amex: bill?.amount || 0, due: bill?.due || null, left: round(live.total - (bill?.amount || 0)) } : null;
-  return { month, isNow, day, days, limit, plan, income, expenses, net: round(income - expenses), cash: round(-total(entries)),
+  return { month, isNow, day, days, plan, income, expenses, net: round(income - expenses), cash: round(-total(entries)),
     transfers: TRANSFER_CATS.map(c => ({ category: c, total: round(total(moved.filter(e => e.category === c))) })).filter(t => t.total),
     cats, pace, expected: isNow && prev.length > 1 ? expectedBills(month, entries, prev[0], prev[1]) : [],
     entries: entries.map(e => ({ ...e, kind: kindOf(e.category), amount: round(e.amount) })),
     joint: { share: jointShares()(month), half: month <= JOINT_HALF_UNTIL, full: round(joint.reduce((a, e) => a + e.full, 0)), mine: round(total(joint)) } };
 }
 function budgetYear(year) {
-  const l = budgetEntries(String(year)), months = [...new Set(l.map(e => e.date.slice(0, 7)))].sort().map(m => { const x = l.filter(e => e.date.slice(0, 7) === m);
+  const l = budgetEntries(String(year)), months = [...new Set(l.map(e => e.month))].sort().map(m => { const x = l.filter(e => e.month === m);
     const income = round(-total(x.filter(e => kindOf(e.category) === 'income'))), expenses = round(total(x.filter(e => kindOf(e.category) === 'expense'))); return { month: m, income, expenses, net: round(income - expenses) }; });
   return { year: Number(year), months, plan: planFor(avgIncome(months)), years: all('SELECT DISTINCT substr(date,1,4) y FROM budget_entries ORDER BY y').map(r => Number(r.y)) };
 }
@@ -472,7 +476,7 @@ function tradeLinks() {
 }
 function flowOf(month, links) {
   const l = budgetEntries(month), r2 = round, out = { month, salary: 0, vouchers: 0, tradingIncome: 0, tradingCapital: 0, borrowed: 0, internal: 0, amex: 0, expenses: 0,
-    families: { Fixed: 0, Everyday: 0, Lifestyle: 0, Savings: 0, Trading: 0 }, cats: {}, daily: Array(new Date(+month.slice(0, 4), +month.slice(5), 0).getDate()).fill(0) }; // daily: the same expenses, day by day
+    families: { Fixed: 0, Everyday: 0, Lifestyle: 0, Savings: 0, Trading: 0 }, cats: {}, daily: Array(budgetDays(month)).fill(0) }; // daily: the same expenses, day by day
   for (const e of l) {
     const k = links.get(e.id);
     if (k?.internal) { out.internal += Math.abs(e.amount); continue; }
@@ -480,7 +484,7 @@ function flowOf(month, links) {
     else if (e.category === 'IncomeTrading') { const p = k ? k.profit : 1; out.tradingIncome -= e.amount * p; out.tradingCapital -= e.amount * (1 - p); }
     else if (e.category === 'Borrowed') out.borrowed -= e.amount;
     else { const f = familyOf(e.category); out.families[f] += e.amount; out.cats[e.category] = (out.cats[e.category] || 0) + e.amount;
-      if (kindOf(e.category) === 'expense') { out.expenses += e.amount; out.daily[+e.date.slice(8) - 1] += e.amount; if (e.account === 'Amex') out.amex += e.amount; } }
+      if (kindOf(e.category) === 'expense') { out.expenses += e.amount; out.daily[e.day - 1] += e.amount; if (e.account === 'Amex') out.amex += e.amount; } }
   }
   out.families.Trading -= out.tradingCapital; // capital taken back lowers what went to trading
   for (const k of ['salary', 'vouchers', 'tradingIncome', 'tradingCapital', 'borrowed', 'internal', 'amex', 'expenses']) out[k] = r2(out[k]);
@@ -495,10 +499,10 @@ function flowOf(month, links) {
   return out;
 }
 function budgetFlow(year) {
-  const links = tradeLinks(), nowM = localDate().slice(0, 7), ids = Array.from({ length: 12 }, (_, n) => `${year}-${String(n + 1).padStart(2, '0')}`).filter(m => m <= nowM);
+  const links = tradeLinks(), nowM = budgetMonthOf(localDate()), ids = Array.from({ length: 12 }, (_, n) => `${year}-${String(n + 1).padStart(2, '0')}`).filter(m => m <= nowM);
   // balance after each month; the running month's is real money: cash today − Amex bills not paid yet, and the months before are walked back from it
   const START = '2025-01', first = START < `${year}-01` ? START : `${year}-01`, chain = [];
-  for (let m = first; m <= nowM; m = monthAfter(m)) { const f = flowOf(m, links); if (f.present) chain.push(f); }
+  for (let m = first; m <= nowM; m = monthAfter(m)) { const f = flowOf(m, links); if (f.present || (m === nowM && chain.length)) chain.push(f); } // the running month is there from its first day, with nothing in it yet
   const live = liveBalances(), last = chain.at(-1), anchored = !!(live && last && last.month === nowM);
   if (anchored) { let bal = round(live.total - amexOwed()); for (let k = chain.length - 1; k >= 0; k--) { const f = chain[k]; f.left = bal; f.carry = round(bal - f.result); bal = f.carry; } }
   else { let bal = 0; for (const f of chain) { f.carry = round(bal); f.left = round(f.result + f.carry); bal = f.left; } }
@@ -511,8 +515,8 @@ function budgetFlow(year) {
 db.exec('CREATE TABLE IF NOT EXISTS budget_targets(year INTEGER NOT NULL, category TEXT NOT NULL, monthly REAL NOT NULL, PRIMARY KEY (year, category))');
 const median = l => { if (!l.length) return 0; const a = [...l].sort((x, y) => x - y), n = a.length >> 1; return a.length % 2 ? a[n] : (a[n - 1] + a[n]) / 2; };
 function budgetGrid(year) {
-  const nowM = localDate().slice(0, 7), exp = l => l.filter(e => kindOf(e.category) === 'expense');
-  const raw = budgetEntries(String(year)).filter(e => e.date.slice(0, 7) <= nowM), l = exp(raw), has = new Set(raw.map(e => e.date.slice(0, 7))), first = [...has].sort()[0];
+  const nowM = budgetMonthOf(localDate()), exp = l => l.filter(e => kindOf(e.category) === 'expense');
+  const raw = budgetEntries(String(year)).filter(e => e.month <= nowM), l = exp(raw), has = new Set(raw.map(e => e.month)), first = [...has].sort()[0];
   const ids = Array.from({ length: 12 }, (_, n) => `${year}-${String(n + 1).padStart(2, '0')}`);
   const base = []; for (let m = `${year}-12` < nowM ? `${year}-12` : monthBefore(nowM), n = 0; n < 12; n++, m = monthBefore(m)) { const x = budgetEntries(m); if (x.length) base.push(exp(x)); }
   const saved = get('SELECT MAX(year) y FROM budget_targets WHERE year <= ?', year)?.y ?? null;
@@ -520,17 +524,17 @@ function budgetGrid(year) {
   const names = [...new Set([...l.map(e => e.category), ...set.keys()])];
   const cats = names.map(c => { const mine = l.filter(e => e.category === c);
     const suggested = Math.max(0, Math.round(median(base.map(x => total(x.filter(e => e.category === c))))));
-    return { category: c, group: groupOf(c), values: ids.map(m => has.has(m) ? round(total(mine.filter(e => e.date.startsWith(m)))) : null), total: round(total(mine)), target: saved ? set.get(c) ?? 0 : suggested, suggested }; })
+    return { category: c, group: groupOf(c), values: ids.map(m => has.has(m) ? round(total(mine.filter(e => e.month === m))) : null), total: round(total(mine)), target: saved ? set.get(c) ?? 0 : suggested, suggested }; })
     .sort((a, b) => b.total - a.total);
-  const inc = [...has].map(m => ({ income: -total(raw.filter(e => e.date.startsWith(m) && kindOf(e.category) === 'income')) }));
+  const inc = [...has].map(m => ({ income: -total(raw.filter(e => e.month === m && kindOf(e.category) === 'income')) }));
   return { year, saved, plan: planFor(avgIncome(inc)), cats, years: all('SELECT DISTINCT substr(date,1,4) y FROM budget_entries ORDER BY y').map(r => Number(r.y)),
-    months: ids.map(m => ({ month: m, end: `${m}-${daysIn(m)}`, now: m === nowM, present: has.has(m), counted: !!first && m >= first, total: has.has(m) ? round(total(l.filter(e => e.date.startsWith(m)))) : null })) };
+    months: ids.map(m => ({ month: m, end: budgetEnd(m), now: m === nowM, present: has.has(m), counted: !!first && m >= first, total: has.has(m) ? round(total(l.filter(e => e.month === m))) : null })) };
 }
 // accounts and categories: the ones used in the last 90 days first
 function budgetMeta() {
   const since = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
   const list = c => all(`SELECT ${c} v, COUNT(*) n, SUM(date >= ?) recent FROM budget_entries WHERE source <> 'regul' AND lower(account) NOT IN ('regul', 'correction', 'rebalance', '?') GROUP BY ${c} HAVING n > 5 OR recent > 0 ORDER BY recent DESC, n DESC`, since).map(r => r.v);
-  return { groups: { ...Object.fromEntries(Object.entries(GROUPS).filter(([g]) => g !== 'Adjustment')), Income: INCOME_CATS, 'Money moved': TRANSFER_CATS }, toSort: budgetReview().length, accounts: [...new Set([...list('account'), ...(liveBalances()?.items || []).map(i => i.account).filter(a => a !== 'Revolut joint')])], months: all('SELECT DISTINCT substr(date,1,7) m FROM budget_entries ORDER BY m DESC').map(r => r.m) };
+  return { groups: { ...Object.fromEntries(Object.entries(GROUPS).filter(([g]) => g !== 'Adjustment')), Income: INCOME_CATS, 'Money moved': TRANSFER_CATS }, toSort: budgetReview().length, accounts: [...new Set([...list('account'), ...(liveBalances()?.items || []).map(i => i.account).filter(a => a !== 'Revolut joint')])], months: [...new Set(budgetEntries('').map(e => e.month))].sort().reverse() };
 }
 function readEntry(b) {
   need(isDate(b.date), 'invalid date'); need(b.amount !== '' && b.amount != null && Number.isFinite(Number(b.amount)) && Number(b.amount) !== 0, 'invalid amount');
@@ -548,7 +552,7 @@ const monthBefore = m => { const [y, n] = m.split('-').map(Number); return n ===
 const monthAfter = m => { const [y, n] = m.split('-').map(Number); return n === 12 ? `${y + 1}-01` : `${y}-${String(n + 1).padStart(2, '0')}`; };
 const amexDue = date => { const m = +date.slice(8, 10) > AMEX_CLOSE ? monthAfter(date.slice(0, 7)) : date.slice(0, 7); return `${m}-${daysIn(m)}`; };
 function cashCheck(date, items, createdAt = null, extra = []) {
-  const month = date.slice(0, 7);
+  const month = budgetMonthOf(date); // the correction goes to the budget month of the statement
   const dep = [...all('SELECT person, amount FROM joint_deposits WHERE date <= ?', date), ...extra];
   const sum = l => l.reduce((a, x) => a + x.amount, 0), all_ = sum(dep), share = all_ > 0 ? Math.min(1, Math.max(0, sum(dep.filter(d => d.person === 'me')) / all_)) : 0.5;
   let own = 0, joint = 0;
@@ -600,7 +604,7 @@ function liveBalances() {
   return { date: s.date, items, share, total: items.reduce((a, i) => a + i.amount * (i.joint ? share : 1), 0) };
 }
 function alerts() {
-  const list = [], now = localDate(), month = now.slice(0, 7);
+  const list = [], now = localDate(), month = budgetMonthOf(now);
   // the next Amex bill, two weeks ahead, against the account that pays it
   const ax = amexBills(), bill = ax.bills.find(b => b.amount > 0), payer = liveBalances()?.items.find(i => i.account === ax.account);
   if (bill && payer && payer.amount < bill.amount && (Date.parse(bill.due) - Date.parse(now)) / 864e5 <= 14) list.push({ type: 'amex', level: 'warn', due: bill.due, amount: bill.amount, account: payer.account, balance: payer.amount });
@@ -737,10 +741,10 @@ function wealth() {
 
 // The joint account seen by both: whole amounts (not one's share) and nothing personal. Months since each one's deposits count.
 function jointMonth(month) {
-  const now = localDate().slice(0, 7), months = []; for (let m = monthAfter(JOINT_HALF_UNTIL); m <= now; m = monthAfter(m)) months.push(m);
+  const now = budgetMonthOf(localDate()), months = []; for (let m = monthAfter(JOINT_HALF_UNTIL); m <= now; m = monthAfter(m)) months.push(m);
   if (!month) month = months.at(-1); need(months.includes(month), 'invalid month');
-  const cats = new Map(), end = month === now ? localDate() : `${month}-${daysIn(month)}`;
-  for (const e of all('SELECT account, amount, category FROM budget_entries WHERE date BETWEEN ? AND ?', `${month}-01`, end)) if (isJoint(e.account) && kindOf(e.category) === 'expense') cats.set(e.category, (cats.get(e.category) || 0) + e.amount);
+  const cats = new Map(), end = month === now ? localDate() : budgetEnd(month);
+  for (const e of all('SELECT account, amount, category FROM budget_entries WHERE date BETWEEN ? AND ?', budgetStart(month), end)) if (isJoint(e.account) && kindOf(e.category) === 'expense') cats.set(e.category, (cats.get(e.category) || 0) + e.amount);
   const list = [...cats].map(([category, total]) => ({ category, group: groupOf(category), total: round(total) })).sort((a, b) => b.total - a.total);
   const deposits = all('SELECT date, person, amount FROM joint_deposits WHERE date <= ? ORDER BY date DESC, id DESC', end), paid = p => round(deposits.filter(d => p === 'me' ? d.person === 'me' : d.person !== 'me').reduce((a, d) => a + d.amount, 0));
   const live = month === now ? liveBalances()?.items.filter(i => i.joint) : null; // the balance is only known today

@@ -27,6 +27,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const sdate = d => !d ? '–' : d.slice(0, 4) === today().slice(0, 4) ? fdate(d).replace(/ \d{4}$/, '') : fdate(d);
 const fdate = d => { if (!d) return '–'; const [y, m, j] = d.slice(0, 10).split('-'); return `${+j} ${MONTHS[m - 1]} ${y}`; };
 const fmonth = m => { const [y, mm] = m.split('-'); return `${MONTHS[mm - 1]} ${y}`; };
+const addMonths = (m, n) => { const [y, k] = m.split('-').map(Number), t = y * 12 + k - 1 + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
+const budgetMonthOf = d => +d.slice(8) >= 24 ? addMonths(d.slice(0, 7), 1) : d.slice(0, 7), budgetNow = () => budgetMonthOf(today()); // a budget month starts on the 24th of the month before (server.js, BUDGET_DAY)
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const CAT_EN = { Rent: 'Housing', Bills: 'Bills', Subscriptions: 'Subscriptions', Debt: 'Loans', Groceries: 'Groceries', Outfood: 'Eating out', Transport: 'Transport', Health: 'Health & care', Entertainment: 'Going out', Shopping: 'Shopping & home', Trip: 'Travel', Support: 'Family & gifts', Taxes: 'Taxes & fees', Adjustment: 'Adjustment', Income: 'Work income', IncomeTrading: 'Trading income', PS: 'Savings', CS: 'Couple savings', Investment: 'Investment', Borrowed: 'Borrowed' };
 const GROUP_COL = { Fixed: '--s1', Everyday: '--s3', Leisure: '--s2', Occasional: '--s4' };
@@ -1326,8 +1328,8 @@ view.addEventListener('click', e => { if (held) { held = false; e.preventDefault
 view.addEventListener('contextmenu', e => { if (e.target.closest('[data-cmp]') && PHONE.matches) e.preventDefault(); });
 // a category this month against the month before, up to the same day while the month is running
 async function catCmp(c) {
-  const m = budgetMonthSel || today().slice(0, 7), b = addMonths(m, -1), day = m === today().slice(0, 7) ? today().slice(8) : '31', [x, y] = await Promise.all([m, b].map(k => api('budget/month/' + k))), sum = l => l.entries.filter(e => e.category === c && e.date.slice(8) <= day).reduce((a, e) => a + e.amount, 0), save = c === 'PS' || c === 'Investment';
-  return { t: cat(c), n: [MON[+m.slice(5) - 1], sum(x)], w: [MON[+b.slice(5) - 1] + (day === '31' ? '' : ` 1–${+day}`), sum(y)], bad: !save };
+  const m = budgetMonthSel || budgetNow(), b = addMonths(m, -1), [x, y] = await Promise.all([m, b].map(k => api('budget/month/' + k))), sum = l => l.entries.filter(e => e.category === c && e.day <= (x.isNow ? x.day : 31)).reduce((a, e) => a + e.amount, 0), save = c === 'PS' || c === 'Investment';
+  return { t: cat(c), n: [MON[+m.slice(5) - 1], sum(x)], w: [MON[+b.slice(5) - 1] + (x.isNow ? ` to day ${x.day}` : ''), sum(y)], bad: !save };
 }
 
 // opening a page: it slides in and its main figure counts up to its value
@@ -1365,11 +1367,16 @@ function celebrate(names, n) {
   box.insertAdjacentHTML('beforeend', `<div class="won-t" role="status"><small>Reached</small><b>${esc(names.join(', '))}</b></div>${calm ? '' : Array.from({ length: 18 }, (_, i) => `<em style="left:${28 + i * 37 % 46}%;top:${18 + i * 23 % 48}%;--d:${(i * 0.09).toFixed(2)}s;--x:${(i % 2 ? 1 : -1) * (14 + i * 11 % 60)}px;--s:${6 + i * 7 % 15}px"></em>`).join('')}`); box.classList.add('won');
   if (!calm && n > 0) { img.src = `statue/${n - 1}.webp`; setTimeout(() => { if (img.isConnected) img.src = to; }, 900); } setTimeout(() => { box.classList.remove('won'); box.querySelectorAll('em').forEach(e => e.remove()); }, 5200); setTimeout(() => box.querySelector('.won-t')?.remove(), 9000);
 }
+// the budget flow of the year of month m, with the year next to it when m is January or December: the month before and after are always known
+async function budgetFlowAt(m) {
+  const y = +m.slice(0, 4), near = m.endsWith('-01') ? y - 1 : m.endsWith('-12') && `${y + 1}-01` <= budgetNow() ? y + 1 : 0, [fl, x] = await Promise.all([api('budget/flow/' + y), near ? api('budget/flow/' + near) : null]);
+  return x ? { ...fl, months: [...fl.months, ...x.months].sort((a, b) => a.month.localeCompare(b.month)) } : fl;
+}
 routes.home = async function home() {
-  const [w, o, fl] = await Promise.all([api('wealth'), api('overview'), api('budget/flow/' + today().slice(0, 4))]); if (current !== 'home') return;
-  const { now } = w, k = o.kpi, f = fl.months.find(m => m.month === today().slice(0, 7)), T = debtTotals(w), prev = w.history.at(-1), next = milestones(w, T).filter(b => !b.on).sort((a, b) => b.p - a.p)[0];
+  const [w, o, fl] = await Promise.all([api('wealth'), api('overview'), budgetFlowAt(budgetNow())]); if (current !== 'home') return;
+  const { now } = w, k = o.kpi, f = fl.months.find(m => m.month === budgetNow()), T = debtTotals(w), prev = w.history.at(-1), next = milestones(w, T).filter(b => !b.on).sort((a, b) => b.p - a.p)[0];
   const tile = f => `<a href="#/${f.to}"${f.cmp || ''}><small>${f.name}</small><b class="${cls0(f.small)}">${f.small[0] || '–'}</b></a>`; // only what changed: the amounts are on their own pages, or by a long press
-  const pm = prev && fl.months.find(m => m.month === prev.month), lab = [MON[+today().slice(5, 7) - 1], prev && MON[+prev.month.slice(5) - 1]];
+  const pm = fl.months.find(m => m.month === addMonths(budgetNow(), -1)), lab = [MON[+today().slice(5, 7) - 1], prev && MON[+prev.month.slice(5) - 1]];
   const vs = (t, a, b, bad) => b == null ? '' : cmp({ t, n: [lab[0], a], w: [lab[1], b], bad });
   // under each figure, always the same thing: the change since the last month, green when it is good news
   const was = prev && o.months.find(m => m.month === prev.month), d = (a, b, bad) => { if (a == null || b == null) return ['', 0]; const v = Math.round(a - b); return [signed(v), bad ? -v : v]; };
@@ -1410,7 +1417,7 @@ async function openAdd() {
   el.innerHTML = `<div class="adds-bg"></div><div class="adds" role="dialog" aria-label="Add"><u></u><h2>Add</h2><div class="adds-g">${acts.map(([k, t, i]) => `<button type="button" data-add="${k}">${icon(i)}<b>${t}</b></button>`).join('')}</div><p class="muted" id="adds-l">&nbsp;</p></div>`;
   el.hidden = false; document.body.classList.add('drawer-open');
   el.onclick = e => { const b = e.target.closest('[data-add]'); if (b) { closeAdd(); addAct(b.dataset.add); } else if (e.target.classList.contains('adds-bg')) closeAdd(); };
-  const m = today().slice(0, 7), of = async x => (await api('budget/month/' + x)).entries.filter(e => e.kind === 'expense' && e.source !== 'regul' && e.amount > 0 && e.category !== 'Adjustment').sort((a, b) => b.id - a.id)[0];
+  const m = budgetNow(), of = async x => (await api('budget/month/' + x)).entries.filter(e => e.kind === 'expense' && e.source !== 'regul' && e.amount > 0 && e.category !== 'Adjustment').sort((a, b) => b.id - a.id)[0];
   const last = await of(m).catch(() => null) || await of(addMonths(m, -1)).catch(() => null), p = $('#adds-l'); if (!last || !p) return;
   const paid = last.full ?? last.amount; p.innerHTML = `Last: ${esc(cat(last.category))}, ${eur(paid, 2)}, ${esc(last.account)} <button type="button" class="link-btn">Repeat</button>`;
   p.querySelector('button').onclick = () => { closeAdd(); repeatEntry(last); };
@@ -1677,7 +1684,7 @@ function closeLog() { const d = document.getElementById('logdrawer'); if (d) d.h
 async function fillLog(focus) {
   if (PHONE.matches) return fillQuick(focus);
   const box = document.querySelector('#logdrawer .drawer'), k = logDate; box.onclick = null;
-  const [day, tr, meta, mo] = await Promise.all([api('day-inputs/' + k), api(`trades?from=${k}&to=${k}`), api('budget/meta'), api('budget/month/' + k.slice(0, 7))]);
+  const [day, tr, meta, mo] = await Promise.all([api('day-inputs/' + k), api(`trades?from=${k}&to=${k}`), api('budget/meta'), api('budget/month/' + budgetMonthOf(k))]);
   const cur = day.current || {}, bud = mo.entries.filter(e => e.date === k), tot = tr.reduce((a, t) => a + t.amount, 0);
   box.innerHTML = `
     <div class="drawer-head"><div><div class="eyebrow">Log</div><div class="lg-nav"><button type="button" class="icon" data-step="-1" title="Previous day (←)">‹</button><h2 title="${fdate(k)}">${logLabel(k)}</h2><button type="button" class="icon" data-step="1" title="Next day (→)" ${k >= today() ? 'disabled' : ''}>›</button></div></div>
@@ -1711,7 +1718,7 @@ async function fillLog(focus) {
   q('#lg-pick').onclick = () => { const i = q('#lg-date'); try { i.showPicker(); } catch { i.focus(); i.click(); } };
   q('#lg-trade').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); b.amount = clean(b.amount); b.date = k; try { const { id } = await api('trades', { method: 'POST', body: b }); await after('Trade added', 'amount', undoAdd('trades', id)); } catch (err) { toast(err.message); } };
   q('#lg-day').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); for (const x of ['unrealised_loss', 'deposit', 'capital_withdrawal', 'profit_withdrawal']) b[x] = clean(b[x]); b.date = k; try { await api('day-inputs/' + k, { method: 'PUT', body: b }); await after('Day saved', null); } catch (err) { toast(err.message); } };
-  q('#lg-bud').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); let a = Math.abs(Number(clean(b.amount))); if (b.kind === 'inc') a = -a; b.amount = a; b.date = k; try { const { id } = await api('budget', { method: 'POST', body: b }); await after('Transaction added', 'budget', undoAdd('budget', id)); duck(id, k.slice(0, 7)); } catch (err) { toast(err.message); } };
+  q('#lg-bud').onsubmit = async e => { e.preventDefault(); const b = formData(e.target); let a = Math.abs(Number(clean(b.amount))); if (b.kind === 'inc') a = -a; b.amount = a; b.date = k; try { const { id } = await api('budget', { method: 'POST', body: b }); await after('Transaction added', 'budget', undoAdd('budget', id)); duck(id, budgetMonthOf(k)); } catch (err) { toast(err.message); } };
   box.querySelectorAll('[data-dt]').forEach(b => b.onclick = () => dropEntry('trades', tr.find(t => t.id === +b.dataset.dt)));
   box.querySelectorAll('[data-db]').forEach(b => b.onclick = () => dropEntry('budget', bud.find(e => e.id === +b.dataset.db)));
   const f = focus === 'amount' ? q('#lg-trade [name=amount]') : focus === 'budget' ? q('#lg-bud [name=amount]') : focus ? q(`#lg-day [name=${focus}]`) : null;
@@ -1764,7 +1771,7 @@ const quick = { tab: localStorage.getItem('qkTab') === 'trade' ? 'trade' : 'expe
 const countBy = (list, f) => { const m = new Map(); for (const x of list) { const v = f(x); if (v) m.set(v, (m.get(v) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]).map(([v]) => v); };
 const dayBefore = k => { const d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
 async function fillQuick(focus) {
-  const box = document.querySelector('#logdrawer .drawer'), k = logDate, m = k.slice(0, 7), prev = dayBefore(m + '-01').slice(0, 7);
+  const box = document.querySelector('#logdrawer .drawer'), k = logDate, m = budgetMonthOf(k), prev = addMonths(m, -1);
   if (focus === 'budget') quick.tab = 'expense'; else if (focus && focus !== 'amount') quick.tab = 'day';
   const [day, tr, all, meta, mo, old] = await Promise.all([api('day-inputs/' + k), api(`trades?from=${k}&to=${k}`), api('trades?limit=200'), api('budget/meta'), api('budget/month/' + m), api('budget/month/' + prev)]);
   const past = [...mo.entries, ...old.entries].filter(e => e.source !== 'regul' && e.category !== 'Adjustment'), bud = mo.entries.filter(e => e.date === k), cur = day.current || {};
@@ -2036,7 +2043,7 @@ const budgetNav = (fl, sel) => `<div class="card bx-navc"><div class="row bx-yr"
   <div class="bx-strip">${Array.from({ length: 12 }, (_, n) => { const m = `${fl.year}-${String(n + 1).padStart(2, '0')}`, f = fl.months.find(x => x.month === m);
     return f ? `<button class="bx-m ${f.left >= 0 ? 'up' : 'dn'}${m === sel ? ' sel' : ''}" data-m="${m}" aria-pressed="${m === sel}" title="${fmonth(m)}: ${f.left >= 0 ? `${eur(f.left)} left` : `${eur(-f.left)} over`}"><span>${MONTHS[n]}</span><i></i></button>`
       : `<button class="bx-m none" disabled><span>${MONTHS[n]}</span><i></i></button>`; }).join('')}</div></div>`;
-// Budget › Year: one sphere per month. Outer ring = share of the income spent (one turn = all of it, then a second turn), rays = the days, the 1st at the top.
+// Budget › Year: one sphere per month. Outer ring = share of the income spent (one turn = all of it, then a second turn), rays = the days, the first at the top.
 const spentShare = f => f.income > 0 ? f.expenses / f.income : f.expenses > 0 ? 9 : 0;
 const budgetSpheres = fl => `<div class="card bx-navc orb-card"><div class="row bx-yr"><button class="ghost small" data-y="-1" aria-label="Previous year" ${fl.years.includes(fl.year - 1) ? '' : 'disabled'}>‹</button><h2>${fl.year}</h2><button class="ghost small" data-y="1" aria-label="Next year" ${fl.years.includes(fl.year + 1) ? '' : 'disabled'}>›</button></div>
   <div class="orb-g">${MONTHS.map((t, n) => { const m = `${fl.year}-${String(n + 1).padStart(2, '0')}`, f = fl.months.find(x => x.month === m), r = f && spentShare(f), say = f && `${fmonth(m)}: ${eur(f.expenses)} spent, income ${eur(f.income)}`;
@@ -2171,8 +2178,8 @@ function walker(cv) {
 
 // ---- Year view: the year to date against the targets, then month by month
 async function budgetYearPage() {
-  budgetMonthSel = budgetMonthSel || today().slice(0, 7);
-  const year = budgetYearSel || +budgetMonthSel.slice(0, 4), fl = await api('budget/flow/' + year);
+  budgetMonthSel = budgetMonthSel || budgetNow();
+  const year = budgetYearSel || +(budgetMonthSel === budgetNow() ? today() : budgetMonthSel).slice(0, 4), fl = await api('budget/flow/' + year);
   if (current !== 'budget' || budgetView !== 'year') return;
   const T = fl.targets, ms = fl.months, inc = ms.reduce((t, m) => t + m.income, 0), last = ms.at(-1)?.month;
   const span = ms.length ? `${MONTHS[+ms[0].month.slice(5) - 1]} to ${MONTHS[+last.slice(5) - 1]} ${year}${year === +fl.now.slice(0, 4) ? ', to date' : ''}` : '';
@@ -2204,10 +2211,10 @@ function paceChart(el, mo) {
   const W = el.clientWidth; if (!W) return;
   const ph = W < 480, H = ph ? 320 : 380, L = 38, D = mo.days, T = mo.day, y1 = Math.round(H * 0.56), y2 = H - 24, P = mo.pace, plan = mo.income > 0 ? mo.plan?.monthly || 0 : 0;
   const mx = Math.max(100, plan, ...P.flatMap(p => [p.spent || 0, p.avg || 0])) * 1.06, X = d => +(L + (d - 0.5) / D * (W - L)).toFixed(1), Y = v => +(y1 - Math.max(0, v) / mx * (y1 - 14)).toFixed(1);
-  const step = [50, 100, 250, 500, 1000, 2000, 5000, 10000].find(k => mx / k <= 4) || 20000, line = k => P.filter(p => p[k] != null).map((p, i) => `${i ? 'L' : 'M'}${X(+p.date.slice(8))} ${Y(p[k])}`).join('');
+  const step = [50, 100, 250, 500, 1000, 2000, 5000, 10000].find(k => mx / k <= 4) || 20000, line = k => P.filter(p => p[k] != null).map((p, i) => `${i ? 'L' : 'M'}${X(P.indexOf(p) + 1)} ${Y(p[k])}`).join('');
   const fam = {}; for (const c of mo.cats) fam[c.category] = Object.keys(FAM_GROUPS).find(k => FAM_GROUPS[k].includes(c.group));
   const day = Array.from({ length: D + 1 }, () => ({ Fixed: 0, Everyday: 0, Lifestyle: 0 }));
-  for (const e of mo.entries) if (e.kind === 'expense') day[+e.date.slice(8)][fam[e.category] || 'Lifestyle'] += e.amount;
+  for (const e of mo.entries) if (e.kind === 'expense') day[e.day][fam[e.category] || 'Lifestyle'] += e.amount;
   const up = d => Math.max(0, day[d].Everyday) + Math.max(0, day[d].Lifestyle), bm = Math.max(1, ...day.map((_, d) => up(d))), B = v => Math.max(0, v) / bm * (y2 - y1 - 44), bw = Math.max(3, (W - L) / D * 0.36);
   // the three biggest days, without two amounts side by side
   const top = []; for (const d of day.map((_, d) => d).filter(d => up(d) >= 1).sort((a, b) => up(b) - up(a))) if (top.length < 3 && top.every(t => Math.abs(t - d) >= (ph ? 4 : 2))) top.push(d);
@@ -2216,13 +2223,13 @@ function paceChart(el, mo) {
   if (plan) s += `<path class="pl" d="M${L} ${Y(plan)}H${W}"/><text class="pl" x="${L + 4}" y="${Y(plan) - 6}">Plan ${eur(plan)}</text>`;
   s += `<path class="ar" d="${spent}V${Y(0)}H${X(1)}Z"/><path class="us" d="${line('avg')}"/><path class="sp" d="${spent}"/>${end != null ? `<circle class="end" cx="${X(T)}" cy="${Y(end)}" r="5.5"/>` : ''}<text x="${L}" y="${y1 + 20}">Per day, without fixed costs</text>`;
   for (let d = 1; d <= D; d++) {
-    const x = X(d), a = B(day[d].Everyday), b = B(day[d].Lifestyle), p = P[d - 1], date = `${d} ${MON[+mo.month.slice(5) - 1]}`;
+    const x = X(d), a = B(day[d].Everyday), b = B(day[d].Lifestyle), p = P[d - 1], date = sdate(p.date);
     s += d > T ? `<circle class="fu" cx="${x}" cy="${y2}" r="1.2"/>` : `<rect class="ev" x="${x - bw / 2}" y="${y2 - a}" width="${bw}" height="${a}" rx="${bw / 3}"/><rect class="li" x="${x - bw / 2}" y="${y2 - a - b}" width="${bw}" height="${b}" rx="${bw / 3}"/>`;
     if (top.includes(d)) s += `<text class="v" x="${x}" y="${y2 - a - b - 6}">${eur(up(d))}</text>`;
-    const l = d > T ? [date, p.avg == null ? '' : `Usual total by then ${eur(p.avg)}`] : [`${date}: ${eur(day[d].Fixed + day[d].Everyday + day[d].Lifestyle)}`, ...['Fixed', 'Everyday', 'Lifestyle'].filter(k => Math.abs(day[d][k]) >= 0.5).map(k => `${k} ${eur(day[d][k])}`), `Since the 1st ${eur(p.spent)}${p.avg == null ? '' : ` · usually ${eur(p.avg)}`}`];
+    const l = d > T ? [date, p.avg == null ? '' : `Usual total by then ${eur(p.avg)}`] : [`${date}: ${eur(day[d].Fixed + day[d].Everyday + day[d].Lifestyle)}`, ...['Fixed', 'Everyday', 'Lifestyle'].filter(k => Math.abs(day[d][k]) >= 0.5).map(k => `${k} ${eur(day[d][k])}`), `Since the start ${eur(p.spent)}${p.avg == null ? '' : ` · usually ${eur(p.avg)}`}`];
     s += `<rect class="hit" x="${x - (W - L) / D / 2}" width="${(W - L) / D}" height="${H}" data-tip="${esc(l.filter(Boolean).join('\n'))}"/>`;
   }
-  for (const d of [1, 8, 15, 22, 29]) if (d <= D) s += `<text class="m" x="${X(d)}" y="${H - 4}">${d}</text>`;
+  for (const d of [1, 8, 15, 22, 29]) if (d <= D) s += `<text class="m" x="${X(d)}" y="${H - 4}">${+P[d - 1].date.slice(8)}</text>`;
   el.innerHTML = `<svg class="pace" width="${W}" height="${H}" role="img" aria-label="Spending this month against a usual month"><defs><linearGradient id="pace-g" x2="0" y2="1"><stop stop-color="#f4d77a" stop-opacity=".28"/><stop offset="1" stop-color="#f4d77a" stop-opacity="0"/></linearGradient></defs>${s}</svg>`;
 }
 
@@ -2232,13 +2239,13 @@ const catIcon = (c, meta) => { const g = Object.keys(GROUP_COL).find(g => meta.g
 
 routes.budget = async function budget() {
   if (budgetView === 'year') return budgetYearPage();
-  budgetMonthSel = budgetMonthSel || today().slice(0, 7);
+  budgetMonthSel = budgetMonthSel || budgetNow();
   const my = +budgetMonthSel.slice(0, 4), year = budgetYearSel || my;
-  const [meta, mo, flM] = await Promise.all([api('budget/meta'), api('budget/month/' + budgetMonthSel), api('budget/flow/' + my)]);
+  const [meta, mo, flM] = await Promise.all([api('budget/meta'), api('budget/month/' + budgetMonthSel), budgetFlowAt(budgetMonthSel)]);
   const fl = year === my ? flM : await api('budget/flow/' + year);
   if (current !== 'budget' || budgetView !== 'month') return;
   const reload = async () => { const y = scrollY; await render(); scrollTo(0, y); };
-  const nowM = today().slice(0, 7), title = fmonth(budgetMonthSel), f = flM.months.find(x => x.month === budgetMonthSel) || null, T = flM.targets;
+  const nowM = budgetNow(), title = fmonth(budgetMonthSel), f = flM.months.find(x => x.month === budgetMonthSel) || null, T = flM.targets;
   const markDay = () => {};
 
   // ---- categories against their usual level (3 previous months; same day of the month for the current one)
@@ -2274,7 +2281,7 @@ routes.budget = async function budget() {
   const dayN = mo.isNow ? mo.day : 31, was = flM.months[at - 1], ml = m => MON[+m.slice(5) - 1], upTo = m => (m.daily || []).slice(0, dayN).reduce((a, v) => a + v, 0);
   const why = gapP == null ? '' : Math.abs(gapP) < 1 ? 'Spending is as usual.' : `<b>${eur(Math.abs(gapP))}</b> ${gapP > 0 ? 'more' : 'less'} than usual${drive && Math.abs(drive[1]) > 1 && drive[1] > 0 === gapP > 0 ? `, first because of ${esc(drive[0]).toLowerCase()} (${signed(drive[1])})` : ''}.`;
   const hero = !f ? `<div class="card" data-s="month">${step}${emptyCard('card', `No transactions in ${title}`, 'expense', 'Add an expense')}</div>` : `<div data-s="month">${heroHtml('lake', step, signed(f.left).replace(/^\+/, ''), f.cash != null ? `${f.left >= 0 ? 'left today' : 'missing today'}, after the Amex bill` : f.left >= 0 ? 'left at the end' : 'missing at the end', f.left < 0 ? 'neg' : '')}${say(why)}
-    <div class="t3"><div${was ? cmp({ t: 'Money in', n: [ml(f.month), f.income], w: [ml(was.month), was.income] }) : ''} title="Work, meal vouchers and trading profit"><small>In</small><b>${eur(f.income)}</b></div><div${was?.daily ? cmp({ t: 'Money out', n: [ml(f.month), upTo(f)], w: [ml(was.month) + (mo.isNow ? ` 1–${mo.day}` : ''), upTo(was)], bad: true }) : ''} title="${f.amex > 0.5 ? `Amex purchases included: ${eur(f.amex)}` : 'No Amex purchase'}"><small>Out</small><b>${eur(f.expenses)}</b></div><div title="Against the average of the previous months, 3 at most"><small>Vs usual</small><b class="${gapP > 1 ? 'lime' : ''}">${gapP == null ? '–' : signed(gapP)}</b></div></div>
+    <div class="t3"><div${was ? cmp({ t: 'Money in', n: [ml(f.month), f.income], w: [ml(was.month), was.income] }) : ''} title="Work, meal vouchers and trading profit"><small>In</small><b>${eur(f.income)}</b></div><div${was?.daily ? cmp({ t: 'Money out', n: [ml(f.month), upTo(f)], w: [ml(was.month) + (mo.isNow ? ` to day ${mo.day}` : ''), upTo(was)], bad: true }) : ''} title="${f.amex > 0.5 ? `Amex purchases included: ${eur(f.amex)}` : 'No Amex purchase'}"><small>Out</small><b>${eur(f.expenses)}</b></div><div title="Against the average of the previous months, 3 at most"><small>Vs usual</small><b class="${gapP > 1 ? 'lime' : ''}">${gapP == null ? '–' : signed(gapP)}</b></div></div>
     <div class="card bx-hero">${ioBars(f)}<p class="muted tiny">${f.cash != null ? `Cash ${eur(f.cash, 2)} − Amex due ${eur(f.amexDue, 2)}` : 'All money in − all money out, with last month’s balance'}</p></div></div>`;
   const share = mo.joint.full ? `<span title="${mo.joint.half ? '50/50 until Oct 2026' : 'Since Nov 2026, every month uses each one’s part of all the joint deposits up to today'}. You count ${eur(mo.joint.mine)} of the ${eur(mo.joint.full)} paid.">Joint Revolut in ${title}: you ${pct(mo.joint.share, 1)}, Partner ${pct(1 - mo.joint.share, 1)}</span>` : 'Your share of every expense';
   view.innerHTML = `
@@ -2341,7 +2348,6 @@ const CARDS = ['SG joint', 'Revolut joint', 'SG', 'RVT', 'CA', 'Edenred'];
 
 // ---- Goals: how long the debts last, and what a monthly extra changes
 let payExtra = Math.max(0, Number(localStorage.getItem('payExtra')) || 0);
-const addMonths = (m, n) => { const [y, k] = m.split('-').map(Number), t = y * 12 + k - 1 + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
 // one line per debt: payment and monthly rate. Typed values win; otherwise the payment comes from Budget and the rate from what the payments did not repay between two statements.
 function loanList(owed, date, before, payments, typed) {
   const gap = before ? Math.round((Date.parse(date) - Date.parse(before)) / 864e5 / 30.4375) : 0;
@@ -2525,8 +2531,8 @@ routes.patrimoine = async function patrimoine() {
   view.querySelectorAll('.nw-f').forEach(d => d.ontoggle = () => { d.open ? nwOpen.add(d.dataset.f) : nwOpen.delete(d.dataset.f); });
 
   // ---- financial health: four parts of 25 points, from your own figures
-  { const done = (byr?.months || []).filter(m => m.month < month && m.income > 0).slice(-3), inc = done.reduce((t, m) => t + m.income, 0), saveRate = inc ? done.reduce((t, m) => t + m.net, 0) / inc : null, target = 0.25;
-    const ys = (byr?.months || []).filter(m => m.month < month), under = ys.filter(m => m.income > 0 && m.expenses <= m.income * 0.75).length;
+  { const done = (byr?.months || []).filter(m => m.month < budgetNow() && m.income > 0).slice(-3), inc = done.reduce((t, m) => t + m.income, 0), saveRate = inc ? done.reduce((t, m) => t + m.net, 0) / inc : null, target = 0.25;
+    const ys = (byr?.months || []).filter(m => m.month < budgetNow()), under = ys.filter(m => m.income > 0 && m.expenses <= m.income * 0.75).length;
     const yearInc = done.length ? inc / done.length * 12 : null, eqAll = now.trading + (w.unrealised || 0), uShare = eqAll > 0 ? (w.unrealised || 0) / eqAll : null, cl = x => Math.max(0, Math.min(1, x));
     const parts = [
       { n: 'Savings rate', v: saveRate == null ? null : cl(saveRate / target), why: saveRate == null ? 'No complete month yet' : `${pct(saveRate, 0)} of income kept over the last ${done.length} months, target ${pct(target, 0)}` },
@@ -3242,7 +3248,7 @@ routes.joint = async function joint() {
     <h1 class="sr">Joint account</h1><div class="jt-g"><div>
       ${heroHtml('duo', `<span class="stp"><button class="st" data-j="-1" aria-label="Previous month" ${at > 0 ? '' : 'disabled'}>‹</button>${jtMonth(d.month)}<button class="st" data-j="1" aria-label="Next month" ${at < d.months.length - 1 ? '' : 'disabled'}>›</button></span>`, eur(d.total), `spent together${d.cats[0] && d.total > 0 ? `, ${pct(d.cats[0].total / d.total, 0)} on ${esc(cat(d.cats[0].category)).toLowerCase()}` : ''}`)}
       <div class="jt-s1"><div class="t3"><div><small>Deposits</small><b>${eur(d.income.total)}</b></div><div><small>Paid by me</small><b class="jt-me">${eur(d.income.me)}</b></div><div><small>Paid by Partner</small><b class="jt-ot">${eur(d.income.other)}</b></div></div>
-        <p class="muted tiny jt-pd">Me: ${sdate(d.income.mine.from)} to ${sdate(d.income.mine.to)} · Partner: ${sdate(d.income.theirs.from)} to ${sdate(d.income.theirs.to)}${d.income.next ? `<br>${eur(d.income.next)} already for next month` : ''}</p>
+        ${d.income.next ? `<p class="muted tiny jt-pd">${eur(d.income.next)} already for next month</p>` : ''}
         ${both > 0 || d.left != null ? `<div class="card">${both > 0 ? `<p class="muted tiny" style="margin-top:0">All deposits since the start</p><div class="jt-p"><i style="flex:${Math.max(0, d.me)}"></i><i style="flex:${Math.max(0, d.other)}"></i></div><div class="jt-2 muted tiny"><span>Me ${eur(d.me)} · ${pct(Math.max(0, d.me) / both, 0)}</span><span>Partner ${eur(d.other)} · ${pct(Math.max(0, d.other) / both, 0)}</span></div>` : ''}${d.left == null ? '' : `<div class="jt-2 jt-lf"><span>Left on the account</span><b>${eur(d.left)}</b></div>`}</div>` : ''}</div></div><div>
       <div class="card jt-c"><div class="card-head"><h2>Where the money went</h2><button id="jt-share" class="jt-s">Share</button></div>
         ${d.cats.map(c => `<div class="jt-r" title="${esc(cat(c.category))}: ${eur(c.total, 2)}"><span>${esc(cat(c.category))}</span><i><u style="width:${(Math.max(0, c.total) / top * 100).toFixed(1)}%;background:${JT_COL(c)}"></u></i><b>${eur(c.total)}</b></div>`).join('') || '<div class="empty">No transactions</div>'}</div>
