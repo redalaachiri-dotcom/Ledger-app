@@ -6143,17 +6143,25 @@ function onWidth(el, draw) {
   });
   ro.observe(el);
 }
-// Live P/L of each month of the cycle, day by day = closed trades less the change in the open loss,
-// every day included (the loss also moves on days without a trade), so the months add up to the total profit.
+// Live P/L of each day of the cycle = closed trades less the change in the open loss,
+// every day included (the loss also moves on days without a trade), so the days add up to the total profit.
+function realDays(o) {
+  let un = 0;
+  return o.series
+    .filter(r => r.date >= o.cycle)
+    .map(r => {
+      const n = r.H - r.RT,
+        real = r.pl - (n - un);
+      un = n;
+      return { date: r.date, pl: r.pl, n: r.n, real };
+    });
+}
+// the same, month by month
 function realMonths(o) {
   const by = new Map();
-  let un = 0;
-  for (const r of o.series) {
-    if (r.date < o.cycle) continue;
-    const n = r.H - r.RT,
-      real = r.pl - (n - un),
-      m = r.date.slice(0, 7);
-    un = n;
+  for (const r of realDays(o)) {
+    const m = r.date.slice(0, 7),
+      real = r.real;
     if (!by.has(m)) by.set(m, { m, real: 0, pl: 0, end: 0, days: new Date(+m.slice(0, 4), +m.slice(5), 0).getDate(), day: [0] });
     const g = by.get(m),
       d = +r.date.slice(8);
@@ -6359,10 +6367,79 @@ function clothChart(el, all) {
     if (TAP !== 'tap') dot.hidden = true;
   };
 }
+// Live P/L of every trading day since the restart, one line a month. Green for a gain, red for a loss, each with its own median: a day is as strong as its rank
+// among the days of its colour, the median in the middle. One huge day would wash out a scale from the lowest to the highest
+function dayHeat(box, own, cycle) {
+  const months = [];
+  for (let m = cycle.slice(0, 7); m <= today().slice(0, 7); m = addMonths(m, 1)) months.push(m);
+  let j = 0;
+  // what is written on a closed day goes with the trading day before it, as in Months compared
+  const days = months.flatMap(m => tradingDays(m).filter(d => d >= cycle && d <= today())),
+    by = new Map(
+      days.map((d, i) => {
+        let v = null;
+        while (j < own.length && (!days[i + 1] || own[j].date < days[i + 1])) v = (v || 0) + own[j++].real;
+        return [d, Math.abs(v) < 0.005 ? null : v]; // a still day has no colour
+      }),
+    );
+  const size = l => l.sort((x, y) => x - y),
+    vals = [...by.values()].filter(v => v != null),
+    up = size(vals.filter(v => v >= 0)),
+    down = size(vals.filter(v => v < 0).map(v => -v)),
+    mid = l => (l[(l.length - 1) >> 1] + l[l.length >> 1]) / 2,
+    rank = (l, v) => (l.length < 2 ? 0.5 : (l.indexOf(v) + l.lastIndexOf(v)) / 2 / (l.length - 1)); // from 0, the smallest, to 1, the biggest
+  if (!vals.length) return box.closest('.card').remove();
+  const cell = d => {
+    if (!by.has(d)) return '<i class="x"></i>';
+    const v = by.get(d);
+    if (v == null) return `<i data-d="${d}"></i>`;
+    const t = v < 0 ? rank(down, -v) : rank(up, v);
+    return `<i class="${v < 0 ? 'lo' : 'hi'}" data-d="${d}" style="--t:${Math.round(14 + 86 * t)}%"></i>`;
+  };
+  const years = [...new Set(months.map(m => m.slice(0, 4)))],
+    seg = $('#dh-y');
+  let year = years.at(-1);
+  const show = () => {
+    seg.innerHTML = years
+      .map(y => `<button type="button" class="${y === year ? 'on' : ''}" aria-pressed="${y === year}">${y}</button>`)
+      .join('');
+    box.innerHTML = months
+      .filter(m => m.startsWith(year))
+      .map(m => `<div><small>${MON[+m.slice(5) - 1]}</small>${tradingDays(m).map(cell).join('')}</div>`)
+      .join('');
+  };
+  show();
+  seg.onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    year = b.textContent;
+    show();
+    rest();
+  };
+  box.setAttribute('aria-label', `Live P/L of ${vals.length} days since ${fdate(cycle)}: ${up.length} gains, ${down.length} losses`);
+  const out = $('#dh-r'),
+    rest = () => {
+      box.querySelector('.on')?.classList.remove('on');
+      out.innerHTML = `Median ${[up.length && `<b class="pos">${signed(mid(up))}</b>`, down.length && `<b class="neg">${signed(-mid(down))}</b>`].filter(Boolean).join(' ')}`;
+    };
+  rest();
+  box.onpointerdown = box.onpointermove = e => {
+    const c = document.elementFromPoint(e.clientX, e.clientY)?.closest('.dh [data-d]');
+    if (!c) return;
+    rest();
+    c.classList.add('on');
+    const v = by.get(c.dataset.d);
+    out.innerHTML = `${fdate(c.dataset.d)} <b class="${v ? cls(v) : ''}">${v == null ? '€0' : signed(v, 2)}</b>`;
+    readOff = rest;
+  };
+  box.onpointerleave = e => {
+    if (e.pointerType === 'mouse') rest();
+  };
+}
 async function journalPeriod(period) {
   const P = PERIODS[period];
   const page = current,
-    [rows, ov] = await Promise.all([api(`journal/${period}?limit=2000`), period === 'month' ? api('overview') : null]);
+    [rows, ov] = await Promise.all([api(`journal/${period}?limit=2000`), period === 'week' ? null : api('overview')]);
   if (current !== page) return;
   const traded = rows.filter(r => r.sessions > 0);
   const recent = traded.slice(0, period === 'year' ? traded.length : 12);
@@ -6374,7 +6451,19 @@ async function journalPeriod(period) {
     wKeys = [today().slice(0, 4), '6M', '4W'];
   if (isWeek && !wKeys.includes(weekRange)) weekRange = '6M';
   let chartRows = (isWeek ? weekRows(rows, weekRange) : rows.slice(0, P.chartN)).reverse();
-  const cloth = ov ? realMonths(ov) : [];
+  const live = period === 'year' ? realDays(ov) : [];
+  if (period === 'year') {
+    // live P/L since the restart: its first year counts from that day
+    const by = {};
+    for (const x of live) {
+      const y = (by[x.date.slice(0, 4)] ||= { pl: 0, closed: 0, trades: 0 });
+      y.pl += x.real;
+      y.closed += x.pl;
+      y.trades += x.n;
+    }
+    chartRows = chartRows.filter(r => by[r.key.slice(0, 4)]).map(r => ({ ...r, ...by[r.key.slice(0, 4)] }));
+  }
+  const cloth = period === 'month' ? realMonths(ov) : [];
   clothBack = Math.max(0, Math.min(clothBack, cloth.length - 4));
   const goodN = recent.filter(r => r.pl > 0).length;
   view.innerHTML =
@@ -6385,10 +6474,11 @@ async function journalPeriod(period) {
       <div title="${period === 'year' ? 'All years traded' : `Last ${recent.length} ${P.unit}s traded`}"><div class="label">Average</div><div class="value">${signed(avg)}</div><div class="foot">${pct(winShare, 0)} positive${period === 'year' ? '' : `, last ${recent.length} ${P.unit}s`}</div></div>
       <div><div class="label">Best</div><div class="value">${signed(best?.pl)}</div><div class="foot">${best ? `${P.name(best)}, since ${traded.at(-1).key.slice(0, 4)}` : ''}</div></div>
     </div>
-    <div class="card" style="margin-top:30px"><div class="card-head"><div><h2>P/L per ${P.unit}</h2><span class="muted tiny" id="jch-sub"></span></div>
-      ${isWeek ? `<div class="seg sm" id="wrange">${wKeys.map(k => `<button class="${k === weekRange ? 'on' : ''}">${k}</button>`).join('')}</div>` : `<span class="muted tiny">${period === 'year' ? 'All years' : `Last ${chartRows.length} ${P.unit}s`}</span>`}</div><div id="jch"></div></div>
+    <div class="card" style="margin-top:30px"><div class="card-head"><div><h2>${period === 'year' ? 'Live P/L' : 'P/L'} per ${P.unit}</h2><span class="muted tiny" id="jch-sub"></span></div>
+      ${isWeek ? `<div class="seg sm" id="wrange">${wKeys.map(k => `<button class="${k === weekRange ? 'on' : ''}">${k}</button>`).join('')}</div>` : `<span class="muted tiny">${period === 'year' ? 'Since restart' : `Last ${chartRows.length} ${P.unit}s`}</span>`}</div><div id="jch"></div></div>
+    ${period === 'year' ? '<div class="card" style="margin-top:30px"><div class="card-head"><div><h2>Live P/L per day</h2><span class="muted tiny" id="dh-r"></span></div><div class="seg sm" id="dh-y"></div></div><div class="dh" id="dh" role="img" data-noswipe></div></div>' : ''}
     <div class="card flush" style="margin-top:30px"><h2>By ${P.unit}</h2><div class="table-wrap"><table class="j-tbl">
-      <thead><tr><th>${P.title.replace(/ly$/, '').replace('Annual', 'Year')}</th><th class="r">Days</th><th class="r">Trades</th><th class="r">P/L</th><th class="r" title="${period === 'year' ? 'P/L over the equity at the start of the year plus its deposits' : 'P/L over the equity at the start'}">Return</th><th class="r">Days won</th><th class="r">Best day</th><th class="r">Worst day</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Equity</th><th class="r">Live equity</th></tr></thead>
+      <thead><tr><th>${P.title.replace(/ly$/, '').replace('Annual', 'Year')}</th><th class="r">Days</th><th class="r">Trades</th><th class="r">${period === 'year' ? 'Closed' : 'P/L'}</th><th class="r" title="${period === 'year' ? 'P/L over the equity at the start of the year plus its deposits' : 'P/L over the equity at the start'}">Return</th><th class="r">Days won</th><th class="r">Best day</th><th class="r">Worst day</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Equity</th><th class="r">Live equity</th></tr></thead>
       <tbody>${rows
         .map(
           g => `<tr><td><b>${esc(P.name(g))}</b>${P.range(g) ? ` <span class="muted tiny">${P.range(g)}</span>` : ''}</td>
@@ -6408,7 +6498,10 @@ async function journalPeriod(period) {
       x: chartRows.map(P.time),
       values: chartRows.map(r => r.pl),
       title: (_, i) => P.name(chartRows[i]) + (P.range(chartRows[i]) ? ' · ' + P.range(chartRows[i]) : ''),
-      extra: i => tipLine('', 'Trades', chartRows[i].trades) + tipLine('', 'Equity', eur(chartRows[i].H)),
+      extra: i =>
+        (chartRows[i].closed == null ? '' : tipLine('', 'Closed', signed(chartRows[i].closed))) +
+        tipLine('', 'Trades', chartRows[i].trades) +
+        tipLine('', 'Equity', eur(chartRows[i].H)),
     });
   };
   if (cloth.length) {
@@ -6429,6 +6522,7 @@ async function journalPeriod(period) {
     onWidth($('#cloth'), show);
   }
   draw();
+  if (period === 'year') dayHeat($('#dh'), live, ov.cycle);
   routes[current].redraw = draw;
   if (isWeek)
     $('#wrange').onclick = e => {

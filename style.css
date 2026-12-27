@@ -12382,6 +12382,41 @@ html:not(.quiet) .debt-dial:has(.dl) .dd-v b {
     text-wrap: balance;
   }
 }
+/* Journal, Yearly: every day since the restart */
+.dh {
+  touch-action: pan-y;
+}
+#dh-r .pos {
+  color: var(--pos);
+}
+.dh div {
+  display: grid;
+  grid-template-columns: 30px repeat(23, minmax(0, 1fr));
+  gap: 2px;
+  margin-bottom: 2px;
+  align-items: center;
+}
+.dh small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.dh i {
+  height: 19px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.dh i.x {
+  background: none;
+}
+.dh i.lo {
+  background: color-mix(in srgb, var(--neg-fill) var(--t, 80%), #1b1c20);
+}
+.dh i.hi {
+  background: color-mix(in srgb, var(--pos-fill) var(--t, 80%), #1b1c20);
+}
+.dh i.on {
+  outline: 2px solid var(--ink);
+}
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav,
 .setup .topbar .end,
