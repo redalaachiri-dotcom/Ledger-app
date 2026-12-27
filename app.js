@@ -3761,7 +3761,7 @@ routes[''] = async function dashboard() {
   };
   const VIEWS = { real: 'Live P/L', equity: 'Equity' };
   view.innerHTML = `${tabsHtml ? `<div class="head"><h1>Trading</h1>${tabsHtml}</div>` : ''}<div class="split"><div class="main">
-    <section class="scene" id="scene" data-s="now"></section>${say('&nbsp;', 'data-s="now" id="say-now"')}${say('&nbsp;', 'data-s="results" id="say-res"')}
+    <section class="scene" id="scene" data-s="now"></section>${say('&nbsp;', 'data-s="now" id="say-now"')}
     <section class="frame ov-hero" id="hero" data-s="results"></section>
     <section data-s="results" id="curve"><div class="card-head"><div class="seg" id="views" style="margin-left:-9px">${Object.entries(VIEWS)
       .map(([v, t]) => `<button data-v="${v}">${t}</button>`)
@@ -4038,16 +4038,6 @@ routes[''] = async function dashboard() {
       .then(p => {
         if (!$('#months')) return;
         monthsCard(p.months);
-        const of = Y => p.months.filter(r => r.month.startsWith(Y) && r.real != null).sort((a, b) => b.real - a.real),
-          Y = +today().slice(0, 4),
-          now = of(`${Y}`),
-          last = now.length < 2,
-          y = last ? of(`${Y - 1}`) : now,
-          w = y.at(-1);
-        $('#say-res').hidden = y.length < 2;
-        if (y.length > 1)
-          $('#say-res').innerHTML =
-            `Best month${last ? ` of ${Y - 1}` : ''}: ${MONTHS[+y[0].month.slice(5) - 1]}, <b>${signed(y[0].real)}</b>. Worst month: ${MONTHS[+w.month.slice(5) - 1]}, <b>${signed(w.real)}</b>.`;
       })
       .catch(() => {});
     return;
@@ -9896,26 +9886,8 @@ routes.performance = async function performance() {
   const head = (title, id, extra = '') =>
     `<div class="card-head"><h2>${title}</h2>${rangeButtons(id, restart, perfRanges[id.slice(3)], ['This week']).replace('class="seg"', 'class="seg sm"')}</div>${extra}`;
   const shown = k => (k === retKind ? '' : ' off');
-  const [rRT, rH] = ['RT', 'H'].map(x => moneyReturn(ov.series, restart, 'Since restart', x)),
-    peak = d.series.at(-1)?.dd ?? 0;
-  const byDay = [0, 0, 0, 0, 0, 0, 0];
-  for (const x of ov.series) if (x.date >= restart) byDay[(new Date(x.date + 'T12:00:00').getDay() + 6) % 7] += x.pl;
-  const bd = byDay.indexOf(Math.max(...byDay));
   view.innerHTML =
     analysisHead() +
-    say(
-      rRT?.total != null && rH?.total != null
-        ? `Closed trades: <b>${spct(rH.total, 0)}</b>. With the open losses: <b>${spct(rRT.total, 0)}</b>.`
-        : '',
-      'data-s="return"',
-    ) +
-    say(
-      byDay[bd] > 0
-        ? `You run best on a <b>${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][bd]}</b>: ${signed(byDay[bd])} since the restart.`
-        : '',
-      'data-s="habits"',
-    ) +
-    say(peak < -0.5 ? `You are <b>${eur(-peak)}</b> below your best.` : 'You are at your best level.', 'data-s="risk"') +
     `
     <div class="pg" data-s="return">
       ${RETURN_KINDS.map(([k]) => `<div class="card full${shown(k)}" data-kind="${k}" title="Money-weighted: each deposit and withdrawal counts from its date"><div class="seg ret-k" role="group" aria-label="Kind of return">${RETURN_KINDS.map(([x, , t]) => `<button data-to="${x}" class="${x === k ? 'on' : ''}">${t}</button>`).join('')}</div><div class="ret-f">${yearButtons('pf-range-' + k, restart, returnView[k].range).replace('class="seg"', 'class="seg sm"')}<div class="seg sm" id="pf-unit-${k}" role="group" aria-label="Unit">${['%', '€'].map(u => `<button class="${u === returnView[k].unit ? 'on' : ''}">${u}</button>`).join('')}</div></div><div id="pf-r${k}"></div></div>`).join('')}

@@ -12510,6 +12510,11 @@ html:not(.quiet) .debt-dial:has(.dl) .dd-v b {
     order: 1;
   }
 }
+@media (max-width: 760px) {
+  main[data-p='trading performance results'] > .split {
+    margin-top: 34px;
+  }
+}
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav,
 .setup .topbar .end,
