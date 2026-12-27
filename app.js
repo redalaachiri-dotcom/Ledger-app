@@ -3265,6 +3265,21 @@ function guilloche(W, H, cx, cy, r0, r1, petals = 24, step = 5.2) {
 }
 // age of the moon, from 0 (new) to 1: 29.53 days, new on 6 January 2000
 const moonAge = () => ((((Date.now() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5 / 29.530588) % 1) + 1) % 1;
+// a supple line through every point, that never goes above or below the real figures between two of them (monotone cubic)
+function supple(p) {
+  const n = p.length,
+    f = v => v.toFixed(1),
+    d = p.slice(1).map((q, i) => (q[1] - p[i][1]) / (q[0] - p[i][0])),
+    m = p.map((_, i) => (!i ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i])));
+  return p
+    .map(([x, y], i) => {
+      if (!i) return `M${f(x)} ${f(y)}`;
+      const [u, v] = p[i - 1],
+        h = (x - u) / 3;
+      return `C${f(u + h)} ${f(v + m[i - 1] * h)} ${f(x - h)} ${f(y - m[i] * h)} ${f(x)} ${f(y)}`;
+    })
+    .join('');
+}
 // the dial behind the top of every page: guilloché in the leather of the tab, around the moon of today. The colours come from .scene and .land in style.css
 // my: height of the moon
 function dialBg(W, H, my = H * 0.316) {
@@ -3603,15 +3618,20 @@ routes[''] = async function dashboard() {
       pad = W < 700 ? 22 : 34;
     const X = i => (pts.length < 2 ? W / 2 : pad + (i / (pts.length - 1)) * (W - pad * 2)),
       Y = v => foot - 8 - ((v - lo) / (hi - lo)) * (foot - 8 - top),
-      line = f => pts.map((r, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(f(r)).toFixed(1)}`).join('');
+      line = f => supple(pts.map((r, i) => [X(i), Y(f(r))])),
+      last = pts.length - 1;
     const mon = r => {
       const m = MON[+r.date.slice(5, 7) - 1];
       return W < 700 ? m[0] : m;
     };
     el.innerHTML = `<div class="hero-bg" aria-hidden="true"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H, moon)}</svg></div><svg id="sc-v" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Live equity and total equity, last ${pts.length} months">
-      ${pts.map((r, i) => `<line class="sc-v" x1="${X(i)}" x2="${X(i)}" y1="${Y(r.RT)}" y2="${foot}"/><text class="${i === pts.length - 1 ? 'on' : ''}" x="${X(i)}" y="${foot + 16}">${mon(r)}</text>`).join('')}<line class="sc-x" x1="${pad / 2}" x2="${W - pad / 2}" y1="${foot}" y2="${foot}"/>
-      <path class="sc-u" d="${line(r => r.H)}"/><path class="sc-h" d="${line(r => r.H)}"/><path class="sc-u" d="${line(r => r.RT)}"/><path class="sc-r" d="${line(r => r.RT)}"/><path class="sc-s" d="${line(r => r.RT)}"/><path class="sc-s" d="${line(r => r.H)}"/>
-      ${pts.map((r, i) => `<circle class="${i === pts.length - 1 ? 'on' : ''}" cx="${X(i)}" cy="${Y(r.RT)}" r="${i === pts.length - 1 ? 7 : 4}"/>`).join('')}</svg>
+      <defs><linearGradient id="sc-au" gradientUnits="userSpaceOnUse" x1="${-W * 0.3}" x2="${W * 0.3}" gradientTransform="translate(${W * 0.49})"><stop stop-color="#b98d44"/><stop offset=".34" stop-color="#e3c077"/><stop offset=".5" stop-color="#fffaea"/><stop offset=".66" stop-color="#e3c077"/><stop offset="1" stop-color="#b98d44"/></linearGradient>
+      <linearGradient id="sc-dk" x2="0" y2="1"><stop stop-color="#050a14" stop-opacity="0"/><stop offset=".3" stop-color="#050a14" stop-opacity=".5"/><stop offset=".75" stop-color="#050a14" stop-opacity=".5"/><stop offset="1" stop-color="#050a14" stop-opacity="0"/></linearGradient></defs>
+      <rect x="0" y="${top - 30}" width="${W}" height="${H - top + 30}" fill="url(#sc-dk)"/>
+      ${pts.map((r, i) => `<path class="sc-i${i === last ? ' on' : ''}" d="M${X(i).toFixed(1)} ${foot - 7}v7"/><text class="${i === last ? 'on' : ''}" x="${X(i)}" y="${foot + 17}">${mon(r)}</text>`).join('')}
+      <path class="sc-h" d="${line(r => r.H)}"/><path class="sc-u" d="${line(r => r.RT)}"/><path class="sc-r" d="${line(r => r.RT)}"/>
+      <g id="sc-n" hidden><path/><circle r="3.6" fill="#fff6dc"/></g>
+      ${pts.length ? `<g class="sc-g" transform="translate(${X(last).toFixed(1)} ${Y(pts[last].RT).toFixed(1)}) rotate(${last ? ((Math.atan2(Y(pts[last].RT) - Y(pts[last - 1].RT), X(last) - X(last - 1)) * 180) / Math.PI).toFixed(1) : 0})"><path d="M3 0L-12-5.200L-8.500 0L-12 5.200Z"/><path d="M3 0L-12-5.200L-8.500 0Z"/><path d="M3 0L-12 5.200L-8.500 0Z"/></g>` : ''}</svg>
       <h1 class="sr">Trading</h1><div class="sc-t"><span>Live equity</span><b class="big">${eur(k.realtime)}</b><small class="${cls(k.plMonth)}">${signed(k.plMonth)} closed this month</small></div>
       <div class="sc-l"><span><i></i>Live equity</span><span><i class="h"></i>Total equity <b>${eur(k.equity)}</b></span></div>`;
     liveDial()?.lay(el.firstChild, { moon });
@@ -3620,15 +3640,25 @@ routes[''] = async function dashboard() {
         const x = e.clientX - svg.getBoundingClientRect().left;
         return pts.length < 2 ? 0 : Math.max(0, Math.min(pts.length - 1, Math.round(((x - pad) / (W - pad * 2)) * (pts.length - 1))));
       };
+    // a fine hand on the month being read
+    const hand = $('#sc-n'),
+      names = [...svg.querySelectorAll('text')],
+      point = i => {
+        const r = pts[i];
+        hand.toggleAttribute('hidden', !r);
+        names.forEach((t, k) => t.classList.toggle('on', k === (r ? i : last)));
+        if (!r) return;
+        hand.firstChild.setAttribute('d', `M0 0V${(foot - Y(r.RT)).toFixed(1)}`);
+        hand.setAttribute('transform', `translate(${X(i).toFixed(1)} ${Y(r.RT).toFixed(1)})`);
+      };
     if (PHONE.matches) {
       const t = el.querySelector('.sc-t'),
-        was = t.innerHTML,
-        dots = [...svg.querySelectorAll('circle')];
+        was = t.innerHTML;
       let timer = 0;
       svg.style.touchAction = 'pan-y';
       const off = () => {
         t.innerHTML = was;
-        dots.forEach((c, i) => c.classList.toggle('on', i === pts.length - 1));
+        point();
       };
       svg.onpointerdown = svg.onpointermove = e => {
         clearTimeout(timer);
@@ -3636,7 +3666,7 @@ routes[''] = async function dashboard() {
           r = pts[i];
         if (!r) return;
         readOff = off;
-        dots.forEach((c, k) => c.classList.toggle('on', k === i));
+        point(i);
         t.innerHTML = `<span>${r === pts.at(-1) ? fdate(r.date) : 'End of ' + fmonth(r.date.slice(0, 7))}</span><b class="big">${eur(r.RT)}</b><small>Total equity ${eur(r.H)}</small>`;
       };
       svg.onpointercancel = off;
@@ -3647,6 +3677,7 @@ routes[''] = async function dashboard() {
     } else {
       svg.onpointermove = svg.onclick = e => {
         const r = pts[at(e)];
+        point(at(e));
         if (r)
           showTip(
             e,
@@ -3656,7 +3687,10 @@ routes[''] = async function dashboard() {
               tipLine('', 'Open loss', eur(r.H - r.RT)),
           );
       };
-      svg.onpointerleave = hideTip;
+      svg.onpointerleave = () => {
+        point();
+        hideTip();
+      };
     }
   };
   if (lens === 'now') {
@@ -4176,7 +4210,8 @@ function liveDial() {
     g.uniform4f(loc[6], ...words);
     g.uniform2f(loc[5], Math.abs(age - 0.5) < 0.02 ? -1 : Math.cos(2 * Math.PI * age), age < 0.5 ? 1 : -1);
     g.drawArrays(g.TRIANGLES, 0, 3);
-    cv.closest('.scene, .debt-dial')?.style.setProperty('--gl', `${(50 - now[0] * 60).toFixed(1)}%`); // the same light on the figure
+    cv.closest('.scene, .debt-dial')?.style.setProperty('--gl', `${(50 - now[0] * 60).toFixed(1)}%`); // the same light on the figure, and on the gold thread of Trading
+    if (on.moon) $('#sc-au')?.setAttribute('gradientTransform', `translate(${(W * (0.49 + 0.62 * now[0])).toFixed(1)})`);
   };
   const go = () => {
     if (!run && seen && !document.hidden) run = requestAnimationFrame(step);
@@ -4230,11 +4265,11 @@ function liveDial() {
   });
   cv.addEventListener('webglcontextlost', e => {
     e.preventDefault();
-    cv.style.opacity = 0; // the drawing under it takes over
+    cv.classList.add('off'); // the drawing under it takes over
   });
   cv.addEventListener('webglcontextrestored', () => {
     if (!init()) return;
-    cv.style.opacity = '';
+    cv.classList.remove('off');
     paint();
   });
   new IntersectionObserver(l => {

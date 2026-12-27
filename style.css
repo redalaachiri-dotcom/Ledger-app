@@ -6841,21 +6841,37 @@ button[data-close].sure {
   stroke-linecap: round;
 }
 .scene .sc-r {
-  stroke: var(--pos);
-  stroke-width: 3;
+  stroke: url(#sc-au);
+  stroke-width: 2.6;
 }
-.scene .sc-v {
-  stroke: rgba(255, 255, 255, 0.26);
+.scene .sc-i {
+  stroke: rgba(244, 238, 222, 0.5);
+  stroke-width: 1.2;
 }
-.scene .sc-x {
-  stroke: rgba(255, 255, 255, 0.4);
+.scene .sc-i.on {
+  stroke: #e3c077;
+  stroke-width: 2;
+}
+#sc-n[hidden] {
+  display: none;
+}
+#sc-n path {
+  stroke: #fff6dc;
+  stroke-width: 1;
+}
+/* the tip of the thread, cut like the hand of a watch: its shadow, the side in the light, the side in the shade */
+.sc-g path {
+  fill: #a87a36;
+}
+.sc-g path:first-child {
+  fill: rgba(0, 0, 0, 0.5);
+  translate: 0 1.6px;
+}
+.sc-g path:nth-child(2) {
+  fill: #fff0c4;
 }
 .scene circle:not([fill]) {
   fill: var(--pos);
-}
-.scene circle.on {
-  stroke: #fff;
-  stroke-width: 2;
 }
 .scene text {
   fill: rgba(255, 255, 255, 0.82);
@@ -6929,7 +6945,7 @@ button[data-close].sure {
   .split:has(#hero) > .main > section {
     position: relative;
   }
-  .scene svg {
+  .scene svg:not(#sc-v) {
     -webkit-mask-image: linear-gradient(#000 74%, transparent);
     mask-image: linear-gradient(#000 74%, transparent);
   }
@@ -11651,31 +11667,21 @@ body::before {
   transform: translateX(-0.7px);
 }
 /* the charts: sewn curves, pearls, cut stones in gold settings */
-.scene .sc-s {
-  stroke: rgba(255, 250, 232, 0.7) !important;
-  stroke-width: 1 !important;
-  stroke-dasharray: 3 2.4;
-}
 .scene .sc-u {
-  stroke: rgba(0, 0, 0, 0.4) !important;
-  stroke-width: 6 !important;
-  transform: translateY(2px);
+  stroke: rgba(0, 0, 0, 0.55) !important;
+  stroke-width: 4 !important;
+  transform: translateY(1.5px);
 }
 .scene .sc-h {
-  stroke: #ecd08a !important;
-  stroke-width: 2.4 !important;
-}
-.sc-l i.h {
-  background: #ecd08a !important;
-}
-#scene svg > circle:not(.gw, .mo, .mr) {
-  fill: url(#gemg) !important;
-  stroke: #e6c677 !important;
+  stroke: #c3cbd8 !important;
   stroke-width: 1.2 !important;
 }
-#scene svg > circle.on {
-  stroke: #fbeec2 !important;
-  stroke-width: 2 !important;
+.sc-l i {
+  background: #e3c077;
+}
+.sc-l i.h {
+  height: 1.5px;
+  background: #c3cbd8 !important;
 }
 .pace .sp {
   filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.6));
@@ -12185,6 +12191,13 @@ html.quiet body x-soft {
   height: 100%;
   -webkit-mask: linear-gradient(#000 60%, transparent);
   mask: linear-gradient(#000 60%, transparent);
+}
+/* the drawing under it keeps its sky only, or its lines would show through the fade */
+.hero-bg:has(.dl:not(.off)) .gu {
+  visibility: hidden;
+}
+.dl.off {
+  opacity: 0;
 }
 :is(.debt-dial, .land) .dl {
   -webkit-mask: none;
