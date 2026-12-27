@@ -11978,11 +11978,6 @@ body::before {
 .lt-c h2 {
   margin: 0;
 }
-.lt-c span {
-  display: block;
-  margin-top: 4px;
-  color: var(--ink-2);
-}
 .lt-c svg {
   width: 74px;
   display: block;
