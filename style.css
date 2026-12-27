@@ -12182,14 +12182,21 @@ html.quiet body x-soft {
 .rn.ot {
   --c: #e9c97c;
 }
-/* Home, a trial: the living dial (liveDial() in app.js), over the drawing */
-.hero-bg .dl {
+/* the living dial (liveDial() in app.js), over the drawing */
+:is(.hero-bg, .land) .dl {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   -webkit-mask: linear-gradient(#000 60%, transparent);
   mask: linear-gradient(#000 60%, transparent);
+}
+:is(.debt-dial, .land) .dl {
+  -webkit-mask: none;
+  mask: none;
+}
+.debt-dial > svg {
+  position: relative;
 }
 .dl-b {
   position: absolute;
@@ -12202,7 +12209,8 @@ html.quiet body x-soft {
   color: var(--ink) !important;
   font-size: 13px;
 }
-html:not(.quiet) .hero:has(.dl) .big {
+html:not(.quiet) .scene:has(.dl) .big,
+html:not(.quiet) .debt-dial:has(.dl) .dd-v b {
   background-image:
     linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.75) 50%, transparent 62%),
     linear-gradient(

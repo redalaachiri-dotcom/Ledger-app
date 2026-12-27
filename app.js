@@ -3608,13 +3608,14 @@ routes[''] = async function dashboard() {
       const m = MON[+r.date.slice(5, 7) - 1];
       return W < 700 ? m[0] : m;
     };
-    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Live equity and total equity, last ${pts.length} months">${dialBg(W, H, moon)}
+    el.innerHTML = `<div class="hero-bg" aria-hidden="true"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H, moon)}</svg></div><svg id="sc-v" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Live equity and total equity, last ${pts.length} months">
       ${pts.map((r, i) => `<line class="sc-v" x1="${X(i)}" x2="${X(i)}" y1="${Y(r.RT)}" y2="${foot}"/><text class="${i === pts.length - 1 ? 'on' : ''}" x="${X(i)}" y="${foot + 16}">${mon(r)}</text>`).join('')}<line class="sc-x" x1="${pad / 2}" x2="${W - pad / 2}" y1="${foot}" y2="${foot}"/>
       <path class="sc-u" d="${line(r => r.H)}"/><path class="sc-h" d="${line(r => r.H)}"/><path class="sc-u" d="${line(r => r.RT)}"/><path class="sc-r" d="${line(r => r.RT)}"/><path class="sc-s" d="${line(r => r.RT)}"/><path class="sc-s" d="${line(r => r.H)}"/>
       ${pts.map((r, i) => `<circle class="${i === pts.length - 1 ? 'on' : ''}" cx="${X(i)}" cy="${Y(r.RT)}" r="${i === pts.length - 1 ? 7 : 4}"/>`).join('')}</svg>
       <h1 class="sr">Trading</h1><div class="sc-t"><span>Live equity</span><b class="big">${eur(k.realtime)}</b><small class="${cls(k.plMonth)}">${signed(k.plMonth)} closed this month</small></div>
       <div class="sc-l"><span><i></i>Live equity</span><span><i class="h"></i>Total equity <b>${eur(k.equity)}</b></span></div>`;
-    const svg = el.querySelector('svg'),
+    liveDial()?.lay(el.firstChild, { moon });
+    const svg = $('#sc-v'),
       at = e => {
         const x = e.clientX - svg.getBoundingClientRect().left;
         return pts.length < 2 ? 0 : Math.max(0, Math.min(pts.length - 1, Math.round(((x - pad) / (W - pad * 2)) * (pts.length - 1))));
@@ -4075,7 +4076,9 @@ const landBg = () =>
     onWidth(el, () => {
       const W = el.clientWidth,
         H = el.clientHeight;
-      if (W) el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H, H * 0.2)}</svg>`;
+      if (!W) return;
+      el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H, H * 0.2)}</svg>`;
+      if (el.closest('.ms-s')) liveDial()?.lay(el, { my: 0.2, tone: 0.76 });
     }),
   );
 const fitT3 = () =>
@@ -4091,25 +4094,34 @@ function heroBg() {
     const W = el.clientWidth,
       H = el.clientHeight;
     if (!W) return;
-    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H)}${el.parentElement.classList.contains('duo') ? rings(Math.round(W * 0.42), Math.round(H * 0.76)) : ''}</svg>`;
-    if (current === 'home') liveDial()?.lay(el);
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H)}</svg>`;
+    liveDial()?.lay(el);
+    if (el.parentElement.classList.contains('duo'))
+      el.insertAdjacentHTML(
+        'beforeend',
+        `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${rings(Math.round(W * 0.42), Math.round(H * 0.76))}</svg>`,
+      );
   });
 }
-// ---- Home, a trial: the living dial. The same guilloché, cut in relief under blue enamel, and one light that follows the tilt of the phone or the mouse.
+// ---- the living dial. The same guilloché, cut in relief under blue enamel, and one light that follows the tilt of the phone or the mouse.
 // It is laid over the drawing of dialBg: where it cannot run, the drawing stays. Nothing is painted while nothing moves.
-// S: size in CSS px, D: pixels per CSS px, M: moon (x, y, radius), L: the light, from -1 to 1, T: leather of the tab, A: moon (cosine of its age, side)
-const DIAL_GL = `precision highp float;uniform vec2 S,L,A;uniform float D;uniform vec3 M,T;
+// S: size in CSS px, D: pixels per CSS px, M: moon (x, y, radius) and kind (0: a moon; 1: the round dial of the debts, x, y and radius of its plate), L: the light, from -1 to 1, T: leather of the tab, A: moon (cosine of its age, side), Q: the words over it (left, top, right, bottom)
+const DIAL_GL = `precision highp float;uniform vec2 S,L,A;uniform float D;uniform vec3 T;uniform vec4 M,Q;
 // one set of waves: how high the metal is, and which way it leans
 vec3 wave(vec2 u,vec2 v,float r,float a,float s){float m=min(9.,r*.055),q=6.28318*(r+s*m*cos(24.*a))/11.4;return vec3(.5-.5*cos(q),sin(q)*(u-v*s*m*24.*sin(24.*a)/r));}
 void main(){vec2 p=vec2(gl_FragCoord.x,S.y*D-gl_FragCoord.y)/D,c=p-M.xy;float r=max(length(c),1.),a=atan(c.y,c.x);vec2 u=c/r,v=vec2(-u.y,u.x);
  vec3 lamp=vec3(M.x-S.x*(.36-.62*L.x),M.y+S.y*(.10+.42*L.y),S.x*.34),l=normalize(lamp-vec3(p,0.)),h=normalize(l+vec3(0.,0.,1.));
- float hill=smoothstep(M.z+9.,M.z+17.,r);vec3 w1=wave(u,v,r,a,1.),w2=wave(u,v,r,a,-1.),w=w1.x>w2.x?w1:w2;
+ float disc=step(.5,M.w),in0=mix(M.z,21.,disc),hill=smoothstep(in0+9.,in0+17.,r);
+ if(disc>.5){lamp=vec3(M.xy+M.z*vec2(-.75+1.5*L.x,-.55+1.3*L.y),M.z*.8);l=normalize(lamp-vec3(p,0.));h=normalize(l+vec3(0.,0.,1.));}vec3 w1=wave(u,v,r,a,1.),w2=wave(u,v,r,a,-1.),w=w1.x>w2.x?w1:w2;
  vec3 n=normalize(vec3(-w.yz*.34*hill,1.));float di=max(dot(n,l),0.),sp=pow(max(dot(n,h),0.),150.),sh=pow(max(dot(n,h),0.),26.);
- float far=exp(-dot(p-lamp.xy,p-lamp.xy)/(S.x*S.x*.16)),warm=exp(-r*r/(S.x*S.x*.07));
+ float far=exp(-dot(p-lamp.xy,p-lamp.xy)/mix(S.x*S.x*.16,M.z*M.z*1.3,disc)),warm=exp(-r*r/(S.x*S.x*.07));
  vec3 gold=vec3(1.,.83,.50),ice=mix(T*2.6+.12,gold,.35+.5*warm);
  float ed=smoothstep(0.,.32,abs(w1.x-w2.x));
  vec3 col=T*(.34+.80*di)*mix(.72,1.,ed)+ice*(sh*.16+sp*.62)*far+gold*warm*.10;
+ // debts: quiet behind the figures (the middle, and the date at the foot), nothing outside the plate
+ if(disc>.5){vec2 f=(p-M.xy-vec2(0.,M.z*.88))/vec2(74.,46.);float q=smoothstep(.40,.80,r/M.z)*smoothstep(.75,1.,length(f)),e=1.-smoothstep(M.z-1.,M.z,r);col=mix(T*.42,col*.92,q)*e;gl_FragColor=vec4(col,e);return;}
  float y=p.y/S.y,k=smoothstep(.42,1.,y),left=1.-.40*(1.-smoothstep(0.,.62,p.x/S.x))*smoothstep(.62,.20,y),top=smoothstep(0.,.20,y);
+ vec2 o=max(max(Q.xy-p,p-Q.zw),0.);col=mix(col,T*.50,.70*(1.-smoothstep(-10.,clamp(S.x*.2,70.,150.),length(o)))*step(1.,Q.z));
  col=mix(T,mix(T,col,left),top);col=mix(col,vec3(.043,.043,.035),k);
  // the moon: a gold dome, brushed, in its setting
  float e=.8/D+.35,R=M.z;vec2 m=c/R;
@@ -4128,9 +4140,9 @@ let dialView;
 function liveDial() {
   if (dialView !== undefined) return dialView;
   const cv = document.createElement('canvas'),
-    g = cv.getContext('webgl', { alpha: false, antialias: false, failIfMajorPerformanceCaveat: true });
+    g = cv.getContext('webgl', { antialias: false, failIfMajorPerformanceCaveat: true });
   let loc;
-  const init = () => !!(loc = glProgram(g, DIAL_GL, ['S', 'D', 'M', 'L', 'T', 'A']));
+  const init = () => !!(loc = glProgram(g, DIAL_GL, ['S', 'D', 'M', 'L', 'T', 'A', 'Q']));
   if (!g || !init()) return (dialView = null);
   cv.className = 'dl';
   const REST = [0, -0.1],
@@ -4141,7 +4153,9 @@ function liveDial() {
     seen = false,
     level = null, // how the phone is usually held: the light is at rest there
     felt = false,
-    lit = false;
+    lit = false,
+    on = { my: 0.316, tone: 1 }, // where it is laid now
+    words = [0, 0, 0, 0]; // the light is softer behind them
   const paint = () => {
     const W = cv.clientWidth,
       H = cv.clientHeight;
@@ -4158,12 +4172,14 @@ function liveDial() {
     g.viewport(0, 0, w, h);
     g.uniform2f(loc[0], W, H);
     g.uniform1f(loc[1], D);
-    g.uniform3f(loc[2], W * 0.85, H * 0.316, Math.min(27, H * 0.07));
+    if (on.plate) g.uniform4f(loc[2], ...on.plate, 1);
+    else g.uniform4f(loc[2], W * 0.85, on.moon ?? H * on.my, Math.min(27, H * 0.07), 0);
     g.uniform2f(loc[3], ...now);
-    g.uniform3f(loc[4], (t >> 16) / 255, ((t >> 8) & 255) / 255, (t & 255) / 255);
+    g.uniform3f(loc[4], ...[t >> 16, (t >> 8) & 255, t & 255].map(v => (v / 255) * on.tone));
+    g.uniform4f(loc[6], ...words);
     g.uniform2f(loc[5], Math.abs(age - 0.5) < 0.02 ? -1 : Math.cos(2 * Math.PI * age), age < 0.5 ? 1 : -1);
     g.drawArrays(g.TRIANGLES, 0, 3);
-    cv.closest('.hero')?.style.setProperty('--gl', `${(50 - now[0] * 60).toFixed(1)}%`); // the same light on the figure
+    cv.closest('.scene, .debt-dial')?.style.setProperty('--gl', `${(50 - now[0] * 60).toFixed(1)}%`); // the same light on the figure
   };
   const go = () => {
     if (!run && seen && !document.hidden) run = requestAnimationFrame(step);
@@ -4188,7 +4204,7 @@ function liveDial() {
   const tilt = e => {
     if (e.beta == null || e.gamma == null) return;
     felt = true;
-    cv.parentElement?.parentElement?.querySelector('.dl-b')?.remove();
+    view.querySelector('.dl-b')?.remove();
     if (!seen) return;
     // sideways: the phone in landscape swaps its two axes
     const turn = screen.orientation?.angle ?? window.orientation ?? 0,
@@ -4237,10 +4253,29 @@ function liveDial() {
   // the iPhone gives the tilt only after a tap and a yes
   const ask = matchMedia('(pointer: coarse)').matches && window.DeviceOrientationEvent?.requestPermission?.bind(DeviceOrientationEvent);
   return (dialView = {
-    lay(el) {
+    lay(el, how) {
+      const part = el.closest('[data-s]')?.dataset.s;
+      if (part && lens && !part.split(' ').includes(lens)) return; // a block of another page of the same route
+      on = { my: 0.316, tone: 1, ...how };
       el.append(cv);
+      const box = cv.getBoundingClientRect(),
+        t = [...(el.parentElement.querySelector('.sc-t, .ms-s > div')?.children || [])]
+          .map(x => {
+            const q = document.createRange();
+            q.selectNodeContents(x);
+            return q.getBoundingClientRect();
+          })
+          .filter(b => b.width);
+      words = t.length
+        ? [
+            Math.min(...t.map(b => b.left)) - box.left,
+            Math.min(...t.map(b => b.top)) - box.top,
+            Math.max(...t.map(b => b.right)) - box.left,
+            Math.max(...t.map(b => b.bottom)) - box.top,
+          ]
+        : [0, 0, 0, 0];
       paint();
-      if (!ask || felt || STILL.matches || localStorage.getItem('ledger-tilt') === 'no') return;
+      if (current !== 'home' || !ask || felt || STILL.matches || localStorage.getItem('ledger-tilt') === 'no') return;
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'dl-b';
@@ -7480,11 +7515,13 @@ function debtDial(el, full, left, st) {
       return `<g class="rb" data-tip="${esc(`${l.label}: paid off in ${fmonth(l.end)}\n${pct(t, 0)} repaid by then`)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5.5"/><path d="M${(x - 2.4).toFixed(1)} ${(y - 1.6).toFixed(1)}a3 3 0 0 1 3-1.8"/><circle class="hit" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="16"/></g>`;
     })
     .join('');
-  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${pct(done, 0)} of the debts repaid, ${eur(left)} left"><defs><radialGradient id="dd-f"><stop class="a"/><stop class="b" offset="1"/></radialGradient><radialGradient id="dd-m"><stop offset=".48" stop-color="#000"/><stop offset=".8" stop-color="#fff"/></radialGradient><radialGradient id="dd-t"><stop offset=".7"/><stop offset="1" stop-opacity="0"/></radialGradient><mask id="dd-k"><circle cx="${cx}" cy="${cy}" r="${R - 30}" fill="url(#dd-m)"/><ellipse cx="${cx}" cy="${(cy + R * 0.72).toFixed(1)}" rx="64" ry="38" fill="url(#dd-t)"/></mask></defs>
-    <circle class="pl" cx="${cx}" cy="${cy}" r="${R + 13}" fill="url(#dd-f)"/><g mask="url(#dd-k)"><path class="gu" d="${guilloche(W, H, cx, cy, 30, R - 28)}"/></g><path class="tk" d="${ticks}"/><path class="tk l" d="${long}"/>
+  const box = `width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"`;
+  el.innerHTML = `<div class="hero-bg" aria-hidden="true"><svg ${box}><circle class="pl" cx="${cx}" cy="${cy}" r="${R + 13}" fill="url(#dd-f)"/><g mask="url(#dd-k)"><path class="gu" d="${guilloche(W, H, cx, cy, 30, R - 28)}"/></g></svg></div><svg ${box} role="img" aria-label="${pct(done, 0)} of the debts repaid, ${eur(left)} left"><defs><radialGradient id="dd-f"><stop class="a"/><stop class="b" offset="1"/></radialGradient><radialGradient id="dd-m"><stop offset=".48" stop-color="#000"/><stop offset=".8" stop-color="#fff"/></radialGradient><radialGradient id="dd-t"><stop offset=".7"/><stop offset="1" stop-opacity="0"/></radialGradient><mask id="dd-k"><circle cx="${cx}" cy="${cy}" r="${R - 30}" fill="url(#dd-m)"/><ellipse cx="${cx}" cy="${(cy + R * 0.72).toFixed(1)}" rx="64" ry="38" fill="url(#dd-t)"/></mask></defs>
+    <path class="tk" d="${ticks}"/><path class="tk l" d="${long}"/>
     <path class="to" d="${arc(0, 1, R)}"/>${done > 0.001 ? `<path class="way" d="${arc(0, done, R)}"/>` : ''}<path class="hand" d="M${p(done, R + 9)}L${p(done, R - 34)}"/>${rubies}
     <text x="${cx}" y="${(cy + R * 0.7).toFixed(1)}"><tspan class="n">Debt-free</tspan><tspan class="${open.length ? 'no' : ''}" x="${cx}" dy="18">${esc(last)}</tspan></text></svg>
     <div class="dd-v" style="top:${cy}px"><span>Left to repay</span><b>${eur(left)}</b><em>${pct(done, 0)} repaid</em><span>${eur(full - left)} of ${eur(full)}</span></div>`;
+  liveDial()?.lay(el.firstChild, { plate: [cx, cy, R + 12] });
 }
 
 // ---- the statue of the milestones: one more part out of the stone each time one is reached (public/statue/0 to 5)
