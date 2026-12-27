@@ -12398,7 +12398,7 @@ html:not(.quiet) .debt-dial:has(.dl) .dd-v b {
   align-items: center;
   height: 24px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--ink-2);
 }
 .dh-s {
   position: relative;
@@ -12424,6 +12424,40 @@ html:not(.quiet) .debt-dial:has(.dl) .dd-v b {
   .dh-m small {
     height: 34px;
   }
+}
+/* Trading, Now: the tax to put aside, this year and the last one */
+.tx > button {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 12px 0;
+}
+.tx > button + button {
+  border-top: 1px solid rgba(244, 238, 222, 0.1);
+}
+.tx span,
+.tx small {
+  color: var(--ink-2);
+}
+.tx small {
+  display: block;
+  margin-top: 2px;
+}
+.tx b:last-child {
+  font-size: 20px;
+}
+.tx .done b {
+  color: var(--ink-2);
+}
+.tx .nb {
+  white-space: nowrap;
 }
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav,

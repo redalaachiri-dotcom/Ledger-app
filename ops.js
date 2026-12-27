@@ -5,6 +5,7 @@
 (function (root) {
   const CLOSE = /^\/api\/positions\/(\d+)\/close$/;
   const DEPOSIT = /^\/api\/joint\/deposits\/change$/; // found by its date, person and amount
+  const TAXES = /^\/api\/taxes\/20\d\d$/; // the tax paid for a year: the last entry wins
   const GOALS = /^\/api\/goals$/;
   const ALLOWED = [
     ['POST', /^\/api\/trades$/, 'trades'],
@@ -16,6 +17,7 @@
     ['POST', DEPOSIT, null],
     ['POST', CLOSE, null],
     ['PUT', GOALS, null],
+    ['PUT', TAXES, null],
     ['PUT', /^\/api\/day-inputs\/\d{4}-\d{2}-\d{2}$/, null],
   ];
   const ROUTE = {
@@ -164,7 +166,7 @@
       const plan =
         pos === null
           ? null
-          : closing || DEPOSIT.test(op.path)
+          : closing || DEPOSIT.test(op.path) || TAXES.test(op.path)
             ? { body: op.body }
             : table === 'balance_snapshots' && !typed
               ? balancePlan(core, op)

@@ -240,6 +240,10 @@ function journal(period, limit) {
   return rows.reverse().slice(0, limit);
 }
 
+db.exec('CREATE TABLE IF NOT EXISTS tax_payments(year INTEGER PRIMARY KEY, paid_date TEXT NOT NULL)');
+if (!all('PRAGMA table_info(tax_payments)').some(r => r.name === 'amount')) db.exec('ALTER TABLE tax_payments ADD COLUMN amount REAL'); // null: the whole reserve
+// Flat tax to put aside on the closed gains of a year (the open loss counts once it is closed): 30%, then 31.4% from the gains of 2026
+const taxRate = year => (year >= 2026 ? 0.314 : 0.3);
 function overview() {
   const s = equitySeries();
   const last = s.at(-1) || {};
@@ -259,6 +263,13 @@ function overview() {
     o.w += r.cw + r.pw;
     monthly.set(m, o);
   }
+  // this year and the one before: on 1 January the running year takes the second place by itself
+  const taxes = [+year, year - 1].map(y => {
+    const pl = sumPl(r => r.date.startsWith(String(y))),
+      rate = taxRate(y);
+    const t = get('SELECT paid_date, amount FROM tax_payments WHERE year = ?', y);
+    return { year: y, pl, rate, amount: round(Math.max(0, pl) * rate), paid: t?.paid_date || null, sum: t?.amount ?? null };
+  });
   const months = [...monthly.values()].map(o => ({ ...o, pl: round(o.pl) }));
   const lastTradeDay = [...s].reverse().find(r => r.n > 0);
   const settings = Object.fromEntries(all('SELECT key, value FROM settings').map(r => [r.key, r.value]));
@@ -291,6 +302,7 @@ function overview() {
     },
     series: s.map(({ date, H, RT, L, pl, n }) => ({ date, H, RT, pl, n, L: date >= cycle ? round(L - before.L + before.H) : null })),
     months,
+    taxes,
   };
 }
 
@@ -2164,6 +2176,28 @@ const routes = [
         rate,
       );
       return planOf(m[1]);
+    },
+  ],
+  // the tax paid for a year: only noted, no money moves. { date: null } removes it
+  [
+    'PUT',
+    /^\/api\/taxes\/(20\d\d)$/,
+    async (req, _, m) => {
+      const b = await body(req),
+        year = Number(m[1]);
+      if (b.date === null) {
+        run('DELETE FROM tax_payments WHERE year = ?', year);
+        return { ok: true };
+      }
+      need(isPast(b.date), 'invalid date');
+      need(isAmount(b.amount) && Number(b.amount) > 0, 'invalid amount');
+      run(
+        'INSERT INTO tax_payments(year, paid_date, amount) VALUES (?,?,?) ON CONFLICT(year) DO UPDATE SET paid_date = excluded.paid_date, amount = excluded.amount',
+        year,
+        b.date,
+        round(Number(b.amount)),
+      );
+      return { ok: true };
     },
   ],
   // a deposit on the joint account: only noted, the balances follow when they are updated

@@ -3765,10 +3765,14 @@ routes[''] = async function dashboard() {
     <section data-s="now"><h2>Power reserve</h2><div class="risk" id="acct"></div></section>
     <section data-s="now"><div class="card-head"><h2>In motion</h2><a class="more" href="#/trading/positions">Details</a></div><div id="pos-l"></div></section></div>
     <aside class="rail"><section id="eq-now" data-s="results" data-fd="eqnow"></section><section data-s="now"><div class="card-head"><h2>Latest trades</h2><a class="more" href="#/trading/journal">Journal</a></div><div class="hexs" id="pls"></div><div id="steps"></div></section>
+      <section data-s="now" class="tx"><div class="card-head"><h2>Tax reserve</h2><button type="button" class="link-btn" id="tx-pay">Pay tax</button></div>${d.taxes.map(taxLine).join('')}</section>
       <section data-s="now" class="wide-only"><div class="card-head"><h2>Market pulse</h2><a class="more" href="#/trading/markets/prices">Charts</a></div><div class="mkt" id="mlist"></div></section>
       <section data-s="hours"><div class="card-head"><h2 title="Paris time. Light dots: day; dark dots: night.">Market hours</h2><button class="link-btn" id="ev-refresh" title="Download this week's economic calendar">Refresh</button></div><div id="next"></div></section>
       <section data-s="now" data-fd="can"><h2>Can I open?</h2><div id="can-open"></div></section></aside></div>`;
   applyLens();
+  // the oldest year not fully paid comes first
+  $('#tx-pay').onclick = () => taxForm(d.taxes, (d.taxes.findLast(t => taxLeft(t) >= 1) || d.taxes[0]).year);
+  view.querySelectorAll('[data-tx]').forEach(b => (b.onclick = () => taxForm(d.taxes, +b.dataset.tx)));
 
   // ---- scene: the last 12 month ends over the dial
   const ends = new Map();
@@ -10478,6 +10482,51 @@ routes.joint = async function joint() {
     toast('Picture saved');
   };
 };
+// a year of the tax reserve: what is left to pay, or the year paid. A payment without an amount covers the whole reserve
+const taxLeft = t => (t.paid ? (t.sum == null ? 0 : Math.max(0, t.amount - t.sum)) : t.amount);
+const taxLine = t => {
+  const done = t.paid && taxLeft(t) < 1;
+  return `<button type="button" class="${done ? 'done' : ''}" data-tx="${t.year}"><b>${t.year}</b><span>${t.pl > 0 ? `${pct(t.rate, t.rate === 0.3 ? 0 : 1)} of <span class="nb">${signed(t.pl)}</span> closed` : 'No gain to tax'}${t.paid ? `<small>Paid ${t.sum == null ? '' : `${eur(t.sum)}, `}${fdate(t.paid)}</small>` : ''}</span><b>${eur(done ? (t.sum ?? t.amount) : taxLeft(t))}</b></button>`;
+};
+// the tax paid for a year, its date and its amount: only noted, no balance and no trade changes
+function taxForm(taxes, year) {
+  const box =
+      openPanel(`<div class="ed"><div class="drawer-head"><div><div class="eyebrow">Tax reserve</div><h2>Pay tax</h2></div><button class="icon close" title="Close" aria-label="Close" onclick="closePanel()">✕</button></div>
+    <form class="form" id="tx-f"><label class="field">Gains of<select name="year">${taxes.map(t => `<option ${t.year === year ? 'selected' : ''}>${t.year}</option>`).join('')}</select></label><label class="field">Amount (€)<input name="amount" inputmode="decimal" required autocomplete="off"></label><label class="field">Date<input type="date" name="date" max="${today()}" required></label><button>Save</button><button type="button" class="ghost" id="tx-del">Not paid</button></form></div>`),
+    f = box.querySelector('form'),
+    del = $('#tx-del'),
+    now = () => taxes.find(t => t.year === +f.year.value);
+  const fill = () => {
+    const t = now();
+    f.amount.value = (t.sum ?? t.amount) || '';
+    f.date.value = t.paid || today();
+    del.hidden = !t.paid;
+  };
+  fill();
+  f.year.onchange = fill;
+  const put = (y, b) => api('taxes/' + y, { method: 'PUT', body: b }),
+    save = async (msg, b) => {
+      const t = now(),
+        was = t.paid ? { date: t.paid, amount: t.sum ?? t.amount } : { date: null };
+      f.querySelectorAll('button').forEach(x => (x.disabled = true));
+      try {
+        await put(t.year, b);
+        closePanel();
+        await refreshAll();
+        toast(msg, () => put(t.year, was));
+      } catch (err) {
+        f.querySelectorAll('button').forEach(x => (x.disabled = false));
+        toast(err.message);
+      }
+    };
+  f.onsubmit = e => {
+    e.preventDefault();
+    const amount = Number(clean(f.amount.value));
+    if (!(amount > 0)) return toast('Invalid amount');
+    save('Tax payment saved', { date: f.date.value, amount });
+  };
+  del.onclick = () => save('Tax payment removed', { date: null });
+}
 // who, how much, when: the deposit is only noted, the balances of the accounts are updated in Wealth. j = the deposit to change
 function depositForm(j) {
   const box =
