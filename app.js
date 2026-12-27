@@ -2396,6 +2396,28 @@ function handPose(c) {
   });
   return F;
 }
+// a program that paints the whole canvas with one shader; gives the places of its inputs, or null
+function glProgram(g, frag, names) {
+  const pr = g.createProgram();
+  for (const [t, src] of [
+    [g.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}'],
+    [g.FRAGMENT_SHADER, frag],
+  ]) {
+    const o = g.createShader(t);
+    g.shaderSource(o, src);
+    g.compileShader(o);
+    g.attachShader(pr, o);
+  }
+  g.bindAttribLocation(pr, 0, 'a');
+  g.linkProgram(pr);
+  if (!g.getProgramParameter(pr, g.LINK_STATUS)) return null;
+  g.useProgram(pr);
+  g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());
+  g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
+  g.enableVertexAttribArray(0);
+  g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+  return names.map(n => g.getUniformLocation(pr, n));
+}
 // one canvas for the whole session (browsers allow few of them): it moves to the new card when the page is drawn again. null = no 3D here, the bar stays
 let handView;
 function handOf() {
@@ -2407,28 +2429,7 @@ function handOf() {
     now = null,
     goal = 0,
     run = 0;
-  const init = () => {
-    const pr = g.createProgram();
-    for (const [t, src] of [
-      [g.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}'],
-      [g.FRAGMENT_SHADER, HAND_GL],
-    ]) {
-      const o = g.createShader(t);
-      g.shaderSource(o, src);
-      g.compileShader(o);
-      g.attachShader(pr, o);
-    }
-    g.bindAttribLocation(pr, 0, 'a');
-    g.linkProgram(pr);
-    if (!g.getProgramParameter(pr, g.LINK_STATUS)) return false;
-    g.useProgram(pr);
-    g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());
-    g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
-    g.enableVertexAttribArray(0);
-    g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
-    loc = ['R', 'P', 'K'].map(n => g.getUniformLocation(pr, n));
-    return true;
-  };
+  const init = () => !!(loc = glProgram(g, HAND_GL, ['R', 'P', 'K']));
   if (!init()) return (handView = null);
   const paint = (c, k) => {
     const w = Math.round(cv.clientWidth * k),
@@ -3262,6 +3263,8 @@ function guilloche(W, H, cx, cy, r0, r1, petals = 24, step = 5.2) {
   }
   return d;
 }
+// age of the moon, from 0 (new) to 1: 29.53 days, new on 6 January 2000
+const moonAge = () => ((((Date.now() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5 / 29.530588) % 1) + 1) % 1;
 // the dial behind the top of every page: guilloché in the leather of the tab, around the moon of today. The colours come from .scene and .land in style.css
 // my: height of the moon
 function dialBg(W, H, my = H * 0.316) {
@@ -3283,8 +3286,7 @@ function dialBg(W, H, my = H * 0.316) {
       b = a + (k % 5 ? 2.5 : 5);
     ticks += `M${f1(mx + a * c)} ${f1(my + a * s)}L${f1(mx + b * c)} ${f1(my + b * s)}`;
   }
-  // the part of the moon in the shadow, from its age (29.53 days, new on 6 January 2000)
-  const age = ((((Date.now() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5 / 29.530588) % 1) + 1) % 1,
+  const age = moonAge(),
     wax = age < 0.5,
     t = Math.cos(2 * Math.PI * age),
     R1 = f1(mr),
@@ -4090,6 +4092,171 @@ function heroBg() {
       H = el.clientHeight;
     if (!W) return;
     el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H)}${el.parentElement.classList.contains('duo') ? rings(Math.round(W * 0.42), Math.round(H * 0.76)) : ''}</svg>`;
+    if (current === 'home') liveDial()?.lay(el);
+  });
+}
+// ---- Home, a trial: the living dial. The same guilloché, cut in relief under blue enamel, and one light that follows the tilt of the phone or the mouse.
+// It is laid over the drawing of dialBg: where it cannot run, the drawing stays. Nothing is painted while nothing moves.
+// S: size in CSS px, D: pixels per CSS px, M: moon (x, y, radius), L: the light, from -1 to 1, T: leather of the tab, A: moon (cosine of its age, side)
+const DIAL_GL = `precision highp float;uniform vec2 S,L,A;uniform float D;uniform vec3 M,T;
+// one set of waves: how high the metal is, and which way it leans
+vec3 wave(vec2 u,vec2 v,float r,float a,float s){float m=min(9.,r*.055),q=6.28318*(r+s*m*cos(24.*a))/11.4;return vec3(.5-.5*cos(q),sin(q)*(u-v*s*m*24.*sin(24.*a)/r));}
+void main(){vec2 p=vec2(gl_FragCoord.x,S.y*D-gl_FragCoord.y)/D,c=p-M.xy;float r=max(length(c),1.),a=atan(c.y,c.x);vec2 u=c/r,v=vec2(-u.y,u.x);
+ vec3 lamp=vec3(M.x-S.x*(.36-.62*L.x),M.y+S.y*(.10+.42*L.y),S.x*.34),l=normalize(lamp-vec3(p,0.)),h=normalize(l+vec3(0.,0.,1.));
+ float hill=smoothstep(M.z+9.,M.z+17.,r);vec3 w1=wave(u,v,r,a,1.),w2=wave(u,v,r,a,-1.),w=w1.x>w2.x?w1:w2;
+ vec3 n=normalize(vec3(-w.yz*.34*hill,1.));float di=max(dot(n,l),0.),sp=pow(max(dot(n,h),0.),150.),sh=pow(max(dot(n,h),0.),26.);
+ float far=exp(-dot(p-lamp.xy,p-lamp.xy)/(S.x*S.x*.16)),warm=exp(-r*r/(S.x*S.x*.07));
+ vec3 gold=vec3(1.,.83,.50),ice=mix(T*2.6+.12,gold,.35+.5*warm);
+ float ed=smoothstep(0.,.32,abs(w1.x-w2.x));
+ vec3 col=T*(.34+.80*di)*mix(.72,1.,ed)+ice*(sh*.16+sp*.62)*far+gold*warm*.10;
+ float y=p.y/S.y,k=smoothstep(.42,1.,y),left=1.-.40*(1.-smoothstep(0.,.62,p.x/S.x))*smoothstep(.62,.20,y),top=smoothstep(0.,.20,y);
+ col=mix(T,mix(T,col,left),top);col=mix(col,vec3(.043,.043,.035),k);
+ // the moon: a gold dome, brushed, in its setting
+ float e=.8/D+.35,R=M.z;vec2 m=c/R;
+ float tick=0.,tn=a/6.28318*60.,tf=abs(fract(tn+.5)-.5)*6.28318*r/60.,big=step(abs(fract(floor(tn+.5)/5.+.5)-.5),.05);
+ tick=smoothstep(.5+e,.5-e*.2,tf)*step(R+6.,r)*step(r,R+8.5+2.5*big);
+ float glint=.45+.95*pow(max(dot(u,normalize(lamp.xy-M.xy+.01)),0.),3.);col=mix(col,gold*glint,tick*.95);
+ float ring=smoothstep(1.+e,.6,abs(r-R-2.4));col=mix(col,gold*(.38+1.0*pow(max(dot(u,normalize(lamp.xy-M.xy+.01)),0.),2.)),ring);
+ if(r<R+1.){float z=sqrt(max(0.,1.-dot(m,m)));vec3 N=normalize(vec3(m*.85,z+.35)),ll=normalize(vec3((lamp.xy-M.xy)/S.x*1.5,.75));N=normalize(N+vec3(0.,.10*sin(c.y*2.2),0.));
+  float d=max(dot(N,ll),0.),s=pow(max(dot(N,normalize(ll+vec3(0.,0.,1.))),0.),34.);
+  vec3 g=mix(vec3(.30,.19,.05),vec3(.93,.72,.36),d)+vec3(1.,.95,.80)*s*.75;
+  float x=m.x*A.y,sd=smoothstep(.03,-.03,x-A.x*sqrt(max(0.,1.-m.y*m.y)));g=mix(g,vec3(.030,.045,.080)+g*.05,sd*.93);
+  col=mix(col,g,smoothstep(R+e,R-e,r));}
+ // a grain too fine to be seen, against the steps in the dark
+ col+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.23)))*43758.55)-.5)/255.;gl_FragColor=vec4(col,1.);}`;
+let dialView;
+function liveDial() {
+  if (dialView !== undefined) return dialView;
+  const cv = document.createElement('canvas'),
+    g = cv.getContext('webgl', { alpha: false, antialias: false, failIfMajorPerformanceCaveat: true });
+  let loc;
+  const init = () => !!(loc = glProgram(g, DIAL_GL, ['S', 'D', 'M', 'L', 'T', 'A']));
+  if (!g || !init()) return (dialView = null);
+  cv.className = 'dl';
+  const REST = [0, -0.1],
+    clip = v => Math.max(-1, Math.min(1, v));
+  let now = [...REST],
+    goal = [...REST],
+    run = 0,
+    seen = false,
+    level = null, // how the phone is usually held: the light is at rest there
+    felt = false,
+    lit = false;
+  const paint = () => {
+    const W = cv.clientWidth,
+      H = cv.clientHeight;
+    if (!W || !H || g.isContextLost()) return;
+    const D = Math.min(devicePixelRatio || 1, 3, Math.sqrt(2.4e6 / (W * H))),
+      w = Math.round(W * D),
+      h = Math.round(H * D),
+      t = parseInt(getComputedStyle(document.body).getPropertyValue('--top').trim().slice(1), 16),
+      age = moonAge();
+    if (cv.width !== w || cv.height !== h) {
+      cv.width = w;
+      cv.height = h;
+    }
+    g.viewport(0, 0, w, h);
+    g.uniform2f(loc[0], W, H);
+    g.uniform1f(loc[1], D);
+    g.uniform3f(loc[2], W * 0.85, H * 0.316, Math.min(27, H * 0.07));
+    g.uniform2f(loc[3], ...now);
+    g.uniform3f(loc[4], (t >> 16) / 255, ((t >> 8) & 255) / 255, (t & 255) / 255);
+    g.uniform2f(loc[5], Math.abs(age - 0.5) < 0.02 ? -1 : Math.cos(2 * Math.PI * age), age < 0.5 ? 1 : -1);
+    g.drawArrays(g.TRIANGLES, 0, 3);
+    cv.closest('.hero')?.style.setProperty('--gl', `${(50 - now[0] * 60).toFixed(1)}%`); // the same light on the figure
+  };
+  const go = () => {
+    if (!run && seen && !document.hidden) run = requestAnimationFrame(step);
+  };
+  function step() {
+    run = 0;
+    if (!cv.isConnected || !seen || document.hidden) return;
+    const dx = goal[0] - now[0],
+      dy = goal[1] - now[1],
+      still = Math.abs(dx) + Math.abs(dy) < 0.004;
+    now = still ? [...goal] : [now[0] + dx * 0.09, now[1] + dy * 0.09];
+    paint();
+    if (!still) go();
+  }
+  const aim = (x, y) => {
+    x = clip(x);
+    y = clip(y);
+    if (Math.abs(x - goal[0]) + Math.abs(y - goal[1]) < 0.012) return; // a hand is never quite still
+    goal = [x, y];
+    go();
+  };
+  const tilt = e => {
+    if (e.beta == null || e.gamma == null) return;
+    felt = true;
+    cv.parentElement?.parentElement?.querySelector('.dl-b')?.remove();
+    if (!seen) return;
+    // sideways: the phone in landscape swaps its two axes
+    const turn = screen.orientation?.angle ?? window.orientation ?? 0,
+      [x, y] = turn === 90 ? [e.beta, -e.gamma] : turn === -90 || turn === 270 ? [-e.beta, e.gamma] : [e.gamma, e.beta];
+    if (!level || Math.abs(x - level[0]) + Math.abs(y - level[1]) > 90) level = [x, y];
+    level = [level[0] + (x - level[0]) * 0.0004, level[1] + (y - level[1]) * 0.0004]; // another way of holding it becomes the rest, in a minute or so
+    aim((x - level[0]) / 22, REST[1] + (y - level[1]) / 22);
+  };
+  const listen = () => {
+    removeEventListener('deviceorientation', tilt);
+    if (cv.isConnected && seen && !document.hidden && !STILL.matches) addEventListener('deviceorientation', tilt);
+  };
+  addEventListener(
+    'pointermove',
+    e => {
+      if (e.pointerType !== 'mouse' || !seen || !cv.isConnected || STILL.matches) return;
+      const b = cv.getBoundingClientRect();
+      aim(((e.clientX - b.left) / b.width - 0.5) * 1.6, ((e.clientY - b.top) / b.height - 0.4) * 1.6);
+    },
+    { passive: true },
+  );
+  document.addEventListener('visibilitychange', () => {
+    level = null;
+    listen();
+    go();
+  });
+  cv.addEventListener('webglcontextlost', e => {
+    e.preventDefault();
+    cv.style.opacity = 0; // the drawing under it takes over
+  });
+  cv.addEventListener('webglcontextrestored', () => {
+    if (!init()) return;
+    cv.style.opacity = '';
+    paint();
+  });
+  new IntersectionObserver(l => {
+    seen = l.at(-1).isIntersecting;
+    listen();
+    if (!seen) return;
+    // the light comes in once, when the app opens
+    if (!lit && !STILL.matches) now = [-1, 0.5];
+    lit = true;
+    paint();
+    go();
+  }).observe(cv);
+  // the iPhone gives the tilt only after a tap and a yes
+  const ask = matchMedia('(pointer: coarse)').matches && window.DeviceOrientationEvent?.requestPermission?.bind(DeviceOrientationEvent);
+  return (dialView = {
+    lay(el) {
+      el.append(cv);
+      paint();
+      if (!ask || felt || STILL.matches || localStorage.getItem('ledger-tilt') === 'no') return;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'dl-b';
+      b.textContent = 'Wake the dial';
+      b.onclick = async () => {
+        const said = await ask().catch(() => '');
+        if (said === 'granted') listen();
+        else if (said === 'denied') {
+          localStorage.setItem('ledger-tilt', 'no');
+          toast('The dial stays still');
+        }
+        b.remove();
+      };
+      el.parentElement.querySelector('.dl-b')?.remove();
+      el.after(b);
+    },
   });
 }
 // a card with nothing in it yet: a small drawing, and what to do
