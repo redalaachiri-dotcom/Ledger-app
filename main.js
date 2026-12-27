@@ -389,10 +389,14 @@
     addEventListener('online', () => refresh().then(autoPrices));
     document.addEventListener('visibilitychange', async () => {
       if (document.hidden) return;
-      if (Date.now() - lastSync > 60e3) await refresh();
+      if (queue.length || Date.now() - lastSync > 60e3) await refresh();
       autoPrices();
     });
     setInterval(autoPrices, 60e3);
+    // entries GitHub could not take (server busy, network lost): tried again every minute while the app is open
+    setInterval(() => {
+      if (queue.length && !running && !document.hidden && navigator.onLine) sync();
+    }, 60e3);
     document.getElementById('btn-off').onclick = async () => {
       if (
         !confirm(

@@ -130,15 +130,41 @@ const catOptions = (groups, sel) =>
     .join('');
 const cat = c => CAT_EN[c] || c;
 
+let writing = 0; // entries on their way to the database
 async function api(path, opts = {}) {
-  const r = await fetch('/api/' + path, {
-    headers: { 'Content-Type': 'application/json' },
-    ...opts,
-    body: opts.body ? JSON.stringify(opts.body) : undefined,
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.statusText);
-  return j;
+  const entry = !!opts.method && opts.method !== 'GET' && !/preview$|refresh$/.test(path);
+  if (entry) writing++;
+  try {
+    const r = await fetch('/api/' + path, {
+      headers: { 'Content-Type': 'application/json' },
+      ...opts,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    return j;
+  } finally {
+    if (entry) writing--;
+  }
+}
+// two quick taps on any form: one entry. The form opens again a moment after the answer, or at once when nothing was sent
+{
+  const sent = new WeakSet();
+  document.addEventListener(
+    'submit',
+    e => {
+      const f = e.target;
+      if (sent.has(f)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      sent.add(f);
+      const free = () => (writing ? setTimeout(free, 50) : setTimeout(() => sent.delete(f), 600));
+      setTimeout(() => (writing ? free() : sent.delete(f)));
+    },
+    true,
+  );
 }
 function toast(msg, undo) {
   const t = $('#toast');
@@ -196,10 +222,17 @@ async function dropEntry(kind, e) {
   }
 }
 const formData = form => Object.fromEntries(new FormData(form).entries());
-const clean = v =>
-  String(v ?? '')
-    .replace(',', '.')
-    .replace(/\s/g, '');
+// an amount as it is typed: 1234.5, 1234,5, 1 234,50, €1,234.50 or 1.234,50. The app writes €1,234: a comma followed by exactly three digits separates the thousands
+const clean = v => {
+  const s = String(v ?? '')
+      .replace(/[\s€]/g, '')
+      .replace('−', '-'),
+    comma = s.lastIndexOf(','),
+    dot = s.lastIndexOf('.');
+  if (comma < 0) return s;
+  if (dot >= 0) return comma > dot ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  return /^[-+]?[1-9]\d{0,2}(,\d{3})+$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.');
+};
 
 const PHONE = matchMedia('(max-width: 760px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse)');
 
@@ -9449,6 +9482,7 @@ routes.performance = async function performance() {
   // the whole history. Equity = net transfers + closed P/L, so the transfers are the difference between the two
   const allCharts = {},
     zoomAll = k => {
+      if (!allCharts[k]) return; // nothing to draw yet
       if (allRange[k] === 'All') allCharts[k].timeScale().fitContent();
       else
         showRange(

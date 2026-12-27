@@ -1163,9 +1163,9 @@ function budgetMeta() {
 }
 function readEntry(b) {
   need(isDate(b.date), 'invalid date');
-  need(b.amount !== '' && b.amount != null && Number.isFinite(Number(b.amount)) && Number(b.amount) !== 0, 'invalid amount');
+  need(isAmount(b.amount) && Number(b.amount) !== 0, 'invalid amount');
   need(b.account && b.category, 'account and category are required');
-  return [b.date, String(b.account), Number(b.amount), String(b.category), b.label || null];
+  return [b.date, String(b.account), Number(b.amount), String(b.category), text(b.label)];
 }
 
 // ---------------------------------------------------------------- bank balances and REGUL
@@ -1361,7 +1361,7 @@ function readDeposit(b) {
   const n = Number(b.amount);
   need(isDate(b.date) && b.date <= localDate(), 'invalid date');
   need(b.person === 'me' || b.person === 'other', 'who paid?');
-  need(b.amount !== '' && b.amount != null && Number.isFinite(n) && n !== 0, 'invalid amount');
+  need(isAmount(b.amount) && n !== 0, 'invalid amount');
   return [b.date, b.person, round(n)];
 }
 function readStatement(b) {
@@ -1370,7 +1370,7 @@ function readStatement(b) {
   need(!last || b.date >= last.date, `the date must be ${last?.date} or later`);
   need(Array.isArray(b.items) && b.items.length, 'no account');
   const items = b.items.map(i => {
-    need(i.account && i.amount !== '' && i.amount != null && Number.isFinite(Number(i.amount)), `invalid amount for ${i.account}`);
+    need(i?.account && isAmount(i.amount), `invalid amount for ${i?.account}`);
     return { account: String(i.account), amount: Number(i.amount), joint: i.joint ? 1 : 0 };
   });
   const extra = [
@@ -1379,7 +1379,7 @@ function readStatement(b) {
   ]
     .filter(([, v]) => v !== '' && v != null && Number(v) !== 0)
     .map(([person, v]) => {
-      need(Number.isFinite(Number(v)), 'invalid deposit');
+      need(isAmount(v), 'invalid deposit');
       return { person, amount: Number(v) };
     });
   return { date: b.date, items, extra };
@@ -1599,7 +1599,7 @@ function saveGoals(b) {
         .slice(0, 60),
       amount = Number(g.amount);
     need(name, 'name missing for the goal');
-    need(Number.isFinite(amount) && amount > 0, `invalid amount for ${name}`);
+    need(isAmount(g.amount) && amount > 0, `invalid amount for ${name}`);
     need(isDate(g.date), `invalid date for ${name}`);
     return { name, amount: round(amount), date: g.date };
   });
@@ -1761,6 +1761,16 @@ class HttpError extends Error {
 const need = (cond, msg) => {
   if (!cond) throw new HttpError(400, msg);
 };
+// an amount anyone could really type: a figure far beyond is a slip of the finger, and would break every page
+const isAmount = v => v !== '' && v != null && typeof v !== 'object' && Math.abs(Number(v)) <= 1e7;
+const text = v => (v == null || v === '' || typeof v === 'object' ? null : String(v));
+// trades, days and positions belong to the past: tomorrow is allowed, for a phone in another time zone
+const isPast = d => isDate(d) && Date.parse(d) <= Date.now() + 36 * 36e5;
+// an entry price with a missing or extra digit
+const isPrice = (instrument, v) => {
+  const now = get('SELECT q.price p FROM instruments i JOIN quotes q ON q.symbol = i.quote_symbol WHERE i.id = ?', instrument)?.p;
+  return isAmount(v) && Number(v) > 0 && !(now > 0 && (v > now * 5 || v < now / 5));
+};
 
 async function body(req) {
   let s = '';
@@ -1810,13 +1820,13 @@ const routes = [
     /^\/api\/trades$/,
     async req => {
       const b = await body(req);
-      need(isDate(b.date), 'invalid date');
-      need(b.amount !== '' && b.amount != null && Number.isFinite(Number(b.amount)), 'invalid amount');
+      need(isPast(b.date), 'invalid date');
+      need(isAmount(b.amount), 'invalid amount');
       const r = run(
         "INSERT INTO trades(date, amount, instrument, source) VALUES (?,?,?, 'manual')",
         b.date,
         Number(b.amount),
-        b.instrument || null,
+        text(b.instrument),
       );
       return { id: Number(r.lastInsertRowid) };
     },
@@ -1855,14 +1865,14 @@ const routes = [
     /^\/api\/day-inputs\/(\d{4}-\d{2}-\d{2})$/,
     async (req, _, m) => {
       const b = await body(req);
-      need(isDate(m[1]), 'invalid date');
+      need(isPast(m[1]), 'invalid date');
       for (const [k, t] of [
         ['deposit', 'deposit'],
         ['capital_withdrawal', 'capital withdrawal'],
         ['profit_withdrawal', 'profit withdrawal'],
         ['unrealised_loss', 'open loss'],
       ])
-        need(num(b[k]) == null || Number.isFinite(num(b[k])), `invalid ${t}`);
+        need(num(b[k]) == null || isAmount(b[k]), `invalid ${t}`);
       run(
         `INSERT INTO day_inputs(date, deposit, capital_withdrawal, profit_withdrawal, unrealised_loss, note, source) VALUES (?,?,?,?,?,?,'manual')
          ON CONFLICT(date) DO UPDATE SET deposit=excluded.deposit, capital_withdrawal=excluded.capital_withdrawal, profit_withdrawal=excluded.profit_withdrawal,
@@ -1872,7 +1882,7 @@ const routes = [
         num(b.capital_withdrawal) || 0,
         num(b.profit_withdrawal) || 0,
         num(b.unrealised_loss),
-        b.note || null,
+        text(b.note),
       );
       return { ok: true };
     },
@@ -1884,9 +1894,10 @@ const routes = [
     async req => {
       const b = await body(req);
       need(get('SELECT 1 FROM instruments WHERE id = ?', String(b.instrument || '')), 'unknown instrument');
-      need(isDate(b.open_date), 'invalid date');
-      need(Number(b.qty) > 0, 'invalid quantity');
-      need(Number(b.entry_price) > 0, 'invalid price');
+      need(isPast(b.open_date), 'invalid date');
+      need(Number(b.qty) > 0 && Number(b.qty) <= 1e5, 'invalid quantity');
+      need(isPrice(b.instrument, b.entry_price), 'invalid price: check it');
+      need(Number.isInteger(Number(b.level || 0)) && Math.abs(Number(b.level || 0)) <= 1e4, 'invalid level');
       const r = run(
         'INSERT INTO positions(instrument, level, qty, open_date, entry_price) VALUES (?,?,?,?,?)',
         b.instrument,
@@ -1903,14 +1914,14 @@ const routes = [
     /^\/api\/positions\/(\d+)\/close$/,
     async (req, _, m) => {
       const b = await body(req);
-      need(isDate(b.date), 'invalid date');
+      need(isPast(b.date), 'invalid date');
       const p = get('SELECT * FROM positions WHERE id = ? AND closed_date IS NULL', Number(m[1]));
       need(p, 'position not found or already closed');
       db.exec('SAVEPOINT close_position'); // a savepoint: an iPhone entry is already inside a transaction
       try {
         run('UPDATE positions SET closed_date = ? WHERE id = ?', b.date, p.id);
         if (b.pnl !== '' && b.pnl != null) {
-          need(Number.isFinite(Number(b.pnl)), 'invalid P/L');
+          need(isAmount(b.pnl), 'invalid P/L');
           run("INSERT INTO trades(date, amount, instrument, source) VALUES (?,?,?,'manual')", b.date, Number(b.pnl), p.instrument);
         }
         db.exec('RELEASE close_position');
@@ -1928,7 +1939,7 @@ const routes = [
     async (req, _, m) => {
       const b = await body(req);
       const v = Number(b.margin);
-      need(v > 0, 'invalid margin');
+      need(v > 0 && v <= 1e6, 'invalid margin');
       need(get('SELECT 1 FROM instruments WHERE id = ?', m[1]), 'unknown instrument');
       run('UPDATE instruments SET ref_margin = ?, ref_qty = 1 WHERE id = ?', v, m[1]);
       return { ok: true };
@@ -1943,7 +1954,7 @@ const routes = [
         v = Number(b.value),
         i = get('SELECT side FROM instruments WHERE id = ?', m[1]);
       need(i, 'unknown instrument');
-      need(v > 0 && (i.side === 'sell' || v < 100), 'invalid value');
+      need(v > 0 && v <= 1e7 && (i.side === 'sell' || v < 100), 'invalid value');
       if (i.side === 'sell') run('UPDATE instruments SET stress_price = ? WHERE id = ?', v, m[1]);
       else run('UPDATE instruments SET stress_pct = ? WHERE id = ?', v / 100, m[1]);
       return { ok: true };
@@ -1954,12 +1965,13 @@ const routes = [
     /^\/api\/positions\/(\d+)\/overnight$/,
     async (req, _, m) => {
       const b = await body(req);
+      need(get('SELECT 1 FROM positions WHERE id = ?', Number(m[1])), 'position not found');
       if (b.amount === '' || b.amount == null) {
         run('UPDATE positions SET overnight_paid = NULL, overnight_asof = NULL WHERE id = ?', Number(m[1]));
         return { ok: true };
       }
       const a = Number(b.amount);
-      need(Number.isFinite(a), 'invalid amount');
+      need(isAmount(b.amount), 'invalid amount');
       const now = new Date();
       if (now.getHours() >= 23) now.setDate(now.getDate() + 1); // tonight already charged
       run('UPDATE positions SET overnight_paid = ?, overnight_asof = ? WHERE id = ?', -Math.abs(a), localDate(now), Number(m[1]));
@@ -2084,7 +2096,7 @@ const routes = [
     async (req, _, m) => {
       const b = Object.entries(await body(req));
       need(b.length, 'no category');
-      for (const [c, v] of b) need(c && typeof v === 'number' && Number.isFinite(v) && v >= 0, `invalid budget for ${c}`);
+      for (const [c, v] of b) need(c && typeof v === 'number' && v >= 0 && v <= 1e7, `invalid budget for ${c}`);
       tx(() => {
         run('DELETE FROM budget_targets WHERE year = ?', Number(m[1]));
         for (const [c, v] of b) run('INSERT INTO budget_targets(year, category, monthly) VALUES (?,?,?)', Number(m[1]), c, v);
@@ -2099,7 +2111,7 @@ const routes = [
       const b = await body(req),
         income = Number(b.income),
         rate = Number(b.savings_rate);
-      need(b.income !== '' && Number.isFinite(income) && income > 0, 'invalid yearly income');
+      need(b.income !== '' && isAmount(b.income) && income > 0, 'invalid yearly income');
       need(b.savings_rate !== '' && Number.isFinite(rate) && rate >= 0 && rate < 1, 'the savings rate must be between 0 and 99%');
       run(
         'INSERT INTO budget_plans(year, income, savings_rate) VALUES (?,?,?) ON CONFLICT(year) DO UPDATE SET income = excluded.income, savings_rate = excluded.savings_rate',
@@ -2212,7 +2224,7 @@ const routes = [
       const items = b.items.map(i => {
         const name = String(i.name || '').trim();
         need(name, 'name missing for the new debt');
-        need(i.remaining !== '' && i.remaining != null && Number.isFinite(Number(i.remaining)), `invalid amount for ${name}`);
+        need(isAmount(i.remaining), `invalid amount for ${name}`);
         return { name, remaining: round(Number(i.remaining)) };
       });
       need(new Set(items.map(i => i.name.toLowerCase())).size === items.length, 'two debts have the same name');
@@ -2257,9 +2269,14 @@ const handle = async (req, res) => {
       }
       throw new HttpError(404, 'unknown route');
     }
-    const rel = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname).replace(/^\/+/, '');
+    let rel = 'index.html';
+    try {
+      if (url.pathname !== '/') rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+    } catch {
+      throw new HttpError(400, 'invalid address');
+    }
     const file = path.join(APP_DIR, 'public', rel);
-    if (!file.startsWith(path.join(APP_DIR, 'public')) || !fs.existsSync(file) || fs.statSync(file).isDirectory())
+    if (!file.startsWith(path.join(APP_DIR, 'public', path.sep)) || !fs.existsSync(file) || fs.statSync(file).isDirectory())
       throw new HttpError(404, 'not found');
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     fs.createReadStream(file).pipe(res);
