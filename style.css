@@ -12492,19 +12492,18 @@ html:not(.quiet) .debt-dial:has(.dl) .dd-v b {
 /* Trading, Performance: the share of profit in the total equity */
 .psh-t {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: baseline;
+  gap: 8px;
 }
 .psh-t h2 {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
   margin: 0;
 }
 .psh-b {
   font: 500 32px/1.1 var(--display);
   font-variant-numeric: tabular-nums;
-}
-#pshare .muted {
-  display: block;
-  margin-top: 2px;
 }
 @media (min-width: 1000px) {
   #pshare {

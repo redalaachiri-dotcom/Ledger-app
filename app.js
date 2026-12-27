@@ -3457,9 +3457,9 @@ function shareCurve(series, cycle) {
   const el = $('#pshare'),
     ends = new Map();
   for (const r of series) if (r.date >= cycle && r.H > 0 && r.L != null) ends.set(r.date.slice(0, 7), r);
-  const pts = [...ends].map(([m, r]) => ({ m, v: (r.H - r.L) / r.H, p: r.H - r.L, H: r.H }));
+  const pts = [...ends].map(([m, r]) => ({ m, v: (r.H - r.L) / r.H }));
   if (pts.length < 2) return el.remove();
-  el.innerHTML = `<div class="psh-t"><div><h2>Profit share</h2><small class="muted" id="psh-n"></small></div><b class="psh-b" id="psh-v"></b></div><div id="psh-g"></div>`;
+  el.innerHTML = `<div class="psh-t"><h2>Profit share</h2><span class="muted" id="psh-n"></span><b class="psh-b" id="psh-v"></b></div><div id="psh-g"></div>`;
   const box = $('#psh-g'),
     W = box.clientWidth,
     H = PHONE.matches ? 210 : 280,
@@ -3490,7 +3490,7 @@ function shareCurve(series, cycle) {
   const show = i => {
     const q = pts[i];
     $('#psh-v').textContent = pct(q.v, 0);
-    $('#psh-n').textContent = `${fmonth(q.m)}: ${signed(q.p)} of ${eur(q.H)}`;
+    $('#psh-n').textContent = svg.classList.contains('held') ? fmonth(q.m) : ''; // the month, only while it is read
   };
   const rest = () => {
     svg.classList.remove('held');
