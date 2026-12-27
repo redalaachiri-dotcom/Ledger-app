@@ -1212,7 +1212,7 @@ const ICONS = {
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
   trading: 'M4 17l5-6 4 4 7-9M15 6h5v5',
   budget: 'M12 3a9 9 0 1 0 9 9h-9zM15.5 3.7a9 9 0 0 1 4.8 4.8h-4.8z',
-  wealth: 'M3 20l6-11 4 6 2-3 6 8zM9 9V4l4 1.6-4 1.6',
+  wealth: 'M7 4.5h10l4 5.2L12 20 3 9.7zM3 9.7h18M8.6 9.7L12 20l3.4-10.3M7 4.5l1.6 5.2L12 4.5l3.4 5.2L17 4.5',
   plus: 'M12 5v14M5 12h14',
   day: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   card: 'M3 6h18v12H3zM3 10h18',
@@ -2028,7 +2028,7 @@ async function openLive() {
       buf = stressBuffer(p, k.equity),
       newChart = !last || last.sig !== JSON.stringify([o.today, k.realtime, k.equity]);
     last = { o, sig: JSON.stringify([o.today, k.realtime, k.equity]) };
-    q('lv-pos').innerHTML = `<h2>Still climbing</h2>${
+    q('lv-pos').innerHTML = `<h2>In motion</h2>${
       open
         .map(i => {
           const mc = mcPrice(i, p, k.equity),
@@ -3204,83 +3204,53 @@ function targetLine(series, restart) {
   });
 }
 
-// mountains drawn by the app, like the engraving of a banknote: dark rock, ridges and hatching in gold thread, a moon in rings (no picture to download).
-// Always the same for a given size. The colours come from .scene in style.css
-function landscape(W, H) {
-  let seed = 11;
-  const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
-    f1 = v => v.toFixed(1),
-    n = Math.max(1, Math.round(W / 390)),
+// guilloché, the waves a rose engine cuts in a watch dial: rings around (cx, cy), each one shifted by half a wave. Only what falls inside W x H is drawn.
+// petals: waves per turn, step: space between two rings
+function guilloche(W, H, cx, cy, r0, r1, petals = 24, step = 5.2) {
+  const half = Math.PI / petals,
+    at = (r, t) => [cx + r * Math.cos(t), cy + r * Math.sin(t)],
+    f = ([x, y]) => x.toFixed(1) + ' ' + y.toFixed(1);
+  let d = '';
+  for (let r = r0, n = 0; r < r1; r += step + r * 0.006, n++) {
+    const amp = Math.min(9, r * 0.055);
+    let pen = false;
+    for (let k = 0; k < petals * 2; k++) {
+      const side = (k + n) % 2 ? 1 : -1,
+        a = at(r, k * half),
+        b = at(r, (k + 1) * half),
+        m = 2 * amp + 9;
+      if (Math.max(a[0], b[0]) < -m || Math.min(a[0], b[0]) > W + m || Math.max(a[1], b[1]) < -m || Math.min(a[1], b[1]) > H + m) {
+        pen = false;
+        continue;
+      }
+      d += `${pen ? '' : 'M' + f(a)}Q${f(at(2 * (r + side * amp) - r * Math.cos(half / 2), (k + 0.5) * half))} ${f(b)}`;
+      pen = true;
+    }
+  }
+  return d;
+}
+// the dial behind the top of every page: guilloché in the leather of the tab, around the moon of today. The colours come from .scene and .land in style.css
+function dialBg(W, H) {
+  const f1 = v => v.toFixed(1),
     y = v => (v / 430) * H,
     mx = W * 0.85,
     my = y(136),
     mr = Math.min(27, H * 0.07);
-  // one range: its outline, the thread along the crest, then the hatching. The slopes that face the moon catch the light, the others stay in the dark
-  const range = (base, amp, rough, c, len, gap) => {
-    let a = Array.from({ length: n * 3 + 1 }, (_, i) => base - (i % 2 ? 0.5 + R() * 0.5 : R() * 0.25) * amp),
-      d = amp * 0.34;
-    for (let k = 0; k < 6; k++) {
-      const b = [];
-      for (let i = 0; i < a.length - 1; i++) b.push(a[i], (a[i] + a[i + 1]) / 2 + (R() - 0.5) * d);
-      b.push(a.at(-1));
-      a = b;
-      d *= rough;
-    }
-    const m = a.length - 1,
-      at = x => {
-        const p = Math.max(0, Math.min(m - 0.001, (x / W) * m)),
-          i = p | 0;
-        return y(a[i] + (a[i + 1] - a[i]) * (p - i));
-      },
-      crest = a.map((v, i) => f1((i / m) * W) + ' ' + f1(y(v))).join('L');
-    let lit = '',
-      dim = '';
-    for (let x = -20; x < W + 20; x += gap) {
-      const s = (at(x + 13) - at(x - 13)) / 26,
-        to = x < mx ? 1 : -1,
-        face = s * to,
-        L = y(len) * (0.35 + R() * 0.75);
-      if (face > 0.05) {
-        const k = Math.min(1.25, 0.5 + face),
-          dx = L * k * 0.5 * to,
-          dy = L * k;
-        lit += `M${f1(x)} ${f1(at(x) + 1)}q${f1(dx * 0.32)} ${f1(dy * 0.5)} ${f1(dx + (R() - 0.5) * 3)} ${f1(dy)}`;
-      } else if (R() > 0.45) {
-        const dy = L * 0.6;
-        dim += `M${f1(x)} ${f1(at(x) + 2)}q${f1(-to * dy * 0.1)} ${f1(dy * 0.5)} ${f1(-to * dy * 0.36)} ${f1(dy)}`;
-      }
-    }
-    return `<path class="${c}" d="M0 ${H}L${crest}L${W} ${H}Z"/><path class="ln dm" d="${dim}"/><path class="ln lt ${c}l" d="${lit}"/><path class="ln cr ${c}l" d="M${crest}"/>`;
-  };
-  const pines = (count, base, h, c) => {
-    let d = '';
-    for (let i = 0; i < count * n; i++) {
-      const x = ((i + R() * 0.9) / (count * n)) * W,
-        edge = Math.abs(x / W - 0.5) * 2,
-        t = h * (0.55 + R() * 0.5) * (0.6 + edge * 0.6),
-        foot = y(base) + R() * 18;
-      for (let k = 0; k < 8; k++) {
-        const top = foot - t + (t * k) / 8,
-          w = (0.1 + (k / 8) * 0.95) * t * 0.22 * (0.85 + R() * 0.3);
-        d += `M${f1(x)} ${f1(top - 2)}L${f1(x - w)} ${f1(top + t * 0.19)}H${f1(x + w)}Z`;
-      }
-    }
-    return `<path class="${c}" d="${d}M0 ${H}V${f1(y(base + 14))}H${W}V${H}Z"/>`;
-  };
-  const veil = (at, o) => `<rect y="${f1(y(at))}" width="${W}" height="${f1(y(80))}" fill="url(#sc-mist)" opacity="${o}"/>`;
-  let stars = '',
-    rings = '';
-  for (let k = 0; k < 26 * n; k++)
-    stars += `<circle cx="${f1(R() * W)}" cy="${f1(y(20 + R() * 170))}" r="${f1(0.4 + R() * 0.7)}" opacity="${(0.15 + R() * 0.5).toFixed(2)}"/>`;
-  for (let k = 1; k <= 7; k++)
-    rings += `<circle cx="${f1(mx)}" cy="${f1(my)}" r="${f1(mr + k * k * 1.5 + k * 3)}" opacity="${(0.42 - k * 0.052).toFixed(2)}"/>`;
-  let face = '';
+  let face = '',
+    ticks = '';
   for (let k = -9; k <= 9; k++) {
     const v = (k / 10) * mr,
       w = Math.sqrt(mr * mr - v * v);
     face += `M${f1(mx - w * (0.25 - Math.abs(k) * 0.02))} ${f1(my + v)}H${f1(mx + w)}`;
   }
-  // the moon of today, as on a watch: the part in the shadow, from the age of the moon (29.53 days, new on 6 January 2000)
+  for (let k = 0; k < 60; k++) {
+    const c = Math.cos((k / 30) * Math.PI),
+      s = Math.sin((k / 30) * Math.PI),
+      a = mr + 6,
+      b = a + (k % 5 ? 2.5 : 5);
+    ticks += `M${f1(mx + a * c)} ${f1(my + a * s)}L${f1(mx + b * c)} ${f1(my + b * s)}`;
+  }
+  // the part of the moon in the shadow, from its age (29.53 days, new on 6 January 2000)
   const age = ((((Date.now() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5 / 29.530588) % 1) + 1) % 1,
     wax = age < 0.5,
     t = Math.cos(2 * Math.PI * age),
@@ -3288,33 +3258,25 @@ function landscape(W, H) {
     shade =
       Math.abs(age - 0.5) < 0.02
         ? ''
-        : `<path class="ph" ${wax ? '' : `transform="matrix(-1 0 0 1 ${f1(2 * mx)} 0)"`} d="M${f1(mx)} ${f1(my - mr)}A${R1} ${R1} 0 0 0 ${f1(mx)} ${f1(my + mr)}A${f1(Math.abs(t) * mr)} ${R1} 0 0 ${t > 0 ? 0 : 1} ${f1(mx)} ${f1(my - mr)}Z"/>`;
-  return `<defs><linearGradient id="sc-sky" x2="0" y2="1"><stop class="k9"/><stop class="k1" offset=".22"/><stop class="k2" offset=".46"/><stop class="k3" offset=".66"/></linearGradient><radialGradient id="sc-sun"><stop class="k4" stop-opacity=".34"/><stop class="k4" offset="1" stop-opacity="0"/></radialGradient><radialGradient id="sc-moon" cx=".68" cy=".34" r=".8"><stop stop-color="#fff4d2"/><stop offset=".55" stop-color="#e9c97c"/><stop offset="1" stop-color="#8d6a2c"/></radialGradient>
-    <linearGradient id="sc-mist" x2="0" y2="1"><stop class="k3" stop-opacity="0"/><stop class="k3" offset=".6" stop-opacity=".35"/><stop class="k3" offset="1" stop-opacity="0"/></linearGradient><linearGradient id="sc-fade" x2="0" y2="1"><stop class="k0" offset=".62" stop-opacity="0"/><stop class="k0" offset="1"/></linearGradient></defs>
-    <rect width="${W}" height="${H}" fill="url(#sc-sky)"/><g class="stars">${stars}</g><circle class="gw" cx="${f1(mx)}" cy="${f1(my)}" r="${f1(y(120))}" fill="url(#sc-sun)"/><g class="rg">${rings}</g><circle class="mo" cx="${f1(mx)}" cy="${f1(my)}" r="${f1(mr)}" fill="url(#sc-moon)"/><path class="mf" d="${face}"/>${shade}<circle class="mr" cx="${f1(mx)}" cy="${f1(my)}" r="${f1(mr + 2.4)}"/>
-    ${range(272, 100, 0.5, 'm1', 62, 2.6)}${veil(205, 0.5)}${range(312, 86, 0.5, 'm2', 58, 2.8)}${veil(250, 0.35)}${range(350, 60, 0.5, 'm3', 46, 3.2)}${pines(46, 372, 44, 'm4')}${pines(28, 405, 76, 'm5')}${pines(15, 452, 125, 'm6')}<rect width="${W}" height="${H}" fill="url(#sc-fade)"/>`;
+        : `<path class="ph" ${wax ? '' : `transform="matrix(-1 0 0 1 ${f1(2 * mx)} 0)"`} d="M${f1(mx)} ${f1(my - mr)}A${R1} ${R1} 0 0 0 ${f1(mx)} ${f1(my + mr)}A${f1(Math.abs(t) * mr)} ${R1} 0 0 ${t > 0 ? 0 : 1} ${f1(mx)} ${f1(my - mr)}Z"/>`,
+    all = `width="${W}" height="${H}"`;
+  // the waves fade towards the figures (left) and towards the bar (top)
+  return `<defs><linearGradient id="sc-sky" x2="0" y2="1"><stop class="k1"/><stop class="k1" offset=".45"/><stop class="k0" offset="1"/></linearGradient><radialGradient id="sc-sun"><stop class="k4" stop-opacity=".3"/><stop class="k4" offset="1" stop-opacity="0"/></radialGradient><radialGradient id="sc-moon" cx=".68" cy=".34" r=".8"><stop stop-color="#fff4d2"/><stop offset=".55" stop-color="#e9c97c"/><stop offset="1" stop-color="#8d6a2c"/></radialGradient>
+    <linearGradient id="sc-fade" x2="0" y2="1"><stop class="k0" offset=".5" stop-opacity="0"/><stop class="k0" offset="1"/></linearGradient><linearGradient id="sc-top" x2="0" y2="1"><stop stop-color="#000"/><stop offset=".3" stop-color="#fff"/></linearGradient><linearGradient id="sc-left"><stop stop-opacity=".62"/><stop offset=".75" stop-opacity="0"/></linearGradient><mask id="sc-mask"><rect ${all} fill="url(#sc-top)"/><rect ${all} fill="url(#sc-left)"/></mask></defs>
+    <rect ${all} fill="url(#sc-sky)"/><circle class="gw" cx="${f1(mx)}" cy="${f1(my)}" r="${f1(y(120))}" fill="url(#sc-sun)"/><g mask="url(#sc-mask)"><path class="gu" d="${guilloche(W, H, mx, my, mr + 13, Math.hypot(W, H))}"/></g><path class="tk" d="${ticks}"/><circle class="mo" cx="${f1(mx)}" cy="${f1(my)}" r="${f1(mr)}" fill="url(#sc-moon)"/><path class="mf" d="${face}"/>${shade}<circle class="mr" cx="${f1(mx)}" cy="${f1(my)}" r="${f1(mr + 2.4)}"/><rect ${all} fill="url(#sc-fade)"/>`;
 }
 
 // live P/L of each month as bars, one year at a time
-const skyOf = v => (v < -800 ? 'storm' : v < 0 ? 'mist' : v < 1000 ? 'dawn' : 'gold');
-const ridge2 = (n, base, amp) => {
-  let r = n * 97 + base * 13;
-  const R = () => (r = (r * 16807) % 2147483647) / 2147483647,
-    p = Array.from(
-      { length: 7 },
-      (_, i) => `${((i / 6) * 100).toFixed(0)} ${(base - (i % 2 ? 0.4 + R() * 0.6 : R() * 0.35) * amp).toFixed(1)}`,
-    );
-  return `M0 70L${p.join('L')}L100 70Z`;
-};
-const miniSky = (n, mood) =>
-  `<svg viewBox="0 0 100 70" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="fz${n}" x2="0" y2="1"><stop class="k1"/><stop class="k2" offset=".45"/><stop class="k3" offset=".8"/></linearGradient></defs><rect width="100" height="70" fill="url(#fz${n})"/>${mood === 'storm' ? '' : `<circle class="su" cx="${32 + ((n * 41) % 38)}" cy="20" r="6"/>`}<path class="m1" d="${ridge2(n, 46, 22)}"/><path class="m3" d="${ridge2(n + 5, 55, 16)}"/><path class="m5" d="${ridge2(n + 9, 64, 11)}"/></svg>`;
+const toneOf = v => (v < -800 ? 'onyx' : v < 0 ? 'steel' : v < 1000 ? 'champagne' : 'gold');
+const miniDial = () =>
+  `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="gu" d="${guilloche(100, 100, 78, 22, 7, 118, 12, 6)}"/><circle cx="78" cy="22" r="4"/></svg>`;
 function frieze(months, year) {
   return `<div class="fz">${MON.map((m, i) => {
     const key = `${year}-${String(i + 1).padStart(2, '0')}`,
       r = months.find(x => x.month === key);
     return !r || r.real == null
       ? `<span class="fzc no"><small>${m}</small></span>`
-      : `<button type="button" class="fzc ${skyOf(r.real)}" data-fz="${key}" title="${fmonth(key)}: live P/L ${signed(r.real)}">${miniSky(i + 1, skyOf(r.real))}<b>${Math.abs(r.real) < 999.5 || quiet ? signed(r.real) : `${r.real < 0 ? '−' : '+'}€${num(Math.abs(r.real) / 1000, 1)}k`}</b><small>${m}</small></button>`;
+      : `<button type="button" class="fzc ${toneOf(r.real)}" data-fz="${key}" title="${fmonth(key)}: live P/L ${signed(r.real)}">${miniDial()}<b>${Math.abs(r.real) < 999.5 || quiet ? signed(r.real) : `${r.real < 0 ? '−' : '+'}€${num(Math.abs(r.real) / 1000, 1)}k`}</b><small>${m}</small></button>`;
   }).join('')}</div>`;
 }
 // ---- the months of a year on top of each other: one line per month, trading day by trading day
@@ -3578,15 +3540,15 @@ routes[''] = async function dashboard() {
     <section data-s="results" id="months"><div class="card-head"><h2>Month after month</h2><div class="seg sm" id="mo-y"></div></div><div id="pf-m"></div></section>
     <section data-s="results" id="mbars" data-fd="mbars"><h2>Live and closed P/L</h2><div id="pf-b"></div></section>
     <section data-s="results" id="mcurves" data-fd="mcurves"><div class="card-head"><h2>Months compared</h2><div class="seg sm" id="ml-y"></div></div><div class="seg sm" id="ml-k"></div><div class="ml-rd" id="ml-rd"></div><div id="ml-g"></div><p class="muted ml-n" id="ml-n"></p></section>
-    <section data-s="now"><h2>Safety rope</h2><div class="risk" id="acct"></div></section>
-    <section data-s="now"><div class="card-head"><h2>Still climbing</h2><a class="more" href="#/trading/positions">Details</a></div><div id="pos-l"></div></section></div>
-    <aside class="rail"><section id="eq-now" data-s="results" data-fd="eqnow"></section><section data-s="now"><div class="card-head"><h2>Latest steps</h2><a class="more" href="#/trading/journal">Journal</a></div><div class="hexs" id="pls"></div><div id="steps"></div></section>
-      <section data-s="now" class="wide-only"><div class="card-head"><h2>The weather</h2><a class="more" href="#/trading/markets/prices">Charts</a></div><div class="mkt" id="mlist"></div></section>
+    <section data-s="now"><h2>Power reserve</h2><div class="risk" id="acct"></div></section>
+    <section data-s="now"><div class="card-head"><h2>In motion</h2><a class="more" href="#/trading/positions">Details</a></div><div id="pos-l"></div></section></div>
+    <aside class="rail"><section id="eq-now" data-s="results" data-fd="eqnow"></section><section data-s="now"><div class="card-head"><h2>Latest trades</h2><a class="more" href="#/trading/journal">Journal</a></div><div class="hexs" id="pls"></div><div id="steps"></div></section>
+      <section data-s="now" class="wide-only"><div class="card-head"><h2>Market pulse</h2><a class="more" href="#/trading/markets/prices">Charts</a></div><div class="mkt" id="mlist"></div></section>
       <section data-s="hours"><div class="card-head"><h2 title="Paris time. Light dots: day; dark dots: night.">Market hours</h2><button class="link-btn" id="ev-refresh" title="Download this week's economic calendar">Refresh</button></div><div id="next"></div></section>
       <section data-s="now" data-fd="can"><h2>Can I open?</h2><div id="can-open"></div></section></aside></div>`;
   applyLens();
 
-  // ---- scene: the last 12 month ends over the mountains
+  // ---- scene: the last 12 month ends over the dial
   const ends = new Map();
   for (const r of d.series) if (r.date >= d.cycle) ends.set(r.date.slice(0, 7), r);
   const pts = [...ends.values()].slice(-12);
@@ -3609,7 +3571,7 @@ routes[''] = async function dashboard() {
       const m = MON[+r.date.slice(5, 7) - 1];
       return W < 700 ? m[0] : m;
     };
-    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Live equity and total equity, last ${pts.length} months">${landscape(W, H)}
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Live equity and total equity, last ${pts.length} months">${dialBg(W, H)}
       ${pts.map((r, i) => `<line class="sc-v" x1="${X(i)}" x2="${X(i)}" y1="${Y(r.RT)}" y2="${foot}"/><text class="${i === pts.length - 1 ? 'on' : ''}" x="${X(i)}" y="${foot + 16}">${mon(r)}</text>`).join('')}<line class="sc-x" x1="${pad / 2}" x2="${W - pad / 2}" y1="${foot}" y2="${foot}"/>
       <path class="sc-u" d="${line(r => r.H)}"/><path class="sc-h" d="${line(r => r.H)}"/><path class="sc-u" d="${line(r => r.RT)}"/><path class="sc-r" d="${line(r => r.RT)}"/><path class="sc-s" d="${line(r => r.RT)}"/><path class="sc-s" d="${line(r => r.H)}"/>
       ${pts.map((r, i) => `<circle class="${i === pts.length - 1 ? 'on' : ''}" cx="${X(i)}" cy="${Y(r.RT)}" r="${i === pts.length - 1 ? 7 : 4}"/>`).join('')}</svg>
@@ -3867,7 +3829,7 @@ routes[''] = async function dashboard() {
         $('#say-res').hidden = y.length < 2;
         if (y.length > 1)
           $('#say-res').innerHTML =
-            `Highest climb${last ? ` of ${Y - 1}` : ''}: ${MONTHS[+y[0].month.slice(5) - 1]}, <b>${signed(y[0].real)}</b>. Steepest fall: ${MONTHS[+w.month.slice(5) - 1]}, <b>${signed(w.real)}</b>.`;
+            `Best month${last ? ` of ${Y - 1}` : ''}: ${MONTHS[+y[0].month.slice(5) - 1]}, <b>${signed(y[0].real)}</b>. Worst month: ${MONTHS[+w.month.slice(5) - 1]}, <b>${signed(w.real)}</b>.`;
       })
       .catch(() => {});
     return;
@@ -4020,8 +3982,8 @@ routes[''] = async function dashboard() {
       buf == null
         ? 'No open position to test.'
         : buf < 0
-          ? `In the worst storm, <b class="neg">${eur(-buf)}</b> would be missing.`
-          : `Even in the worst storm, <b>${eur(buf)}</b> would be left.`;
+          ? `Under the worst shock, <b class="neg">${eur(-buf)}</b> would be missing.`
+          : `Even under the worst shock, <b>${eur(buf)}</b> would be left.`;
     drawAcct();
     $('#pos-l').innerHTML =
       act
@@ -4062,18 +4024,21 @@ routes[''] = async function dashboard() {
   };
 };
 
-// ---- the same country on every page: dawn (Home), the ridge (Trading), the lake (Budget), the night (Wealth)
-const heroHtml = (mood, label, value, small, tone = '') =>
-  `<section class="scene hero ${mood}"><div class="hero-bg" aria-hidden="true"></div><div class="sc-t"><span>${label}</span><b class="big ${tone}" data-up>${value}</b><small>${small}</small></div></section>`;
-// Joint: two sails side by side on the lake, in the colours of the two shares
-const sail = (x, y, k, c) =>
-  `<g class="sl ${c}" transform="translate(${x.toFixed(0)} ${y.toFixed(0)}) scale(${k})"><path class="a" d="M1 -36C13 -26 18 -14 18 -5H1Z"/><path class="b" d="M-1.5 -30C-9 -21 -12 -12 -12 -5H-1.5Z"/><path class="h" d="M-16 -2H20C17 4 13 6 8 6H-8C-12 6 -15 3 -16 -2Z"/><path class="w" d="M-12 10H16M-8 15H11M-4 20H6"/></g>`;
+// ---- the same dial on every page, in the leather of the tab
+const heroHtml = (kind, label, value, small, tone = '') =>
+  `<section class="scene hero ${kind}"><div class="hero-bg" aria-hidden="true"></div><div class="sc-t"><span>${label}</span><b class="big ${tone}" data-up>${value}</b><small>${small}</small></div></section>`;
+// Joint: two rings linked together, in the colours of the two shares
+const rings = (x, y) => {
+  const ring = (dx, c, arc = '') =>
+    `<g class="rn ${c}"${arc}><circle cx="${x + dx}" cy="${y}" r="27"/><circle class="h" cx="${x + dx}" cy="${y}" r="25"/></g>`;
+  return `<clipPath id="rn-c"><rect x="${x + 6}" y="${y}" width="32" height="30"/></clipPath>${ring(0, 'me')}${ring(34, 'ot')}${ring(0, 'me', ' clip-path="url(#rn-c)"')}`;
+};
 const landBg = () =>
   view.querySelectorAll('.land').forEach(el =>
     onWidth(el, () => {
       const W = el.clientWidth,
         H = el.clientHeight;
-      if (W) el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${landscape(W, H)}</svg>`;
+      if (W) el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H)}</svg>`;
     }),
   );
 const fitT3 = () =>
@@ -4089,13 +4054,7 @@ function heroBg() {
     const W = el.clientWidth,
       H = el.clientHeight;
     if (!W) return;
-    const at = Math.round(H * 0.74),
-      glints = Array.from(
-        { length: 15 },
-        (_, i) =>
-          `<path d="M${(W * 0.74 - 60 + ((i * 37) % 46)).toFixed(0)} ${at + 7 + i * 6}h${38 + ((i * 53) % 62)}" opacity="${(0.8 - i * 0.05).toFixed(2)}"/>`,
-      ).join('');
-    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${landscape(W, H + 60)}${/lake|duo/.test(el.parentElement.className) ? `<defs><linearGradient id="lk" x2="0" y2="1"><stop class="w1"/><stop class="w2" offset=".1"/><stop class="w3" offset="1"/></linearGradient></defs><rect y="${at}" width="${W}" height="${H - at}" fill="url(#lk)"/><g class="gl">${glints}</g>${el.parentElement.classList.contains('duo') ? sail(W * 0.4, at + 13, 1.15, 'me') + sail(W * 0.4 + 62, at + 22, 1.4, 'ot') : ''}` : ''}</svg>`;
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H)}${el.parentElement.classList.contains('duo') ? rings(Math.round(W * 0.42), Math.round(H * 0.76)) : ''}</svg>`;
   });
 }
 // a card with nothing in it yet: a small drawing, and what to do
@@ -4270,25 +4229,6 @@ view.addEventListener('animationend', e => {
 // ──────────────────────────────────────────────────────────────────────────
 const badgeRing = (b, small) =>
   `<div class="bg ${b.on ? 'on' : ''}" title="${esc(b.tip || '')}"><div class="bg-i" style="--p:${b.on ? 100 : Math.max(0, Math.min(99, b.p * 100)).toFixed(0)}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${b.icon}"/></svg></div><${small ? 'div' : 'b'}>${small ? `<b>${b.name}</b><span>${b.sub}</span></div>` : `${b.name}</b><span>${b.sub}</span>`}</div>`;
-const SUN = [
-  [8.6, 17.3],
-  [7.9, 18.1],
-  [7, 18.9],
-  [7, 20.6],
-  [6.1, 21.3],
-  [5.8, 21.9],
-  [6.1, 21.7],
-  [6.8, 21],
-  [7.5, 19.9],
-  [8.2, 18.8],
-  [7.9, 17.2],
-  [8.6, 16.9],
-]; // sunrise and sunset in Paris, month by month
-function skyNow(t = new Date()) {
-  const h = t.getHours() + t.getMinutes() / 60,
-    [up, down] = SUN[t.getMonth()];
-  return h < up - 0.8 || h > down + 0.9 ? 'deep' : h < up + 1.3 ? 'dawn' : h > down - 1.4 ? 'gold' : 'day';
-}
 const HOME3 = ['trading', 'cash', 'savings']; // the three parts of net worth: their changes add up to the change of the month
 const homePick = () => {
   try {
@@ -4436,12 +4376,12 @@ routes.home = async function home() {
     },
     reached = milestones(w, T).filter(b => b.on),
     won = reached.filter(b => newlyDone(reached.map(x => x.name)).includes(b.name));
-  view.innerHTML = `<h1 class="sr">Home</h1>${prev?.total == null ? heroHtml(skyNow(), 'Net worth', eur(w.now.total), '') : heroHtml(skyNow(), new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' }), signed(Math.round(now.total - prev.total)), '', cls(Math.round(now.total - prev.total)))}
+  view.innerHTML = `<h1 class="sr">Home</h1>${prev?.total == null ? heroHtml('', 'Net worth', eur(w.now.total), '') : heroHtml('', new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' }), signed(Math.round(now.total - prev.total)), '', cls(Math.round(now.total - prev.total)))}
     <div class="t3">${homePick()
       .map(x => figs[x] || figs.trading)
       .map(tile)
       .join('')}</div>${debts}${won.map(b => `<a class="won-a" href="#/wealth/goals"><b>${esc(b.name)}</b> reached</a>`).join('')}
-    <div class="pg">${prev?.total == null ? '' : `<button type="button" class="card lt-c" id="lt-open"><svg viewBox="0 0 74 52" aria-hidden="true"><rect x=".5" y=".5" width="73" height="51" rx="3" fill="#efe6d2"/><path d="M1 50L30 25M73 50L44 25" stroke="#c9b78f" fill="none"/><path d="M1 2l36 29L73 2" fill="#e6dabf" stroke="#c9b78f"/><g transform="translate(25 18) scale(.3)">${SEAL.replace(/<\/?svg[^>]*>/g, '')}</g></svg><div><h2>Your ${MONTH_L(today())} letter</h2><span>What changed since ${MONTH_L(prev.month + '-15')}</span></div></button>`}${next ? `<a class="card nx" href="#/wealth/goals"><div class="card-head"><h2>Next summit</h2><span class="muted">Goals</span></div>${badgeRing(next, true)}</a>` : ''}</div><button type="button" class="link-btn hp-b" id="hp-open">Choose the three figures</button>`;
+    <div class="pg">${prev?.total == null ? '' : `<button type="button" class="card lt-c" id="lt-open"><svg viewBox="0 0 74 52" aria-hidden="true"><rect x=".5" y=".5" width="73" height="51" rx="3" fill="#efe6d2"/><path d="M1 50L30 25M73 50L44 25" stroke="#c9b78f" fill="none"/><path d="M1 2l36 29L73 2" fill="#e6dabf" stroke="#c9b78f"/><g transform="translate(25 18) scale(.3)">${SEAL.replace(/<\/?svg[^>]*>/g, '')}</g></svg><div><h2>Your ${MONTH_L(today())} letter</h2><span>What changed since ${MONTH_L(prev.month + '-15')}</span></div></button>`}${next ? `<a class="card nx" href="#/wealth/goals"><div class="card-head"><h2>Next hallmark</h2><span class="muted">Goals</span></div>${badgeRing(next, true)}</a>` : ''}</div><button type="button" class="link-btn hp-b" id="hp-open">Choose the three figures</button>`;
   heroBg();
   if ($('#lt-open'))
     $('#lt-open').onclick = () =>
@@ -4476,7 +4416,7 @@ function openLetter(x) {
   if (x.debt) P.push(`Your debts are ${x.debt < 0 ? 'lighter' : 'heavier'} by ${n(-x.debt)}.`);
   if (x.left != null)
     P.push(x.left >= 0 ? `This budget month still leaves you ${n(x.left)}.` : `This budget month is over by ${n(x.left)}.`);
-  if (x.next) P.push(`Next summit: <b>${esc(hush(x.next))}</b>.`);
+  if (x.next) P.push(`Next hallmark: <b>${esc(hush(x.next))}</b>.`);
   openPanel(
     `<article class="letter"><button class="icon close" aria-label="Close" onclick="closePanel()">✕</button>${$('#brand svg').outerHTML.replace('<svg', '<svg class="mono"')}<h2>${MONTH_L(today())}</h2><p class="d">${new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p><p>${hello()},</p>${P.map(p => `<p>${p}</p>`).join('')}<p class="sg">Ledger</p>${SEAL}</article>`,
   );
@@ -6787,7 +6727,7 @@ async function budgetYearPage() {
     gap = v => (PHONE.matches ? signed(v).replace('€', '') : signed(v)); // seven columns on a phone
   view.innerHTML = `
     <h1 class="sr">Budget, year</h1>
-    ${say(lived.length ? `Income carried the load in <b>${lived.filter(m => m.income >= m.expenses).length} of ${lived.length}</b> month${lived.length > 1 ? 's' : ''}.` : '')}${budgetSpheres(fl)}
+    ${say(lived.length ? `Income kept pace in <b>${lived.filter(m => m.income >= m.expenses).length} of ${lived.length}</b> month${lived.length > 1 ? 's' : ''}.` : '')}${budgetSpheres(fl)}
     ${
       !ms.length
         ? '<div class="card bx-macro"><div class="empty">No transactions</div></div>'
@@ -7036,7 +6976,7 @@ routes.budget = async function budget() {
         : `<b>${eur(Math.abs(gapP))}</b> ${gapP > 0 ? 'more' : 'less'} than usual${drive && Math.abs(drive[1]) > 1 && drive[1] > 0 === gapP > 0 ? `, first because of ${esc(drive[0]).toLowerCase()} (${signed(drive[1])})` : ''}.`;
   const hero = !f
     ? `<div class="card" data-s="month">${step}${emptyCard('card', `No transactions in ${title}`, 'expense', 'Add an expense')}</div>`
-    : `<div data-s="month">${heroHtml('lake', step, signed(f.left).replace(/^\+/, ''), f.cash != null ? `${f.left >= 0 ? 'left today' : 'missing today'}${f.amexDue ? ', after the Amex bill' : ''}` : f.left >= 0 ? 'left at the end' : 'missing at the end', f.left < 0 ? 'neg' : '')}${say(f.income || f.expenses ? why : '')}
+    : `<div data-s="month">${heroHtml('', step, signed(f.left).replace(/^\+/, ''), f.cash != null ? `${f.left >= 0 ? 'left today' : 'missing today'}${f.amexDue ? ', after the Amex bill' : ''}` : f.left >= 0 ? 'left at the end' : 'missing at the end', f.left < 0 ? 'neg' : '')}${say(f.income || f.expenses ? why : '')}
     <div class="t3"><div${was ? cmp({ t: 'Money in', n: [ml(f.month), f.income], w: [ml(was.month), was.income] }) : ''} title="Work, meal vouchers and trading profit"><small>In</small><b>${eur(f.income)}</b></div><div${was?.daily ? cmp({ t: 'Money out', n: [ml(f.month), upTo(f)], w: [ml(was.month) + (mo.isNow ? ` to day ${mo.day}` : ''), upTo(was)], bad: true }) : ''} title="${f.amex > 0.5 ? `Amex purchases included: ${eur(f.amex)}` : 'No Amex purchase'}"><small>Out</small><b>${eur(f.expenses)}</b></div><div title="Against the average of the previous months, 3 at most"><small>Vs usual</small><b class="${gapP > 1 ? 'lime' : ''}">${gapP == null ? '–' : signed(gapP)}</b></div></div>
     <div class="card bx-hero">${ioBars(f)}<p class="muted tiny">${f.cash != null ? `Cash ${eur(f.cash, 2)}${f.amexDue ? ` − Amex due ${eur(f.amexDue, 2)}` : ''}` : 'All money in − all money out, with last month’s balance'}</p></div></div>`;
   const share = mo.joint.full
@@ -7299,221 +7239,55 @@ function payoff(loans, date, extra) {
   return st;
 }
 
-// Net worth › Debts: someone pushes a rock up a mountain. Rock = what is left to repay, way up = share already repaid, one flag per debt at the point reached when it ends.
+// Net worth › Debts: the power reserve of a watch. The arc fills with the share already repaid, one ruby per debt at the point reached when it ends (its name and date in the tooltip).
 // full: everything borrowed (debts paid off since the first statement included), left: what remains, st: result of payoff()
-function climbScene(el, full, left, st) {
+function debtDial(el, full, left, st) {
   const W = el.clientWidth;
   if (!W || !(full > 0)) return;
-  const ph = W < 480,
-    H = ph ? 380 : 430,
+  const R = Math.min(W / 2 - 26, 168),
+    H = Math.round(R * 2 + 44),
+    cx = W / 2,
+    cy = R + 22,
     done = Math.min(1, Math.max(0, 1 - left / full)),
-    f = a => a.map(v => v.toFixed(1)).join(' ');
-  let seed = 7;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // always the same mountain
-  const A = [ph ? 104 : 170, H - 84],
-    B = [W - (ph ? 44 : 70), ph ? 146 : 118],
-    dx = B[0] - A[0],
-    dy = B[1] - A[1],
-    len = Math.hypot(dx, dy),
-    ux = dx / len,
-    uy = dy / len,
-    on = t => [A[0] + dx * t, A[1] + dy * t];
-  const S = ph ? 41 : 61,
-    rho = 0.7 + 0.3 * Math.sqrt(left / full),
-    R = S * rho,
-    P = on(done),
-    q = (u, v) => [P[0] + (u * ux + v * uy) * S, P[1] + (u * uy - v * ux) * S]; // u along the slope, v away from it, the climber's size does not change
-  // ---- sky and mountain
-  let s = `<defs><radialGradient id="cl-sky" cx="70%" cy="34%" r="75%"><stop stop-color="#af8c3a"/><stop offset=".45" stop-color="#322f29"/><stop offset="1" stop-color="#151311"/></radialGradient><linearGradient id="cl-mt" x2=".5" y2="1"><stop stop-color="#403c34"/><stop offset=".35" stop-color="#25221e"/><stop offset="1" stop-color="#0c0b0a"/></linearGradient><radialGradient id="cl-ro" cx="66%" cy="24%" r="85%"><stop stop-color="#e6dbc1"/><stop offset=".3" stop-color="#c19c46"/><stop offset=".65" stop-color="#403c34"/><stop offset="1" stop-color="#171513"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#cl-sky)"/>`;
-  for (let k = 0; k < 34; k++)
-    s += `<circle cx="${(rnd() * W).toFixed(1)}" cy="${(rnd() * H * 0.5).toFixed(1)}" r="${(0.5 + rnd() * 0.8).toFixed(1)}" fill="#f0eada" opacity="${(0.15 + rnd() * 0.4).toFixed(2)}"/>`;
-  s += `<path d="M0 ${H * 0.72}L${W * 0.12} ${H * 0.6}L${W * 0.22} ${H * 0.66}L${W * 0.38} ${H * 0.5}L${W * 0.5} ${H * 0.58}L${W} ${H * 0.3}V${H}H0Z" fill="#2b2823" opacity=".55"/>`;
-  const ridge = [];
-  for (let k = -26; k <= 46; k++) {
-    const [x, y] = on(k / 46);
-    ridge.push([x, y + (rnd() - 0.35) * 5]);
-  }
-  ridge.push([W + 10, ridge.at(-1)[1] + 34]);
-  s += `<path d="M${ridge.map(f).join('L')}V${H + 200}H${ridge[0][0].toFixed(1)}Z" fill="url(#cl-mt)"/>`;
-  for (let k = 0; k < (ph ? 46 : 90); k++) {
-    const [x, y0] = on(rnd() * 1.25 - 0.25),
-      d = 8 + rnd() * rnd() * H * 0.7,
-      l = 14 + rnd() * 46,
-      a = [l * ux + rnd() * 6, l * uy + rnd() * 8],
-      b = [l * 0.4, rnd() * 10 - l * 0.05],
-      c = rnd() > 0.45 ? '#cdae68' : '#0c0b0a',
-      w = 0.7 + rnd() * 1.2;
-    if (y0 + d < H + 10)
-      s += `<path d="M${f([x, y0 + d])}l${f(a)}l${f(b)}" fill="none" stroke="${c}" stroke-opacity="${Math.max(0.04, 0.34 * (1 - d / (H * 0.75)) + 0.05).toFixed(2)}" stroke-width="${w.toFixed(1)}"/>`;
-  }
-  s += `<path class="to" d="M${f(P)}L${f(B)}"/><path class="way" d="M${f(A)}L${f(P)}"/>`;
-  // ---- rock and climber
-  if (left > 0.5) {
-    const C = [P[0] + uy * R, P[1] - ux * R],
-      edge = Array.from({ length: 26 }, (_, k) => {
-        const t = (k / 26) * 2 * Math.PI,
-          r = R * (1 + (rnd() - 0.5) * 0.07);
-        return [C[0] + Math.cos(t) * r, C[1] + Math.sin(t) * r];
-      }),
-      rock = 'M' + edge.map(f).join('L') + 'Z',
-      sh0 = q(0.1, 0);
-    s += `<ellipse cx="${sh0[0]}" cy="${sh0[1]}" rx="${R * 0.8}" ry="${R * 0.12}" fill="#090908" opacity=".6" transform="rotate(${(Math.atan2(uy, ux) * 180) / Math.PI} ${f(sh0)})"/><clipPath id="cl-cp"><path d="${rock}"/></clipPath><path d="${rock}" fill="url(#cl-ro)" stroke="#d7be86" stroke-opacity=".35"/><g clip-path="url(#cl-cp)">`;
-    for (let k = 0; k < 34; k++) {
-      const t = rnd() * 6.28,
-        d = Math.sqrt(rnd()) * R,
-        l = R * (0.12 + rnd() * 0.3),
-        a = -0.6 + rnd() * 1.2;
-      s += `<path d="M${f([C[0] + Math.cos(t) * d, C[1] + Math.sin(t) * d])}l${f([Math.cos(a) * l, Math.sin(a) * l])}l${f([l * 0.35, l * (rnd() - 0.3) * 0.8])}" fill="none" stroke="${rnd() > 0.5 ? '#f6f3ea' : '#0f0e0c'}" stroke-opacity="${(0.12 + rnd() * 0.25).toFixed(2)}" stroke-width="${(0.7 + rnd()).toFixed(1)}"/>`;
-    }
-    s += '</g>';
-    // hands on the rock, at a height that follows its size; the body keeps its pose, moved closer when the rock is smaller
-    const hold = v => [-Math.sqrt(Math.max(0, rho * rho - (v - rho) ** 2)), v],
-      h1 = hold(1.36 * rho),
-      h2 = hold(1.6 * rho),
-      mv = h1[0] + 0.93,
-      m = a => [a[0] + mv, a[1]];
-    const bend = (a, b, l1, l2) => {
-      const d = Math.min(l1 + l2 - 0.01, Math.hypot(b[0] - a[0], b[1] - a[1])),
-        t = Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))));
-      return [a[0] + Math.cos(t) * l1, a[1] + Math.sin(t) * l1];
-    };
-    // a limb: two circles and the skin between them
-    const limb = (a, ra, b, rb) => {
-      const p1 = q(...a),
-        p2 = q(...b),
-        r1 = ra * S,
-        r2 = rb * S,
-        d = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]),
-        t0 = Math.atan2(p2[1] - p1[1], p2[0] - p1[0]),
-        al = Math.acos(Math.max(-1, Math.min(1, (r1 - r2) / d))),
-        o = [];
-      for (let k = 0; k <= 12; k++) {
-        const t = t0 + al + ((2 * Math.PI - 2 * al) * k) / 12;
-        o.push([p1[0] + Math.cos(t) * r1, p1[1] + Math.sin(t) * r1]);
-      }
-      for (let k = 0; k <= 12; k++) {
-        const t = t0 - al + (2 * al * k) / 12;
-        o.push([p2[0] + Math.cos(t) * r2, p2[1] + Math.sin(t) * r2]);
-      }
-      return `<path d="M${o.map(f).join('L')}Z"/>`;
-    };
-    const L = (a, ra, b, rb) => limb(m(a), ra, m(b), rb),
-      hip = [-2, 0.86],
-      sh = [-1.42, 1.36],
-      hd = [-1.17, 1.58],
-      shm = m(sh),
-      e1 = bend(shm, h1, 0.41, 0.39),
-      e2 = bend(shm, h2, 0.36, 0.42),
-      g0 = q(...m([-2.4, 1.6])),
-      g1 = q(...m([-1.4, 0.2]));
-    const part = (fill, ...l) => `<g fill="${fill}">${l.join('')}</g>`,
-      line = (a, b, c, w = 0.03, col = '#0f0e0c', o = 0.5) =>
-        `<path d="M${f(q(...m(a)))}Q${f(q(...m(b)))} ${f(q(...m(c)))}" fill="none" stroke="${col}" stroke-opacity="${o}" stroke-width="${(w * S).toFixed(1)}" stroke-linecap="round"/>`,
-      fold = (a, b, c) => line(a, b, c, 0.025, '#d2b777', 0.45);
-    s +=
-      `<linearGradient id="cl-bo" gradientUnits="userSpaceOnUse" x1="${g0[0]}" y1="${g0[1]}" x2="${g1[0]}" y2="${g1[1]}"><stop stop-color="#eae2cd"/><stop offset=".35" stop-color="#c39f4a"/><stop offset=".7" stop-color="#3d3932"/><stop offset="1" stop-color="#211e1b"/></linearGradient>` +
-      part('#272420', limb(shm, 0.12, e2, 0.085), limb(e2, 0.085, h2, 0.05)) +
-      part(
-        '#312e28',
-        L(hip, 0.2, [-2.5, 0.5], 0.115),
-        L([-2.5, 0.5], 0.12, [-2.72, 0.32], 0.1),
-        L([-2.72, 0.32], 0.1, [-3.02, 0.1], 0.045),
-        L([-3.04, 0.07], 0.05, [-2.8, 0.04], 0.04),
-      ) +
-      part(
-        'url(#cl-bo)',
-        L(hip, 0.21, [-1.38, 0.74], 0.13),
-        L([-1.38, 0.74], 0.125, [-1.48, 0.44], 0.105),
-        L([-1.48, 0.44], 0.105, [-1.62, 0.1], 0.05),
-        L([-1.65, 0.07], 0.05, [-1.4, 0.04], 0.04),
-        L(hip, 0.17, [-1.72, 1.12], 0.17),
-        L([-1.74, 1.1], 0.17, [-1.47, 1.33], 0.215),
-        L(sh, 0.11, hd, 0.08),
-      ) +
-      line([-1.98, 1.02], [-1.72, 1.13], [-1.5, 1.2]) +
-      line([-1.72, 1.3], [-1.6, 1.2], [-1.6, 1.12]) +
-      `<path fill="#25221e" d="M${[
-        [-2.12, 1.06],
-        [-1.8, 1.08],
-        [-1.62, 0.94],
-        [-1.5, 0.66],
-        [-1.72, 0.56],
-        [-1.88, 0.62],
-        [-1.98, 0.4],
-        [-2.08, 0.54],
-        [-2.24, 0.36],
-        [-2.36, 0.58],
-      ]
-        .map(a => f(q(...m(a))))
-        .join('L')}Z"/>` +
-      fold([-2.08, 1.02], [-2.1, 0.8], [-2.2, 0.5]) +
-      fold([-1.92, 1.04], [-1.9, 0.85], [-1.95, 0.55]) +
-      fold([-1.76, 1.04], [-1.66, 0.85], [-1.68, 0.64]) +
-      part('#1d1c18', L(hd, 0.125, [-1.11, 1.62], 0.105)) +
-      line([-1.24, 1.68], [-1.14, 1.75], [-1.04, 1.7], 0.03, '#e3d7b9', 0.7) +
-      part(
-        'url(#cl-bo)',
-        limb(m([-1.44, 1.36]), 0.15, e1, 0.095),
-        limb(e1, 0.09, h1, 0.052),
-        limb(h1, 0.06, [h1[0] + 0.03, h1[1] + 0.1], 0.032),
-      );
-  }
-  // ---- flags. A label takes the first free place around its flag; none left: the flag alone, its tooltip says the rest
-  const ends = st.filter(l => l.end).sort((a, b) => a.end.localeCompare(b.end)),
+    at = (t, r) => {
+      const a = (0.75 + 1.5 * t) * Math.PI; // three quarters of a turn, from the bottom left to the bottom right
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    },
+    p = (t, r) =>
+      at(t, r)
+        .map(v => v.toFixed(1))
+        .join(' '),
+    arc = (a, b, r) => `M${p(a, r)}A${r} ${r} 0 ${b - a > 2 / 3 ? 1 : 0} 1 ${p(b, r)}`,
+    ends = st.filter(l => l.end).sort((a, b) => a.end.localeCompare(b.end)),
     open = st.filter(l => !l.end),
-    top = left > 0.5 && (1 - done) * len < 2.4 * R ? 2 * R + 28 : ph ? 58 : 64,
-    sub = open.length
+    last = open.length
       ? `${open.length === 1 ? open[0].label : `${open.length} debts`}: no date`
       : ends.length
         ? fmonth(ends.at(-1).end)
         : '';
-  const wide = (...t) => Math.max(...t.map(x => x.length)) * (ph ? 6.7 : 7.4),
-    C0 = [P[0] + uy * R, P[1] - ux * R],
-    used = [
-      [0, 0, ph ? 150 : 230, ph ? 72 : 96],
-      [W - 190, H - 62, W, H],
-      [B[0] - 14 - wide('Debt-free ', sub), B[1] - top - 8, B[0] + 24, B[1] - top + 32],
-      ...(left > 0.5 ? [[C0[0] - R * 2.6, C0[1] - R, C0[0] + R, C0[1] + R]] : []),
-    ];
-  const texts = [used[0], used[1], used[2]],
-    roof = B[1] - top + 12; // no flag higher than the last one
-  const free = b =>
-    b[0] > 4 && b[2] < W - 4 && b[1] > 4 && b[3] < H - 4 && !used.some(u => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1]);
-  const clear = (x, y, h) => !texts.some(u => x > u[0] - 3 && x < u[2] + 3 && y - h - 4 < u[3] && y > u[1]); // a pole never crosses a label
-  for (const l of ends) {
-    const t = Math.min(1, 1 - st.total[l.end] / full),
-      [x, y] = on(t),
-      w = wide(l.label, fmonth(l.end)),
-      near = (t - done) * len < R + 8 && left > 0.5 ? 2 * R + 12 : 0,
-      ground = xx => A[1] + ((xx - A[0]) * dy) / dx;
-    let best = null;
-    for (const h of [near || 54, 78, 102, 126])
-      for (const right of [true, false]) {
-        if (best || h < near || y - h < roof || !clear(x, y, h)) continue;
-        const x0 = right ? x + 18 : x - 8 - w,
-          b = [x0, y - h - 8, x0 + w, y - h + 24];
-        if (free(b) && (!right || b[3] < ground(b[2]) - 2))
-          best = { h, b, x: right ? x0 : x - 8, a: right ? 'start' : 'end', y: y - h + 5 };
-      }
-    if (!best) {
-      const b = [x - 4, y + 14, x - 4 + w, y + 48];
-      if (free(b)) best = { h: 0, b, x: x - 4, a: 'start', y: y + 28 };
-    }
-    const h = best?.h || [near, 34, 24].find(k => k && clear(x, y, k)) || 16;
-    if (best) {
-      used.push(best.b);
-      texts.push(best.b);
-    }
-    used.push([x - 2, y - h, x + 2, y], [x - 3, y - h, x + 14, y - h + 10]);
-    s += `<g class="fl" data-tip="${esc(`${l.label}: paid off in ${fmonth(l.end)}\n${pct(t, 0)} of the climb`)}"><path class="po" d="M${f([x, y])}v${-h}"/><path class="fa" d="M${f([x, y - h])}l13 5l-13 5z"/>${best ? `<text x="${best.x.toFixed(1)}" y="${best.y.toFixed(1)}" text-anchor="${best.a}"><tspan class="n">${esc(l.label)}</tspan><tspan x="${best.x.toFixed(1)}" dy="15">${fmonth(l.end)}</tspan></text>` : ''}<rect x="${x - 11}" y="${y - h - 6}" width="30" height="${h + 6}"/></g>`;
+  let ticks = '',
+    long = '';
+  for (let k = 0; k <= 100; k++) {
+    if (k % 10) ticks += `M${p(k / 100, R - 15)}L${p(k / 100, R - 20)}`;
+    else long += `M${p(k / 100, R - 14)}L${p(k / 100, R - 25)}`;
   }
-  s += `<g class="fl su"><path class="po" d="M${f(B)}v${-top}"/><path class="fa" d="M${f([B[0], B[1] - top])}l20 7l-20 7z"/><text x="${B[0] - 8}" y="${B[1] - top + 9}" text-anchor="end"><tspan class="n">Debt-free</tspan><tspan class="${open.length ? 'no' : ''}" x="${B[0] - 8}" dy="16">${esc(sub)}</tspan></text></g>`;
-  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${pct(done, 0)} of the debts repaid, ${eur(left)} left">${s}</svg><div class="cl-l"><span>Left to repay</span><b>${eur(left)}</b></div><div class="cl-r"><b>${pct(done, 0)} repaid</b><span>${eur(full - left)} of ${eur(full)}</span></div>`;
+  const rubies = ends
+    .map(l => {
+      const t = Math.min(1, 1 - st.total[l.end] / full),
+        [x, y] = at(t, R);
+      return `<g class="rb" data-tip="${esc(`${l.label}: paid off in ${fmonth(l.end)}\n${pct(t, 0)} repaid by then`)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5.5"/><path d="M${(x - 2.4).toFixed(1)} ${(y - 1.6).toFixed(1)}a3 3 0 0 1 3-1.8"/><circle class="hit" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="16"/></g>`;
+    })
+    .join('');
+  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${pct(done, 0)} of the debts repaid, ${eur(left)} left"><defs><radialGradient id="dd-f"><stop class="a"/><stop class="b" offset="1"/></radialGradient><radialGradient id="dd-m"><stop offset=".48" stop-color="#000"/><stop offset=".8" stop-color="#fff"/></radialGradient><mask id="dd-k"><circle cx="${cx}" cy="${cy}" r="${R - 30}" fill="url(#dd-m)"/></mask></defs>
+    <circle class="pl" cx="${cx}" cy="${cy}" r="${R + 13}" fill="url(#dd-f)"/><g mask="url(#dd-k)"><path class="gu" d="${guilloche(W, H, cx, cy, 30, R - 28)}"/></g><path class="tk" d="${ticks}"/><path class="tk l" d="${long}"/>
+    <path class="to" d="${arc(0, 1, R)}"/>${done > 0.001 ? `<path class="way" d="${arc(0, done, R)}"/>` : ''}<path class="hand" d="M${p(done, R + 9)}L${p(done, R - 34)}"/>${rubies}
+    <text x="${cx}" y="${(cy + R * 0.7).toFixed(1)}"><tspan class="n">Debt-free</tspan><tspan class="${open.length ? 'no' : ''}" x="${cx}" dy="18">${esc(last)}</tspan></text></svg>
+    <div class="dd-v" style="top:${cy}px"><span>Left to repay</span><b>${eur(left)}</b><em>${pct(done, 0)} repaid</em><span>${eur(full - left)} of ${eur(full)}</span></div>`;
 }
 
 // ---- the statue of the milestones: one more part out of the stone each time one is reached (public/statue/0 to 5)
 const carved = (n, of) =>
-  `<div class="ms-s" role="img" aria-label="${n} of ${of} milestones reached"><figure class="land deep" aria-hidden="true"></figure>${Array.from({ length: 46 }, (_, k) => `<i style="left:${((k * 37.7) % 100).toFixed(1)}%;top:${((k * 23.3) % 80).toFixed(1)}%;opacity:${(0.12 + (k % 5) * 0.07).toFixed(2)}"></i>`).join('')}<img src="statue/${Math.min(5, Math.round((n / of) * 5))}.webp" width="600" height="800" alt=""><div><span>Reached</span><b>${n}<small> of ${of}</small></b></div></div>`;
+  `<div class="ms-s" role="img" aria-label="${n} of ${of} milestones reached"><figure class="land deep" aria-hidden="true"></figure><img src="statue/${Math.min(5, Math.round((n / of) * 5))}.webp" width="600" height="800" alt=""><div><span>Reached</span><b>${n}<small> of ${of}</small></b></div></div>`;
 
 // loans still to repay, and all that was borrowed (the paid off ones included)
 function debtTotals(w) {
@@ -7711,13 +7485,13 @@ routes.patrimoine = async function patrimoine() {
     lastPs = w.savingsMoves[0];
 
   view.innerHTML = `
-    <h1 class="sr">Wealth</h1><div data-s="overview">${heroHtml('night', 'Net worth', eur(now.total), `<span class="nw-af">${eur(own - now.debt)} once your debts are paid</span>`)}
+    <h1 class="sr">Wealth</h1><div data-s="overview">${heroHtml('', 'Net worth', eur(now.total), `<span class="nw-af">${eur(own - now.debt)} once your debts are paid</span>`)}
     ${(() => {
       const top = hist.reduce((a, h) => (h.total > a.total ? h : a));
       return say(
         top.month === month
-          ? 'You have never stood this high.'
-          : `Your summit: <b>${eur(top.total)}</b> in ${fmonth(top.month)}. ${eur(top.total - now.total)} to climb back.`,
+          ? 'Your finest hour so far.'
+          : `Your best: <b>${eur(top.total)}</b> in ${fmonth(top.month)}. ${eur(top.total - now.total)} to win back.`,
       );
     })()}
     <div class="t3 nw-t3">${['trading', 'savings', 'cash'].map(k => `<button type="button" data-t="${k}"${prev?.[k] == null ? '' : cmp({ t: NW_SERIES[k][0], n: [MON[+month.slice(5) - 1], mine[k]], w: [MON[+prev.month.slice(5) - 1], from[k]] })} aria-expanded="${k === nwTile}"><small>${NW_SERIES[k][0]}</small><b>${eur(now[k])}</b></button>`).join('')}</div></div>
@@ -7727,13 +7501,13 @@ routes.patrimoine = async function patrimoine() {
       ${kpi('cash', 'Cash', `${cards.filter(i => i.amount).length} accounts, joint ones at your share`, mini('cash'))}
     </div>
     <div class="nw-main" data-s="overview">
-      <div class="card"><div class="card-head"><h2>The climb so far</h2><div class="row"><div class="seg sm" id="nw-p"><button data-p="month" class="${nwStep === 'month' ? 'on' : ''}">Monthly</button><button data-p="day" class="${nwStep === 'day' ? 'on' : ''}">Daily</button></div><div class="seg sm" id="nw-s">${Object.entries(
+      <div class="card"><div class="card-head"><h2>Made over time</h2><div class="row"><div class="seg sm" id="nw-p"><button data-p="month" class="${nwStep === 'month' ? 'on' : ''}">Monthly</button><button data-p="day" class="${nwStep === 'day' ? 'on' : ''}">Daily</button></div><div class="seg sm" id="nw-s">${Object.entries(
         NW_SERIES,
       )
         .map(([k, [l]]) => `<button data-s="${k}" class="${k === nwSeries ? 'on' : ''}">${l}</button>`)
         .join('')}</div><div class="seg sm" id="nw-r"></div></div></div>
         <div id="nw-chart"></div><div class="nw-key" id="nw-key" hidden></div><div class="nw-strip" id="nw-tiles"></div><div class="nw-day" id="nw-day" hidden></div><p class="muted tiny" id="nw-note" hidden>Between two bank statements, cash is estimated from your transactions.</p></div>
-      <div class="card nw-al" data-fd="mv"><h2>Footprints</h2><div class="nw-mv">${recent.map(m => `<div><span class="muted">${sdate(m.date)}</span><span>${esc(m.account === 'Trading' ? m.type : m.account)}${/Partner/.test(m.type) ? ' · Partner' : /\(me\)/.test(m.type) ? ' · me' : ''}</span><b class="${cls(m.amount)}">${signed(m.amount)}</b></div>`).join('') || '<div class="empty">No movement</div>'}</div></div>
+      <div class="card nw-al" data-fd="mv"><h2>Movements</h2><div class="nw-mv">${recent.map(m => `<div><span class="muted">${sdate(m.date)}</span><span>${esc(m.account === 'Trading' ? m.type : m.account)}${/Partner/.test(m.type) ? ' · Partner' : /\(me\)/.test(m.type) ? ' · me' : ''}</span><b class="${cls(m.amount)}">${signed(m.amount)}</b></div>`).join('') || '<div class="empty">No movement</div>'}</div></div>
     </div>
     <div class="card" data-s="overview" data-fd="acc"><div class="card-head"><h2>Accounts</h2><span class="muted tiny">Entered on ${fdate(lastBal?.date)}${live?.items.some(i => i.moved) ? ', updated with your transactions since' : ''}</span><button class="ghost small" id="bal-edit" ${lastBal ? '' : 'hidden'}>Update balances</button></div>
       <div class="bank-cards nw-cards" id="nw-cards">${cards
@@ -7754,20 +7528,18 @@ routes.patrimoine = async function patrimoine() {
           .filter(l => l.end)
           .sort((a, b) => a.end.localeCompare(b.end))[0];
       return say(
-        f
-          ? `The first weight falls in <b>${fmonth(f.end)}</b>.${repaid > 0.5 ? ` ${eur(repaid)} lighter since ${sdate(P.date)}.` : ''}`
-          : '',
+        f ? `The first debt ends in <b>${fmonth(f.end)}</b>.${repaid > 0.5 ? ` ${eur(repaid)} repaid since ${sdate(P.date)}.` : ''}` : '',
         'data-s="debts"',
       );
     })()}
     <div class="card" data-s="debts"><div class="card-head"><h2>Debts</h2><span class="muted tiny">${D ? fdate(D.date) : 'Nothing entered'}</span><button class="ghost small" id="debt-edit">Update debts</button></div>
-      <div class="nw-dg">${loans.length ? `<div class="nw-cl"><div class="climb" id="climb" title="Amex and money owed to you are left out"></div><div class="gl-x"><label for="cl-in">Pay extra</label><input type="range" id="cl-in" min="0" max="500" step="10" value="${Math.min(500, payExtra)}"><b id="cl-v"></b></div></div>` : ''}<div class="nw-ds"><div><div class="eyebrow">You owe ${eur(owe)}</div><div class="nw-dl">${owed.map(debtRow).join('') + amexRow() || '<div class="empty">No debt</div>'}</div></div>
+      <div class="nw-dg">${loans.length ? `<div class="nw-cl"><div class="debt-dial" id="debt-dial" title="Amex and money owed to you are left out"></div><div class="gl-x"><label for="cl-in">Pay extra</label><input type="range" id="cl-in" min="0" max="500" step="10" value="${Math.min(500, payExtra)}"><b id="cl-v"></b></div></div>` : ''}<div class="nw-ds"><div><div class="eyebrow">You owe ${eur(owe)}</div><div class="nw-dl">${owed.map(debtRow).join('') + amexRow() || '<div class="empty">No debt</div>'}</div></div>
         <div>${due.length ? `<div class="eyebrow">Owed to you</div>${due.map(debtRow).join('')}` : ''}<div class="nw-net"><span>Net debt</span><b>${eur(now.debt)}</b></div></div></div></div><div id="debt-form"></div></div>
     ${(() => {
       const n = badges.filter(b => !b.on).sort((a, b) => b.p - a.p)[0];
-      return say(n ? `Next summit: <b>${n.name}</b>, ${n.sub.toLowerCase()}.` : 'Every summit is reached.', 'data-s="goals"');
+      return say(n ? `Next hallmark: <b>${n.name}</b>, ${n.sub.toLowerCase()}.` : 'Every hallmark is yours.', 'data-s="goals"');
     })()}
-    <div class="card" data-s="goals"><div class="card-head"><h2>Summits</h2></div><div class="ms-g">${carved(badges.filter(b => b.on).length, badges.length)}<div class="bg-l">${[
+    <div class="card" data-s="goals"><div class="card-head"><h2>Hallmarks</h2></div><div class="ms-g">${carved(badges.filter(b => b.on).length, badges.length)}<div class="bg-l">${[
       ...badges,
     ]
       .sort((a, b) => a.on - b.on || b.p - a.p)
@@ -7860,7 +7632,7 @@ routes.patrimoine = async function patrimoine() {
               s2 = Math.sin(t);
             return `<line x1="${(100 + 64 * c).toFixed(1)}" y1="${(96 + 64 * s2).toFixed(1)}" x2="${(100 + 84 * c).toFixed(1)}" y2="${(96 + 84 * s2).toFixed(1)}" class="${i < Math.round((score / 100) * n) ? 'f' : ''}"/>`;
           }).join('');
-        box.innerHTML = `<div class="card-head"><h2>Fit for the climb</h2><span class="muted tiny">${TAP === 'tap' ? 'Tap' : 'Click'} the gauge for the details</span></div>
+        box.innerHTML = `<div class="card-head"><h2>In working order</h2><span class="muted tiny">${TAP === 'tap' ? 'Tap' : 'Click'} the gauge for the details</span></div>
         <button class="hs-g ${tone}" type="button" aria-expanded="false"><svg viewBox="0 0 200 104" aria-hidden="true">${arc}</svg><b>${score}</b><span>out of 100</span></button>
         <div class="hs-l" hidden>${parts.map(p => `<div title="${esc(p.why)}"><span>${p.n}</span><i><u style="width:${(p.v * 100).toFixed(0)}%" class="${p.v >= 0.7 ? 'pos' : 'warn'}"></u></i><b>${Math.round(p.v * 25)}/25</b><small class="muted">${esc(p.why)}</small></div>`).join('')}</div>`;
         const g = box.querySelector('.hs-g'),
@@ -7883,10 +7655,10 @@ routes.patrimoine = async function patrimoine() {
     await render();
     scrollTo(0, y);
   };
-  const drawClimb = st => {
-    const el = $('#climb');
+  const drawDial = st => {
+    const el = $('#debt-dial');
     if (!el) return;
-    climbScene(el, full, left, st);
+    debtDial(el, full, left, st);
     $('#cl-v').textContent = payExtra ? `+${eur(payExtra)}/mo` : '€0/mo';
   };
   const drawLoans = () => {
@@ -7901,7 +7673,7 @@ routes.patrimoine = async function patrimoine() {
           .sort()
           .at(-1),
       sum = r => r.reduce((t, l, i) => t + (a[i].end ? l.interest : 0), 0);
-    drawClimb(b);
+    drawDial(b);
     const e0 = last(a),
       e1 = last(b),
       won = e0 ? monthsTo(e1, e0) : 0;
@@ -8073,7 +7845,7 @@ routes.patrimoine = async function patrimoine() {
         }
       };
     };
-    onWidth($('#climb'), drawLoans);
+    onWidth($('#debt-dial'), drawLoans);
   };
   drawGoals();
 
@@ -8782,7 +8554,7 @@ routes.scenario = async function scenario() {
       .join(
         '',
       )}</div><div id="sc-net" title="Plus500 closes positions when the live equity falls under 50% of the margin used (${eur(used / 2)})"></div><p class="muted tiny">Room left before the margin call · 1 dot = 1 open position, bigger = weighs more</p></div>
-    <div class="card sc-side"><div class="card-head"><h2>Change the weather</h2></div>
+    <div class="card sc-side"><div class="card-head"><h2>Shock test</h2></div>
       <div class="sc-rows">${act
         .map(
           i => `<div class="sc-row" data-i="${i.id}">
@@ -9517,11 +9289,11 @@ routes.performance = async function performance() {
     ) +
     say(
       byDay[bd] > 0
-        ? `You climb best on a <b>${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][bd]}</b>: ${signed(byDay[bd])} since the restart.`
+        ? `You run best on a <b>${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][bd]}</b>: ${signed(byDay[bd])} since the restart.`
         : '',
       'data-s="habits"',
     ) +
-    say(peak < -0.5 ? `You are <b>${eur(-peak)}</b> below your summit.` : 'You stand on your summit.', 'data-s="risk"') +
+    say(peak < -0.5 ? `You are <b>${eur(-peak)}</b> below your best.` : 'You are at your best level.', 'data-s="risk"') +
     `
     <div class="pg" data-s="return">
       ${RETURN_KINDS.map(([k]) => `<div class="card full${shown(k)}" data-kind="${k}" title="Money-weighted: each deposit and withdrawal counts from its date"><div class="seg ret-k" role="group" aria-label="Kind of return">${RETURN_KINDS.map(([x, , t]) => `<button data-to="${x}" class="${x === k ? 'on' : ''}">${t}</button>`).join('')}</div><div class="ret-f">${yearButtons('pf-range-' + k, restart, returnView[k].range).replace('class="seg"', 'class="seg sm"')}<div class="seg sm" id="pf-unit-${k}" role="group" aria-label="Unit">${['%', '€'].map(u => `<button class="${u === returnView[k].unit ? 'on' : ''}">${u}</button>`).join('')}</div></div><div id="pf-r${k}"></div></div>`).join('')}
@@ -10236,13 +10008,13 @@ render();
 // 19. Search: pages, figures and transactions from one field
 // ──────────────────────────────────────────────────────────────────────────
 const FIND = [
-  ['Net worth', 'wealth/overview', 'wealth total patrimoine climb over time'],
+  ['Net worth', 'wealth/overview', 'wealth total patrimoine made over time'],
   ['Live equity', 'trading/now', 'trading account money real-time'],
   ['Total profit', 'trading/performance/results', 'gain capital realised closed'],
-  ['Risk and stress test', 'trading/now', 'safety rope storm margin unrealised open loss buffer'],
-  ['Open positions', 'trading/positions/open', 'still climbing overnight'],
-  ['What if', 'trading/positions/scenario', 'scenario calculator stress change the weather'],
-  ['Market prices', 'trading/markets/prices', 'the weather grid levels chart nasdaq oil dax'],
+  ['Risk and stress test', 'trading/now', 'power reserve shock margin unrealised open loss buffer'],
+  ['Open positions', 'trading/positions/open', 'in motion overnight'],
+  ['What if', 'trading/positions/scenario', 'scenario calculator stress shock test'],
+  ['Market prices', 'trading/markets/prices', 'market pulse grid levels chart nasdaq oil dax'],
   ['Market hours', 'trading/markets/hours', 'open close session'],
   ['Economic calendar', 'trading/markets/outlook', 'news events strategy outlook'],
   ['Results calendar', 'trading/journal/daily', 'journal days trades'],
@@ -10257,10 +10029,10 @@ const FIND = [
   ['Transactions', 'budget/transactions', 'expenses list'],
   ['Joint account', 'budget/joint', 'couple shared'],
   ['Debts', 'wealth/debts', 'loans credit repay amex'],
-  ['Summits', 'wealth/goals', 'milestones goals badges'],
-  ['Fit for the climb', 'wealth/goals', 'financial health score'],
+  ['Hallmarks', 'wealth/goals', 'milestones goals badges'],
+  ['In working order', 'wealth/goals', 'financial health score'],
   ['Savings goals', 'wealth/goals', 'saving'],
-  ['Accounts', 'wealth/overview', 'balances bank cash movements footprints'],
+  ['Accounts', 'wealth/overview', 'balances bank cash movements'],
 ];
 function closeFind() {
   const el = document.getElementById('find-w');

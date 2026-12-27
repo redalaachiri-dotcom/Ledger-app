@@ -19,6 +19,7 @@
    15. A precious leather at the top of each tab
    16. The leather: grain, saddle stitching, gold, dials, stones
    17. The house: woven and engraved letters, the label, the letter of the month
+   18. The dials: guilloché, months, debts, linked rings
 
    The chapters are layers: a later one has the last word. A new piece takes its
    colours from the palette below, never from a value copied by hand.
@@ -6829,7 +6830,7 @@ button[data-close].sure {
   font-weight: 600;
 }
 
-/* Overview: mountains behind the equity of the last 12 months */
+/* Trading: the dial behind the equity of the last 12 months */
 .scene {
   position: relative;
   height: 380px;
@@ -6843,24 +6844,6 @@ button[data-close].sure {
   inset: 0;
   display: block;
   touch-action: pan-y;
-}
-.scene .m1 {
-  fill: #c4a04d;
-}
-.scene .m2 {
-  fill: #9c7d34;
-}
-.scene .m3 {
-  fill: #755e27;
-}
-.scene .m4 {
-  fill: #322f29;
-}
-.scene .m5 {
-  fill: #22201c;
-}
-.scene .m6 {
-  fill: #171613;
 }
 .scene path[class^='sc-'] {
   fill: none;
@@ -7926,7 +7909,7 @@ button[data-close].sure {
   }
 }
 
-/* Net worth › Debts: the climb */
+/* Net worth › Debts: the dial */
 .nw-dg {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -7942,127 +7925,15 @@ button[data-close].sure {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.climb {
-  position: relative;
-  min-height: 380px;
-  border-radius: 6px;
-  overflow: hidden;
-  border: 1px solid transparent;
-}
-.climb svg {
-  display: block;
-  touch-action: pan-y;
-}
-.climb .to {
-  stroke: #f0eada;
-  stroke-opacity: 0.55;
-  stroke-width: 1.6;
-  stroke-dasharray: 2 6;
-  stroke-linecap: round;
-}
-.climb .way {
-  stroke: var(--lime);
-  stroke-width: 3;
-  stroke-linecap: round;
-}
-.climb .po {
-  stroke: #f0eada;
-  stroke-width: 1.4;
-}
-.climb .fa {
-  fill: var(--accent);
-}
-.climb .fl rect {
-  fill: transparent;
-}
-.climb text {
-  fill: #dfd2b0;
-  font: 400 13px var(--font);
-}
-.climb .n {
-  fill: var(--ink);
-  font-weight: 600;
-  font-size: 13px;
-}
-.climb .su .po {
-  stroke: var(--lime);
-  stroke-width: 2;
-}
-.climb .su .fa,
-.climb .su .n {
-  fill: var(--lime);
-}
-.climb .su .n {
-  font-size: 15px;
-}
-.climb .no {
-  fill: #ff8a68;
-}
-.cl-l,
-.cl-r {
-  position: absolute;
-  pointer-events: none;
-  font-size: 13px;
-  color: #f0eada;
-}
-.cl-l span,
-.cl-l b,
-.cl-r span,
-.cl-r b {
-  display: block;
-}
-.cl-l {
-  left: 22px;
-  top: 18px;
-}
-.cl-l b {
-  font: 450 44px/1.1 var(--display);
-  color: var(--ink);
-}
-.cl-r {
-  right: 22px;
-  bottom: 16px;
-  text-align: right;
-}
-.cl-r b {
-  font-size: 24px;
-  font-weight: 600;
-  color: var(--lime);
-}
-@media (max-width: 760px) {
-  .cl-l {
-    left: 16px;
-    top: 14px;
-  }
-  .cl-l b {
-    font-size: 34px;
-  }
-  .cl-r {
-    right: 14px;
-    bottom: 12px;
-  }
-  .cl-r b {
-    font-size: 17px;
-  }
-  .climb text {
-    font-size: 13px;
-  }
-  .climb .n {
-    font-size: 13px;
-  }
-  .climb .su .n {
-    font-size: 13px;
-  }
-}
 @media (min-width: 1281px) {
-  main:has(.climb) {
+  main:has(.debt-dial) {
     grid-template-areas: 'head head head head' 'ks ks ks ks' 'ch ch ch mv' 'ac ac ac ac' 'db db db db' 'ms ms ms ms' 'hs hs gl gl' 'dt dt dt dt';
   }
-  .nw-dg:has(.climb) {
+  .nw-dg:has(.debt-dial) {
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
     gap: 28px;
   }
-  .nw-dg:has(.climb) .nw-ds {
+  .nw-dg:has(.debt-dial) .nw-ds {
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
   }
@@ -8090,13 +7961,6 @@ button[data-close].sure {
   width: auto;
   max-width: none;
   transform: translateX(-50%);
-}
-.ms-s i {
-  position: absolute;
-  width: 2px;
-  height: 2px;
-  border-radius: 50%;
-  background: #f0eada;
 }
 .ms-s > div {
   position: absolute;
@@ -8888,47 +8752,6 @@ button[data-close].sure {
     grid-template-columns: 160px minmax(0, 1fr) auto;
   }
 }
-.duo .k2 {
-  stop-color: #a88738;
-}
-.duo .k3 {
-  stop-color: #e79a86;
-}
-.duo .k4 {
-  stop-color: #ffd9b0;
-}
-.duo .m1 {
-  fill: #c9a85c;
-}
-.duo .m2 {
-  fill: #b08d3b;
-}
-.duo .m3 {
-  fill: #866b2d;
-}
-.duo .gl {
-  fill: none;
-  stroke: #ffc9a6;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-}
-.sl.ot {
-  --c: var(--lime);
-}
-.sl .a {
-  fill: var(--c);
-}
-.sl .b {
-  fill: var(--c);
-  opacity: 0.62;
-}
-.sl .w {
-  fill: none;
-  stroke: var(--c);
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  opacity: 0.5;
-}
 /* discreet mode: the fields hide what they hold until they are touched */
 .brand {
   cursor: pointer;
@@ -9125,7 +8948,6 @@ main .head h1 {
     display: none !important;
   }
 }
-/* one landscape: dawn, lake, night */
 .scene.hero {
   height: 340px;
   margin-bottom: 14px;
@@ -9146,45 +8968,6 @@ main .head h1 {
   margin-top: 3px;
   font-weight: 400;
   color: #ede5d2;
-}
-.lake .k3 {
-  stop-color: #e2b06b;
-}
-.lake .gl {
-  fill: none;
-  stroke: var(--lime);
-  stroke-width: 1.4;
-  stroke-linecap: round;
-}
-.night .k1 {
-  stop-color: #0b0b09;
-}
-.night .k2 {
-  stop-color: #24221e;
-}
-.night .k3 {
-  stop-color: #876c2d;
-}
-.night .k4 {
-  stop-color: #ece5d2;
-}
-.night .m1 {
-  fill: #9c7c34;
-}
-.night .m2 {
-  fill: #775f28;
-}
-.night .m3 {
-  fill: #37332d;
-}
-.night .m4 {
-  fill: #272520;
-}
-.night .m5 {
-  fill: #1d1b18;
-}
-.night .m6 {
-  fill: #131210;
 }
 .stp {
   display: inline-flex !important;
@@ -9659,7 +9442,7 @@ main .head h1 {
     padding-left: 12px;
     padding-right: 12px;
   }
-  /* the landscape goes up to the top of the screen, behind the menu */
+  /* the dial goes up to the top of the screen, behind the menu */
   .scene.hero,
   .split:has(#hero) #scene {
     height: 340px;
@@ -10600,157 +10383,6 @@ main .seg.tabs a.on {
     background: color-mix(in srgb, var(--sec) 18%, transparent);
   }
 }
-.fzc .k1 {
-  stop-color: #2b2823;
-}
-.fzc .k2 {
-  stop-color: #997b33;
-}
-.fzc .k3 {
-  stop-color: #d9bd93;
-}
-.fzc .m1 {
-  fill: #c4a04d;
-}
-.fzc .m3 {
-  fill: #755e27;
-}
-.fzc .m5 {
-  fill: #22201c;
-}
-.fzc .su {
-  fill: #ffe9c4;
-  opacity: 0.85;
-}
-.day .k1 {
-  stop-color: #977932;
-}
-.day .k2 {
-  stop-color: #c6a455;
-}
-.day .k3 {
-  stop-color: #e8dec6;
-}
-.day .k4 {
-  stop-color: #fff;
-}
-.day .m1 {
-  fill: #d7bf87;
-}
-.day .m2 {
-  fill: #c5a352;
-}
-.day .m3 {
-  fill: #a38336;
-}
-.day .m4 {
-  fill: #7a6129;
-}
-.day .m5 {
-  fill: #37342d;
-}
-.day .m6 {
-  fill: #292621;
-}
-.gold .k1 {
-  stop-color: #36322c;
-}
-.gold .k2 {
-  stop-color: #8a4a6b;
-}
-.gold .k3 {
-  stop-color: #f6b25d;
-}
-.gold .k4 {
-  stop-color: #ffe9a8;
-}
-.gold .m1 {
-  fill: #9a6b7d;
-}
-.gold .m2 {
-  fill: #6d4c6e;
-}
-.gold .m3 {
-  fill: #47375d;
-}
-.gold .m4 {
-  fill: #33302a;
-}
-.gold .m5 {
-  fill: #26241f;
-}
-.gold .m6 {
-  fill: #1a1916;
-}
-.deep .k1 {
-  stop-color: #070706;
-}
-.deep .k2 {
-  stop-color: #1d1b17;
-}
-.deep .k3 {
-  stop-color: #3c3831;
-}
-.deep .k4 {
-  stop-color: #f1ebdd;
-}
-.deep .m1 {
-  fill: #81672b;
-}
-.deep .m2 {
-  fill: #3b3730;
-}
-.deep .m3 {
-  fill: #2b2823;
-}
-.deep .m4 {
-  fill: #1f1d19;
-}
-.deep .m5 {
-  fill: #161512;
-}
-.deep .m6 {
-  fill: #0f0e0d;
-}
-.mist .k1 {
-  stop-color: #755d27;
-}
-.mist .k2 {
-  stop-color: #a88738;
-}
-.mist .k3 {
-  stop-color: #cdaf69;
-}
-.mist .m1 {
-  fill: #c6a453;
-}
-.mist .m3 {
-  fill: #917430;
-}
-.mist .m5 {
-  fill: #36322c;
-}
-.mist .su {
-  opacity: 0.25;
-}
-.storm .k1 {
-  stop-color: #100f0d;
-}
-.storm .k2 {
-  stop-color: #26241f;
-}
-.storm .k3 {
-  stop-color: #7a3b45;
-}
-.storm .m1 {
-  fill: #3e3932;
-}
-.storm .m3 {
-  fill: #282520;
-}
-.storm .m5 {
-  fill: #151311;
-}
 .fz {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -11012,7 +10644,7 @@ main .seg.tabs a.on {
   margin: 12px 0 14px;
 }
 @media (min-width: 1000px) {
-  /* the landscape on the left, what it says on the right */
+  /* the dial on the left, what it says on the right */
   body[data-p='home'] main,
   main[data-p='budget month'] > div:has(> .hero) {
     display: grid;
@@ -11080,22 +10712,6 @@ main .seg.tabs a.on {
   main[data-p='wealth overview'] > .nw-ks > .card {
     margin: 0;
   }
-}
-.day .sc-t,
-.gold .sc-t {
-  text-shadow: 0 1px 10px rgba(22, 20, 18, 0.55);
-}
-.day .sc-t small .pos,
-.gold .sc-t small .pos {
-  color: #9dffc9;
-}
-.day .sc-t .big.pos,
-.gold .sc-t .big.pos {
-  color: #9dffc9;
-}
-.day .sc-t .big.neg,
-.gold .sc-t .big.neg {
-  color: #ffb3b3;
 }
 :where(small) {
   font-size: max(13px, 0.8333em);
@@ -11408,7 +11024,7 @@ tr[data-dep] td:last-child::after {
     font-size: 24px;
   }
 }
-/* the characters stand in the same landscape, under the same moon */
+/* the characters stand in front of the same dial, under the same moon */
 .land {
   position: absolute;
   inset: 0;
@@ -11421,30 +11037,6 @@ tr[data-dep] td:last-child::after {
   max-width: none !important;
   border: 0 !important;
   background: none !important;
-}
-.land path {
-  stroke: none !important;
-}
-.land circle {
-  stroke: none !important;
-}
-.land .m1 {
-  fill: #81672b;
-}
-.land .m2 {
-  fill: #3b3730;
-}
-.land .m3 {
-  fill: #2b2823;
-}
-.land .m4 {
-  fill: #1f1d19;
-}
-.land .m5 {
-  fill: #161512;
-}
-.land .m6 {
-  fill: #0f0e0d;
 }
 .ms-s {
   background: #0f0e0d;
@@ -11468,9 +11060,6 @@ tr[data-dep] td:last-child::after {
 .tv-t hr ~ b {
   color: var(--ink) !important;
 }
-.land circle {
-  fill: url(#sc-sun) !important;
-}
 @media (max-width: 760px) {
   [data-fd]:not(.open) .card-head {
     align-items: flex-start;
@@ -11481,9 +11070,6 @@ tr[data-dep] td:last-child::after {
   .nw-cards .bank-top {
     letter-spacing: -0.035em;
   }
-}
-.tv .land circle {
-  opacity: 0.4;
 }
 @media (max-width: 385px) {
   .bx-fam summary {
@@ -11515,11 +11101,6 @@ body::before {
 .t3 > * + * {
   border-left-color: rgba(255, 255, 255, 0.08) !important;
 }
-.scene .k0,
-.night .k0,
-.deep .k0 {
-  stop-color: #0b0b09;
-}
 /* change of the day, in a pill */
 em.chg {
   justify-self: end;
@@ -11543,20 +11124,6 @@ em.chg:empty {
 .tag.short {
   background: #fff;
   color: #12100e;
-}
-/* the sky starts from the colour of the tab, so that the top bar and the landscape are one */
-.scene.night .k1,
-.scene.night .k9 {
-  stop-color: var(--top);
-}
-body[data-p^='home'] .scene.night .k2 {
-  stop-color: #36322c;
-}
-body[data-p^='budget'] .scene:not(.night, .duo) .k1 {
-  stop-color: #34312b;
-}
-body[data-p^='budget'] .scene:not(.night, .duo) .k2 {
-  stop-color: #8e712f;
 }
 @media (max-width: 760px) {
   #subnav {
@@ -11590,12 +11157,6 @@ body[data-p^='budget'] .scene:not(.night, .duo) .k2 {
   }
 }
 /* Trading and Home: a deeper blue, as present as the green and the violet */
-body[data-p^='trading'] .scene:not(.night) .k1 {
-  stop-color: #38352e;
-}
-body[data-p^='trading'] .scene:not(.night) .k2 {
-  stop-color: #84692c;
-}
 
 /* ──────────────────────────────────────────────────────────────────────────
    16. The leather: grain, saddle stitching, gold, dials, stones
@@ -11608,7 +11169,7 @@ h2,
 #brand-t,
 .nw-v,
 .g2 b,
-.cl-l b,
+.dd-v b,
 .ret-t .big,
 .tv-t b,
 .f1 b,
@@ -11721,15 +11282,6 @@ body[data-p^='wealth'] {
   --top: #5e1226;
   --noble: linear-gradient(200deg, #6e172c, #470d1c 60%, #360915);
 }
-body[data-p^='wealth'] .scene.night .k1 {
-  stop-color: #5e1226;
-}
-body[data-p^='wealth'] .scene.night .k2 {
-  stop-color: #3b1a34 !important;
-}
-body[data-p^='wealth'] .scene.night .k3 {
-  stop-color: #8a5a6e;
-}
 #subnav a.on {
   box-shadow: 0 2px 0 var(--gold) !important;
 }
@@ -11758,110 +11310,11 @@ body[data-p^='wealth'] .scene.night .k3 {
     box-shadow: none !important;
   }
 }
-/* the engraved landscapes: rock tinted by the tab, gold thread */
-.scene .k9,
-.scene .k1 {
-  stop-color: var(--top) !important;
-}
-.scene .k2 {
-  stop-color: color-mix(in srgb, var(--top) 62%, #05070d) !important;
-}
-.scene .k3 {
-  stop-color: color-mix(in srgb, #b98a48 58%, var(--top)) !important;
-}
-.scene .k4 {
-  stop-color: #f3d99a !important;
-}
-.land .k9,
-.land .k1 {
-  stop-color: #0a111f !important;
-  stop-opacity: 1 !important;
-}
-.land .k2 {
-  stop-color: #13233c !important;
-}
-.land .k3 {
-  stop-color: #5d5140 !important;
-}
-.land .k4 {
-  stop-color: #f3d99a !important;
-}
-:is(.scene, .land) .m1 {
-  fill: color-mix(in srgb, var(--top) 52%, #0a0d14);
-}
-:is(.scene, .land) .m2 {
-  fill: color-mix(in srgb, var(--top) 34%, #080a10);
-}
-:is(.scene, .land) .m3 {
-  fill: color-mix(in srgb, var(--top) 20%, #07090e);
-}
-:is(.scene, .land) .m4 {
-  fill: color-mix(in srgb, var(--top) 12%, #05070b);
-}
-:is(.scene, .land) .m5 {
-  fill: #05070c;
-}
-:is(.scene, .land) .m6 {
-  fill: #030509;
-}
-:is(.scene, .land) .ln {
-  fill: none !important;
-  stroke-linecap: round;
-}
-:is(.scene, .land) .lt {
-  stroke: #e3c077 !important;
-  stroke-width: 0.6;
-  opacity: 0.62;
-}
-:is(.scene, .land) .dm {
-  stroke: #000 !important;
-  stroke-width: 0.8;
-  opacity: 0.4;
-}
-:is(.scene, .land) .cr {
-  stroke: #f0d594 !important;
-  stroke-width: 1.1;
-  opacity: 0.95;
-}
-:is(.scene, .land) .lt.m1l {
-  opacity: 0.42;
-}
-:is(.scene, .land) .lt.m3l {
-  opacity: 0.5;
-}
-:is(.scene, .land) .cr.m1l {
-  opacity: 0.7;
-}
-:is(.scene, .land) .stars {
-  fill: #f6e6bd;
-}
-:is(.scene, .land) .rg circle {
-  fill: none !important;
-  stroke: #e9c97c !important;
-  stroke-width: 0.7;
-}
 :is(.scene, .land) .mf {
   fill: none;
   stroke: #7a5a22 !important;
   stroke-width: 0.6;
   opacity: 0.55;
-}
-.land .stars circle {
-  fill: #f6e6bd !important;
-}
-.land .mo {
-  fill: url(#sc-moon) !important;
-  opacity: 1 !important;
-}
-.fzc .m1 {
-  stroke: #e3c077;
-  stroke-width: 0.7;
-  stroke-opacity: 0.8;
-}
-.fzc .m3 {
-  stroke: #e3c077;
-  stroke-width: 0.5;
-  stroke-opacity: 0.45;
 }
 /* one house, one palette: gold for what is chosen, sapphire for you, copper when it is too much, jewels for the families */
 .jt-me {
@@ -11869,27 +11322,6 @@ body[data-p^='wealth'] .scene.night .k3 {
 }
 .jt-p i:first-child {
   background: var(--s1) !important;
-}
-.sl.me {
-  --c: #6ea6ea;
-}
-.sl .h {
-  fill: #efe6d2;
-}
-.w1 {
-  stop-color: color-mix(in srgb, #e9c97c 45%, var(--top));
-  stop-opacity: 0.75;
-}
-.w2 {
-  stop-color: color-mix(in srgb, var(--top) 70%, #05070d);
-  stop-opacity: 0.96;
-}
-.w3 {
-  stop-color: #060708;
-}
-.scene .gl {
-  stroke: #e9c97c !important;
-  stroke-width: 1.1;
 }
 .tv canvas {
   filter: sepia(0.55) saturate(0.75) brightness(0.92) contrast(1.06);
@@ -11933,7 +11365,7 @@ main .seg.tabs a:not(.on) {
   .hd-l b,
   .nw-v,
   .value,
-  .cl-l b,
+  .dd-v b,
   .cl-r b,
   .tv-t b,
   .f1 b,
@@ -11978,7 +11410,7 @@ h1,
 h2,
 #brand-t,
 .t3 b,
-.cl-l b,
+.dd-v b,
 .tv-t b,
 .f1 b {
   --th: 1px;
@@ -12008,7 +11440,7 @@ html body .head .seg.tabs a:not(.back).on {
     border-radius: 6px;
   }
 }
-.tv :is(.mo, .mf, .rg, .gw) {
+.tv :is(.mo, .mf, .gw) {
   display: none;
 }
 .card.flush .bd-day {
@@ -12255,9 +11687,6 @@ body {
 .fzc {
   filter: none;
 }
-.fzc svg {
-  filter: saturate(0.6) brightness(0.62);
-}
 .fzc :is(b, small) {
   color: #fff !important;
   -webkit-text-fill-color: currentColor;
@@ -12491,7 +11920,7 @@ main svg text,
   stroke: url(#au) !important;
   stroke-width: 1.6;
 }
-.tv :is(.ph, .mr) {
+.tv :is(.ph, .mr, .tk) {
   display: none;
 }
 .card.flush .table-wrap {
@@ -12503,13 +11932,6 @@ main svg text,
 }
 .card.flush .table-wrap th {
   letter-spacing: -0.02em;
-}
-:is(.scene, .land, #scene) .stars circle {
-  fill: #f6e6bd !important;
-  stroke: none !important;
-}
-#scene svg .stars circle {
-  fill: #f6e6bd !important;
 }
 .hs-g.warn.hs-g.warn line.f,
 .hs-g.pos.hs-g.pos line.f,
@@ -12620,7 +12042,7 @@ main svg text,
 .big,
 .ret-t .big,
 .nw-v,
-.cl-l b,
+.dd-v b,
 #hero .big {
   font-family: Grand, Georgia, serif !important;
 }
@@ -12834,7 +12256,7 @@ em.chg,
   .hd-l b,
   .nw-v,
   .value,
-  .cl-l b,
+  .dd-v b,
   .cl-r b,
   .tv-t b,
   .f1 b,
@@ -12915,7 +12337,7 @@ html.quiet
     .hd-l b,
     .nw-v,
     .value,
-    .cl-l b,
+    .dd-v b,
     .cl-r b,
     .tv-t b,
     .f1 b,
@@ -12953,6 +12375,182 @@ html.quiet body x-soft {
     0 0 max(8px, 0.5em) currentColor,
     0 0 max(8px, 0.5em) currentColor,
     0 0 max(8px, 0.5em) currentColor !important;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   18. The dials
+   Guilloché behind the top of every page, in the thumbnails of the months and in the debts. No mountains: the house speaks of watches and leather.
+   ────────────────────────────────────────────────────────────────────────── */
+.gu {
+  fill: none !important;
+  stroke: #f0d791 !important;
+  stroke-width: 0.7;
+  opacity: 0.42;
+}
+.tk {
+  fill: none !important;
+  stroke: #f0d791 !important;
+  stroke-width: 1;
+}
+.scene .k1 {
+  stop-color: var(--top);
+}
+.land .k1 {
+  stop-color: color-mix(in srgb, var(--top) 72%, #08090b);
+}
+:is(.scene, .land) .k0 {
+  stop-color: #0b0b09;
+}
+:is(.scene, .land) .k4 {
+  stop-color: #f3d99a;
+}
+:is(.scene, .land) :is(.gw, .mo) {
+  stroke: none !important;
+}
+/* the traveller stands in the leather of the tab */
+.tv {
+  background: radial-gradient(
+    420px 360px at 110px 38%,
+    color-mix(in srgb, var(--top) 88%, #fff),
+    color-mix(in srgb, var(--top) 46%, #0a0a0c) 62%,
+    #0d0e10
+  ) !important;
+}
+/* Joint: two rings linked together */
+.rn circle {
+  fill: none !important;
+  stroke: var(--c) !important;
+  stroke-width: 6;
+}
+.rn .h {
+  stroke: #fff !important;
+  stroke-width: 1;
+  opacity: 0.5;
+}
+.rn.me {
+  --c: #6ea6ea;
+}
+.rn.ot {
+  --c: #e9c97c;
+}
+/* the months: one small dial each, brighter when the month was better */
+.fzc {
+  --d: #17191d;
+  background: linear-gradient(200deg, var(--d), color-mix(in srgb, var(--d) 45%, #08090b)) !important;
+}
+.fzc circle {
+  fill: #f0d791;
+}
+.fzc.champagne {
+  --d: #5d4a25;
+}
+.fzc.gold {
+  --d: #a07a30;
+}
+.fzc.steel {
+  --d: #343a44;
+}
+.fzc.onyx {
+  --d: #101115;
+}
+.fzc:is(.steel, .onyx) .gu {
+  stroke: #aab4c4 !important;
+  opacity: 0.3;
+}
+.fzc:is(.steel, .onyx) circle {
+  fill: #aab4c4;
+}
+.fzc.no {
+  background: none !important;
+}
+/* the debts: a power reserve */
+.debt-dial {
+  position: relative;
+  min-height: 300px;
+}
+.debt-dial svg {
+  display: block;
+  touch-action: pan-y;
+}
+.debt-dial .a {
+  stop-color: color-mix(in srgb, var(--top) 80%, #0a0a0c);
+}
+.debt-dial .b {
+  stop-color: color-mix(in srgb, var(--top) 42%, #08080a);
+}
+.debt-dial .pl {
+  stroke: url(#au);
+  stroke-width: 1.6;
+}
+.debt-dial .tk {
+  opacity: 0.45;
+}
+.debt-dial .tk.l {
+  opacity: 0.9;
+  stroke-width: 1.4;
+}
+.debt-dial .to,
+.debt-dial .way {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.55);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+.debt-dial .way {
+  stroke: #ecd08a;
+  stroke-width: 7;
+}
+.debt-dial .hand {
+  stroke: #fff4d2;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.debt-dial .rb circle {
+  fill: #d8304f;
+  stroke: #f0d791;
+  stroke-width: 1.2;
+}
+.debt-dial .rb path {
+  fill: none;
+  stroke: #ffd6dd;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+.debt-dial .rb .hit {
+  fill: transparent;
+  stroke: none;
+}
+.debt-dial text {
+  fill: #dfd2b0;
+  font: 400 13px var(--font);
+  text-anchor: middle;
+}
+.debt-dial .n {
+  fill: #f0d791 !important;
+  font-weight: 600;
+}
+.debt-dial .no {
+  fill: #ff8a68;
+}
+.dd-v {
+  position: absolute;
+  inset-inline: 0;
+  transform: translateY(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  pointer-events: none;
+  font-size: 13px;
+  color: #f0eada;
+}
+.dd-v b {
+  font: 450 40px/1.15 var(--display);
+}
+.dd-v em {
+  font-style: normal;
+  font-size: 16px;
+  font-weight: 600;
+  color: #f0d791;
 }
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav,
