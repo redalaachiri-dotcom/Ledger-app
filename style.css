@@ -12459,6 +12459,28 @@ html:not(.quiet) .debt-dial:has(.dl) .dd-v b {
 .tx .nb {
   white-space: nowrap;
 }
+/* Trading, Performance: the share of profit in the total equity */
+.psh-t {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.psh-t h2 {
+  margin: 0;
+}
+.psh-b {
+  font: 500 32px/1.1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+#pshare .muted {
+  display: block;
+  margin-top: 2px;
+}
+@media (min-width: 1000px) {
+  #pshare {
+    order: 1;
+  }
+}
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav,
 .setup .topbar .end,

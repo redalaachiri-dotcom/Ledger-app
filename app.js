@@ -3497,6 +3497,62 @@ function frieze(months, year) {
       : `<button type="button" class="fzc ${toneOf(r.real)}" data-fz="${key}" title="${fmonth(key)}: live P/L ${signed(r.real)}">${miniDial()}<b>${Math.abs(r.real) < 999.5 || quiet ? signed(r.real) : `${r.real < 0 ? '−' : '+'}€${num(Math.abs(r.real) / 1000, 1)}k`}</b><small>${m}</small></button>`;
   }).join('')}</div>`;
 }
+// profit share: what is not capital in the total equity, at the end of each month since the restart
+function shareCurve(series, cycle) {
+  const el = $('#pshare'),
+    ends = new Map();
+  for (const r of series) if (r.date >= cycle && r.H > 0 && r.L != null) ends.set(r.date.slice(0, 7), r);
+  const pts = [...ends].map(([m, r]) => ({ m, v: (r.H - r.L) / r.H, p: r.H - r.L, H: r.H }));
+  if (pts.length < 2) return el.remove();
+  el.innerHTML = `<div class="psh-t"><div><h2>Profit share</h2><small class="muted" id="psh-n"></small></div><b class="psh-b" id="psh-v"></b></div><div id="psh-g"></div>`;
+  const box = $('#psh-g'),
+    W = box.clientWidth,
+    H = PHONE.matches ? 210 : 280,
+    L = 42,
+    R = 14,
+    T = 16,
+    B = 26,
+    last = pts.length - 1,
+    // steps of 10, 20 or 50 points, from zero (or lower when capital was lost)
+    top = Math.max(0.1, ...pts.map(q => q.v)),
+    low = Math.max(-1, Math.min(0, ...pts.map(q => q.v))),
+    st = top - low > 1 ? 0.5 : top - low > 0.45 ? 0.2 : 0.1,
+    hi = top * 1.04,
+    lo = Math.floor(low / st + 1e-9) * st,
+    X = i => L + (i / last) * (W - L - R),
+    Y = v => T + ((hi - Math.max(lo, v)) / (hi - lo)) * (H - T - B),
+    at = pts.map((q, i) => [X(i), Y(q.v)]),
+    every = Math.ceil(pts.length / (W < 560 ? 5 : 8)),
+    ticks = [];
+  for (let k = Math.round(lo / st); k <= Math.floor(hi / st); k++) ticks.push(k * st);
+  box.innerHTML = `<svg class="ml-s" width="${W}" height="${H}" data-noswipe role="img" aria-label="Profit share of the total equity at the end of each month: ${pct(pts[last].v, 0)} today">
+    ${ticks.map(v => `<line class="g${Math.abs(v) < 1e-9 ? ' z' : ''}" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${L - 8}" y="${Y(v) + 4}">${pct(v, 0)}</text>`).join('')}
+    ${pts.map((q, i) => ((last - i) % every ? '' : `<text class="ax d" x="${Math.min(X(i), W - 16)}" y="${H - 6}">${q.m.endsWith('-01') ? q.m.slice(0, 4) : MON[+q.m.slice(5) - 1]}</text>`)).join('')}
+    ${thread(supple(at))}${goldTip(at[last], at[last - 1])}<line class="ml-x" y1="${T}" y2="${H - B}"/><circle class="ml-d now" r="5"/></svg>`;
+  const svg = box.firstChild,
+    x = svg.querySelector('.ml-x'),
+    dot = svg.querySelector('.ml-d');
+  const show = i => {
+    const q = pts[i];
+    $('#psh-v').textContent = pct(q.v, 0);
+    $('#psh-n').textContent = `${fmonth(q.m)}: ${signed(q.p)} of ${eur(q.H)}`;
+  };
+  const rest = () => {
+    svg.classList.remove('held');
+    show(last);
+  };
+  rest();
+  svg.onpointerdown = svg.onpointermove = e => {
+    const i = Math.max(0, Math.min(last, Math.round(((e.clientX - svg.getBoundingClientRect().left - L) / (W - L - R)) * last)));
+    svg.classList.add('held');
+    x.setAttribute('x1', at[i][0]);
+    x.setAttribute('x2', at[i][0]);
+    dot.setAttribute('cx', at[i][0]);
+    dot.setAttribute('cy', at[i][1]);
+    show(i);
+  };
+  svg.onpointerup = svg.onpointerleave = svg.onpointercancel = rest;
+}
 // ---- the months of a year on top of each other: one line per month, trading day by trading day
 // Trading days: no weekend, and no day when every exchange is closed (1 January, Good Friday, Christmas). A short session, like 24 December, counts.
 function goodFriday(y) {
@@ -3759,6 +3815,7 @@ routes[''] = async function dashboard() {
       .join(
         '',
       )}</div><div class="row"><div class="legend" id="rp-lg"></div><div id="eqr">${rangeButtons('eqrange', d.cycle, eqRange)}</div><div id="rpr">${yearButtons('rprange', d.cycle, curveRange)}</div></div></div><div id="rp"></div></section>
+    <section data-s="results" id="pshare"></section>
     <section data-s="results" id="months"><div class="card-head"><h2>Month after month</h2><div class="seg sm" id="mo-y"></div></div><div id="pf-m"></div></section>
     <section data-s="results" id="mbars" data-fd="mbars"><h2>Live and closed P/L</h2><div id="pf-b"></div></section>
     <section data-s="results" id="mcurves" data-fd="mcurves"><div class="card-head"><h2>Months compared</h2><div class="seg sm" id="ml-y"></div></div><div class="seg sm" id="ml-k"></div><div class="ml-rd" id="ml-rd"></div><div id="ml-g"></div><p class="muted ml-n" id="ml-n"></p></section>
@@ -4022,6 +4079,7 @@ routes[''] = async function dashboard() {
   draw();
   routes[''].redraw = draw;
   if (lens === 'results') {
+    shareCurve(d.series, d.cycle);
     monthLines(d.series, d.cycle);
     api('performance')
       .then(p => {
