@@ -70,7 +70,6 @@
   --page: #0b0b09;
   --surface: #16191f;
   --surface-2: #292722;
-  --ivory: #ece4d2;
   --hide: url(leather.webp) 0 0 / 192px 192px;
   --card: var(--hide), linear-gradient(200deg, #20232b, #121419 60%, #0e1014);
   --card-deep: var(--hide), linear-gradient(200deg, #1b1d23, #101216 60%, #0c0d11);
@@ -78,7 +77,6 @@
   --gold: #d8b766;
   --gold-leaf: linear-gradient(160deg, #f0d791, #c79a3f);
   --accent: #e2c270;
-  --accent-ink: #17130a;
 
   /* Ink, and how it is engraved in the leather */
   --ink: #f8f1e1;
@@ -100,7 +98,6 @@
   --good: #1f9d6b;
   --warn: #f0875a;
   --over: #f0875a;
-  --serious: #ff8a4c;
   --crit: #c23a50;
 
   /* Series: Fixed, Lifestyle, Everyday, saving, me and the other */
@@ -121,7 +118,6 @@
   --mono: var(--font);
 
   /* Shape */
-  --radius: 18px;
 }
 * {
   box-sizing: border-box;
@@ -2790,7 +2786,6 @@ main {
 /* frames: a hairline with a small square on every corner */
 .card,
 .frame {
-  --fill: none;
   background-repeat: no-repeat;
   background-origin: border-box;
   background-clip: border-box;
@@ -2809,7 +2804,6 @@ main {
 }
 .lit {
   --c: var(--accent) !important;
-  --fill: linear-gradient(0deg, rgba(170, 136, 57, 0.28), transparent 55%) !important;
 }
 .tag {
   display: inline-flex;
@@ -6028,9 +6022,6 @@ body.zoom-on {
   grid-column: 2;
   font-weight: 400;
   font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .bx-fam summary .bx-fn::after {
   content: '›';
@@ -10461,13 +10452,13 @@ main .seg.tabs a.on {
 .empty:not(.cal-day)::before {
   content: '';
   display: block;
-  width: 44px;
-  height: 26px;
-  margin: 0 auto 8px;
-  opacity: 0.55;
-  background:
-    linear-gradient(135deg, transparent 50%, #84692c 50.5%) 0 0/22px 26px no-repeat,
-    linear-gradient(225deg, transparent 50%, #84692c 50.5%) 22px 0/22px 26px no-repeat;
+  width: 34px;
+  height: 34px;
+  margin: 0 auto 10px;
+  border-radius: 50%;
+  opacity: 0.7;
+  background: repeating-radial-gradient(circle, transparent 0 3px, #c9a558 3.4px 4px, transparent 4.4px);
+  box-shadow: 0 0 0 1px #c9a558;
 }
 .sk-w {
   display: grid;
@@ -11262,7 +11253,7 @@ h2,
 }
 .t3,
 .split > .main > section#hero:not(.scene),
-.split > .rail > section:has(#gauges, .ga) {
+.split > .rail > section:has(#gauges) {
   background: var(--hide), var(--noble) !important;
 }
 /* one precious leather per tab: ocean blue, majestic green, royal red */
@@ -11302,12 +11293,6 @@ body[data-p^='wealth'] {
   }
   #sidenav > :nth-child(3) svg {
     stroke: #14110a !important;
-  }
-  .split:has(#cal) > .main > section,
-  .split:has(#cal) .grid.g2 > section {
-    border: 0 !important;
-    outline: 0 !important;
-    box-shadow: none !important;
   }
 }
 :is(.scene, .land) .mf {
@@ -11366,7 +11351,6 @@ main .seg.tabs a:not(.on) {
   .nw-v,
   .value,
   .dd-v b,
-  .cl-r b,
   .tv-t b,
   .f1 b,
   .orb i b,
@@ -11402,20 +11386,12 @@ main .seg.tabs a:not(.on) {
   -webkit-text-fill-color: transparent;
   text-shadow: none !important;
 }
-.big {
-  --th: 1.3px;
-  --tw: 2.3px;
-}
 h1,
 h2,
 #brand-t,
 .t3 b,
 .dd-v b,
 .tv-t b,
-.f1 b {
-  --th: 1px;
-  --tw: 1.8px;
-}
 .big,
 .t3 b,
 h2,
@@ -11805,8 +11781,7 @@ main svg text,
 .lwc-nav {
   border-color: rgba(226, 194, 112, 0.4) !important;
 }
-.cal-day,
-.c-d {
+.cal-day {
   font-family: var(--display);
 }
 .hexs span {
@@ -11843,6 +11818,7 @@ main svg text,
 .card:not(.scene, .tv, .card .card),
 .split > .main > section:not(#scene, .scene),
 .split > .rail > section,
+[data-p='trading journal daily'] .grid.g2 > section,
 .t3,
 .hd-l,
 .strip:not(.card .strip) {
@@ -11854,12 +11830,6 @@ main svg text,
   outline: 0;
   border: 1px solid transparent !important;
   border-image: var(--seam) !important;
-}
-@media (max-width: 760px) {
-  .split:has(#cal) > .main > section,
-  .split:has(#cal) .grid.g2 > section {
-    border-image: none !important;
-  }
 }
 /* the medallion */
 @media (max-width: 760px) {
@@ -12257,7 +12227,6 @@ em.chg,
   .nw-v,
   .value,
   .dd-v b,
-  .cl-r b,
   .tv-t b,
   .f1 b,
   .orb i b,
@@ -12338,7 +12307,6 @@ html.quiet
     .nw-v,
     .value,
     .dd-v b,
-    .cl-r b,
     .tv-t b,
     .f1 b,
     .orb i b,
@@ -12551,6 +12519,72 @@ html.quiet body x-soft {
   font-size: 16px;
   font-weight: 600;
   color: #f0d791;
+}
+
+/* a table goes on: it fades on the side where there is more to read */
+.scroll-box,
+.table-wrap {
+  --fx: #000;
+  --fy: #000;
+}
+.fx {
+  --fx: transparent;
+}
+.fy {
+  --fy: transparent;
+}
+.fx,
+.fy {
+  -webkit-mask: linear-gradient(90deg, #000 calc(100% - 34px), var(--fx)), linear-gradient(#000 calc(100% - 40px), var(--fy));
+  -webkit-mask-composite: source-in;
+  mask:
+    linear-gradient(90deg, #000 calc(100% - 34px), var(--fx)) intersect,
+    linear-gradient(#000 calc(100% - 40px), var(--fy));
+}
+/* small buttons and links: the finger gets 40 px, the eye sees no change */
+@media (max-width: 760px) {
+  :is(.card-head a.more, .link-btn, .stp .st, .card-head button.small, .em button.small, #sub-back) {
+    position: relative;
+  }
+  :is(.card-head a.more, .link-btn, .stp .st, .card-head button.small, .em button.small)::after {
+    content: '';
+    position: absolute;
+    inset: -11px -7px;
+  }
+  main input[type='range'] {
+    min-height: 32px;
+  }
+}
+/* Journal › Daily on the phone: the same leather as every other card */
+@media (max-width: 760px) {
+  .split:has(#cal) > .main > section:is(#cal, #j-dots) {
+    padding: 16px 13px !important;
+    background: var(--hide), linear-gradient(200deg, #20232b, #121419 60%, #0e1014) !important;
+  }
+  #cal > :first-child {
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+  }
+  #cal > :first-child .row {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  #cal > :first-child button {
+    padding: 9px 11px !important;
+  }
+  /* Days: a transfer in and out on the same day takes two lines, so that Equity stays in view */
+  [data-p='trading journal daily'] .grid.g2 > section:first-child td:nth-child(3) {
+    white-space: normal;
+  }
+  #cal h2 span {
+    margin-left: 8px !important;
+  }
+}
+
+@media (min-width: 761px) {
+  .bd-cat .bd-cn {
+    white-space: normal;
+  }
 }
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav,

@@ -3230,11 +3230,11 @@ function guilloche(W, H, cx, cy, r0, r1, petals = 24, step = 5.2) {
   return d;
 }
 // the dial behind the top of every page: guilloché in the leather of the tab, around the moon of today. The colours come from .scene and .land in style.css
-function dialBg(W, H) {
+// my: height of the moon
+function dialBg(W, H, my = H * 0.316) {
   const f1 = v => v.toFixed(1),
     y = v => (v / 430) * H,
     mx = W * 0.85,
-    my = y(136),
     mr = Math.min(27, H * 0.07);
   let face = '',
     ticks = '';
@@ -3563,15 +3563,17 @@ routes[''] = async function dashboard() {
     const hi = Math.max(1, ...pts.map(r => Math.max(r.H, r.RT))),
       lo = Math.min(0, ...pts.map(r => r.RT)),
       foot = H - 92,
+      moon = PHONE.matches ? H * 0.316 : 72,
+      top = Math.max(172, moon + Math.min(27, H * 0.07) + 18), // the curve starts under the moon
       pad = W < 700 ? 22 : 34;
     const X = i => (pts.length < 2 ? W / 2 : pad + (i / (pts.length - 1)) * (W - pad * 2)),
-      Y = v => foot - 8 - ((v - lo) / (hi - lo)) * (foot - 172),
+      Y = v => foot - 8 - ((v - lo) / (hi - lo)) * (foot - 8 - top),
       line = f => pts.map((r, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(f(r)).toFixed(1)}`).join('');
     const mon = r => {
       const m = MON[+r.date.slice(5, 7) - 1];
       return W < 700 ? m[0] : m;
     };
-    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Live equity and total equity, last ${pts.length} months">${dialBg(W, H)}
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Live equity and total equity, last ${pts.length} months">${dialBg(W, H, moon)}
       ${pts.map((r, i) => `<line class="sc-v" x1="${X(i)}" x2="${X(i)}" y1="${Y(r.RT)}" y2="${foot}"/><text class="${i === pts.length - 1 ? 'on' : ''}" x="${X(i)}" y="${foot + 16}">${mon(r)}</text>`).join('')}<line class="sc-x" x1="${pad / 2}" x2="${W - pad / 2}" y1="${foot}" y2="${foot}"/>
       <path class="sc-u" d="${line(r => r.H)}"/><path class="sc-h" d="${line(r => r.H)}"/><path class="sc-u" d="${line(r => r.RT)}"/><path class="sc-r" d="${line(r => r.RT)}"/><path class="sc-s" d="${line(r => r.RT)}"/><path class="sc-s" d="${line(r => r.H)}"/>
       ${pts.map((r, i) => `<circle class="${i === pts.length - 1 ? 'on' : ''}" cx="${X(i)}" cy="${Y(r.RT)}" r="${i === pts.length - 1 ? 7 : 4}"/>`).join('')}</svg>
@@ -4038,7 +4040,7 @@ const landBg = () =>
     onWidth(el, () => {
       const W = el.clientWidth,
         H = el.clientHeight;
-      if (W) el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H)}</svg>`;
+      if (W) el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H, H * 0.2)}</svg>`;
     }),
   );
 const fitT3 = () =>
@@ -4944,7 +4946,7 @@ routes.journalDaily = async function journalDaily() {
     <section class="j-dots" id="j-dots"></section>
     <div class="grid g2">
       <section data-fd="days"><h2>Days</h2><div class="table-wrap"><table>
-        <thead><tr><th>Date</th><th class="r">Trades</th><th class="r">Money in / out</th><th class="r">Open loss</th><th class="r">Equity</th></tr></thead>
+        <thead><tr><th>Date</th><th class="r">Trades</th><th class="r">In / out</th><th class="r">Open loss</th><th class="r">Equity</th></tr></thead>
         <tbody>${days
           .slice(0, 250)
           .map(
@@ -6229,7 +6231,7 @@ function ioBars(f) {
   const ins = IN_SRC.map(([k, n, c]) => [k, n, Math.max(0, f[k] || 0), c]).filter(x => x[2] > 0.5);
   if (f.carry > 0.5) ins.push(['kept', 'Left from last month', f.carry, '--pos-fill']);
   const outs = [
-    ...(f.carry < -0.5 ? [['carry', 'Last month’s deficit', -f.carry, FAM.carry[1]]] : []),
+    ...(f.carry < -0.5 ? [['carry', 'Last month’s deficit', -f.carry, FAM.carry[1], 'Deficit']] : []),
     ...['Fixed', 'Everyday', 'Lifestyle', 'Savings', 'Trading']
       .filter(k => f.families[k] > 0.5)
       .map(k => [k, FAM[k][0], f.families[k], FAM[k][1]]),
@@ -6239,8 +6241,8 @@ function ioBars(f) {
     base = Math.max(1, tIn);
   if (f.left > 0.5) outs.push(['left', 'Left', f.left, '--pos-fill']);
   else if (f.left < -0.5) ins.push(['over', 'Excess: money missing', -f.left, '--neg-fill']);
-  const piece = ([k, n, v, c]) =>
-    `<i class="${k}" style="flex:${v.toFixed(2)} 1 0;--c:var(${c})" data-tip="${esc(n)}: ${eur(v)}" aria-label="${esc(n)} ${eur(v)}"><span><b>${esc(n)}</b> ${pct(v / base, 0)}</span></i>`;
+  const piece = ([k, n, v, c, short = n]) =>
+    `<i class="${k}" style="flex:${v.toFixed(2)} 1 0;--c:var(${c})" data-tip="${esc(n)}: ${eur(v)}" aria-label="${esc(n)} ${eur(v)}"><span><b>${esc(short)}</b> ${pct(v / base, 0)}</span></i>`;
   return `<div class="bx-io">
     <div class="bx-row"><span class="bx-rl">In</span><div class="bx-bar">${ins.map(piece).join('')}</div></div>
     <div class="bx-row"><span class="bx-rl">Out</span><div class="bx-bar">${outs.map(piece).join('')}</div></div>
@@ -6731,7 +6733,7 @@ async function budgetYearPage() {
     ${
       !ms.length
         ? '<div class="card bx-macro"><div class="empty">No transactions</div></div>'
-        : `<div class="card bx-macro"><div class="card-head" title="White mark: target, a share of each month’s income (50/30/20: needs 35 + 15, wants 30, saving 20). Saving = personal saving + trading deposits, less what was taken back."><h2>The year’s path</h2><span class="muted tiny">${span} · income ${eur(inc)}</span></div>
+        : `<div class="card bx-macro"><div class="card-head" title="White mark: target, a share of each month’s income (50/30/20: needs 35 + 15, wants 30, saving 20). Saving = personal saving + trading deposits, less what was taken back."><h2>The year in full</h2><span class="muted tiny">${span} · income ${eur(inc)}</span></div>
       ${rows
         .map(
           r => `<div class="bx-mr" style="--c:var(${FAM[r.keys[0]][1]})"><span class="bx-fn"><i></i>${famName(r.name)} · ${pct(T[r.name], 0)}<small class="muted">${r.hint}</small></span>
@@ -7278,7 +7280,7 @@ function debtDial(el, full, left, st) {
       return `<g class="rb" data-tip="${esc(`${l.label}: paid off in ${fmonth(l.end)}\n${pct(t, 0)} repaid by then`)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5.5"/><path d="M${(x - 2.4).toFixed(1)} ${(y - 1.6).toFixed(1)}a3 3 0 0 1 3-1.8"/><circle class="hit" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="16"/></g>`;
     })
     .join('');
-  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${pct(done, 0)} of the debts repaid, ${eur(left)} left"><defs><radialGradient id="dd-f"><stop class="a"/><stop class="b" offset="1"/></radialGradient><radialGradient id="dd-m"><stop offset=".48" stop-color="#000"/><stop offset=".8" stop-color="#fff"/></radialGradient><mask id="dd-k"><circle cx="${cx}" cy="${cy}" r="${R - 30}" fill="url(#dd-m)"/></mask></defs>
+  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${pct(done, 0)} of the debts repaid, ${eur(left)} left"><defs><radialGradient id="dd-f"><stop class="a"/><stop class="b" offset="1"/></radialGradient><radialGradient id="dd-m"><stop offset=".48" stop-color="#000"/><stop offset=".8" stop-color="#fff"/></radialGradient><radialGradient id="dd-t"><stop offset=".7"/><stop offset="1" stop-opacity="0"/></radialGradient><mask id="dd-k"><circle cx="${cx}" cy="${cy}" r="${R - 30}" fill="url(#dd-m)"/><ellipse cx="${cx}" cy="${(cy + R * 0.72).toFixed(1)}" rx="64" ry="38" fill="url(#dd-t)"/></mask></defs>
     <circle class="pl" cx="${cx}" cy="${cy}" r="${R + 13}" fill="url(#dd-f)"/><g mask="url(#dd-k)"><path class="gu" d="${guilloche(W, H, cx, cy, 30, R - 28)}"/></g><path class="tk" d="${ticks}"/><path class="tk l" d="${long}"/>
     <path class="to" d="${arc(0, 1, R)}"/>${done > 0.001 ? `<path class="way" d="${arc(0, done, R)}"/>` : ''}<path class="hand" d="M${p(done, R + 9)}L${p(done, R - 34)}"/>${rubies}
     <text x="${cx}" y="${(cy + R * 0.7).toFixed(1)}"><tspan class="n">Debt-free</tspan><tspan class="${open.length ? 'no' : ''}" x="${cx}" dy="18">${esc(last)}</tspan></text></svg>
@@ -9695,7 +9697,7 @@ routes.outlook = async function outlook() {
                   `<h2 class="muted" style="margin:14px 0 6px;font-size:13px">${esc(d)}</h2><table><tbody>${evs.map(e => `<tr><td style="width:60px">${new Date(e.ts * 1000).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}</td><td style="width:50px"><b>${esc(e.country)}</b></td><td>${esc(e.title)}</td><td><span class="badge ${e.impact === 'High' ? 'nogo' : 'wait'}">${esc(e.impact)}</span></td><td class="r muted">fcst ${esc(e.forecast || '–')} · prev ${esc(e.previous || '–')}</td></tr>`).join('')}</tbody></table>`,
               )
               .join('')
-          : `<div class="empty">No upcoming events saved. ${TAP === 'tap' ? 'Tap' : 'Click'} “Refresh calendar”.</div>`
+          : `<div class="empty">No upcoming events saved. ${TAP === 'tap' ? 'Tap ↻ above' : 'Click “Refresh calendar”'}.</div>`
       }</div>`;
   bindAnalysisButtons();
 };
@@ -9987,6 +9989,18 @@ function jointDraw(d) {
   }
   return cv;
 }
+// a table with more to read on the right or below fades on that side (.fx, .fy in style.css)
+const fadeEdges = el => {
+  el.classList.toggle('fx', el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+  el.classList.toggle('fy', el.scrollHeight - el.clientHeight - el.scrollTop > 4);
+};
+const tableEdges = () => view.querySelectorAll('.scroll-box, .table-wrap').forEach(fadeEdges);
+view.addEventListener('scroll', e => e.target.matches?.('.scroll-box, .table-wrap') && fadeEdges(e.target), {
+  passive: true,
+  capture: true,
+});
+addEventListener('resize', tableEdges);
+view.addEventListener('click', () => requestAnimationFrame(tableEdges)); // a card just unfolded
 addEventListener('hashchange', () => {
   if (zoomed) unzoom();
 });
@@ -9998,6 +10012,7 @@ addEventListener('hashchange', () => {
         pend = 0;
         addZooms();
         fitT3();
+        tableEdges();
       });
   }).observe(view, { childList: true, subtree: true });
 }
