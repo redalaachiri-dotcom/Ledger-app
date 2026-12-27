@@ -5663,6 +5663,29 @@ body.zoom-on {
   width: 100%;
   height: 100%;
 }
+/* a curve with its months under it: both fit in the height */
+.zoomed #nw-chart.zbox {
+  display: flex;
+  flex-direction: column;
+}
+.zoomed #nw-chart.zbox > .tv-lightweight-charts,
+.zoomed #nw-chart.zbox > div:first-child {
+  flex: 1;
+  min-height: 0;
+  height: auto !important;
+}
+.zoomed .wc-ax {
+  flex: none;
+}
+/* a phone on its side is not high: the curve alone */
+@media (max-width: 760px) and (orientation: portrait), (max-height: 500px) {
+  .zoomed .zbox {
+    min-height: 120px;
+  }
+  .zoomed :is(#nw-tiles, #nw-key, #nw-day) {
+    display: none;
+  }
+}
 @media (max-width: 760px) and (orientation: portrait) {
   .zoomed {
     inset: auto;
@@ -5674,6 +5697,13 @@ body.zoom-on {
     height: 100dvw !important;
     transform-origin: top left;
     transform: translateX(100vw) rotate(90deg);
+    /* turned: its left side is the top of the phone (clock), its right side the bottom */
+    padding: max(22px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left))
+      max(26px, env(safe-area-inset-top)) !important;
+  }
+  .zoomed > .zoom-btn {
+    top: 16px;
+    right: max(18px, env(safe-area-inset-bottom));
   }
   /* a turned page would put a tap on the wrong date: values come back once the phone itself is turned */
   .zoomed .zbox {

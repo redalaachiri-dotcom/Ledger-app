@@ -6537,9 +6537,9 @@ function dayHeat(box, own, cycle) {
 async function journalPeriod(period) {
   const P = PERIODS[period];
   const page = current,
-    [rows, ov] = await Promise.all([api(`journal/${period}?limit=2000`), period === 'week' ? null : api('overview')]);
+    [rows, ov] = await Promise.all([api(`journal/${period}?limit=2000`), api('overview')]);
   if (current !== page) return;
-  const traded = rows.filter(r => r.sessions > 0);
+  const traded = rows.filter(r => r.sessions > 0 && r.to >= ov.cycle); // the figures above the chart count from the restart
   const recent = traded.slice(0, period === 'year' ? traded.length : 12);
   const avg = recent.length ? recent.reduce((a, r) => a + r.pl, 0) / recent.length : null;
   const winShare = recent.length ? recent.filter(r => r.pl > 0).length / recent.length : null;
@@ -6569,8 +6569,8 @@ async function journalPeriod(period) {
     say(recent.length ? `<b>${goodN} of the last ${recent.length}</b> ${P.unit}s closed with a gain.` : '') +
     `${cloth.length ? `<div class="card cl-card"><div class="cl-h"><h2>Trades, month by month</h2>${cloth.length > 4 ? '<div><button class="icon" data-cl="1" aria-label="Earlier months">‹</button><button class="icon" data-cl="-1" aria-label="Later months">›</button></div>' : ''}</div><div id="cloth" class="cl-b"></div></div>` : ''}
     <div class="strip">
-      <div title="${period === 'year' ? 'All years traded' : `Last ${recent.length} ${P.unit}s traded`}"><div class="label">Average</div><div class="value">${signed(avg)}</div><div class="foot">${pct(winShare, 0)} positive${period === 'year' ? '' : `, last ${recent.length} ${P.unit}s`}</div></div>
-      <div><div class="label">Best</div><div class="value">${signed(best?.pl)}</div><div class="foot">${best ? `${P.name(best)}, since ${traded.at(-1).key.slice(0, 4)}` : ''}</div></div>
+      <div title="${period === 'year' ? 'Years since the restart' : `Last ${recent.length} ${P.unit}s traded`}"><div class="label">Average</div><div class="value">${signed(avg)}</div><div class="foot">${pct(winShare, 0)} positive${period === 'year' ? '' : `, last ${recent.length} ${P.unit}s`}</div></div>
+      <div><div class="label">Best</div><div class="value">${signed(best?.pl)}</div><div class="foot">${best ? `${P.name(best)}, since restart` : ''}</div></div>
     </div>
     <div class="card" style="margin-top:30px"><div class="card-head"><div><h2>${period === 'year' ? 'Live P/L' : 'P/L'} per ${P.unit}</h2><span class="muted tiny" id="jch-sub"></span></div>
       ${isWeek ? `<div class="seg sm" id="wrange">${wKeys.map(k => `<button class="${k === weekRange ? 'on' : ''}">${k}</button>`).join('')}</div>` : `<span class="muted tiny">${period === 'year' ? 'Since restart' : `Last ${chartRows.length} ${P.unit}s`}</span>`}</div><div id="jch"></div></div>
@@ -8582,7 +8582,7 @@ routes.patrimoine = async function patrimoine() {
     requestAnimationFrame(place);
     setTimeout(place, 320);
     ts.subscribeVisibleLogicalRangeChange(place);
-    ts.subscribeSizeChange(place);
+    new ResizeObserver(() => setTimeout(place, 60)).observe(box); // full screen: once the curve has taken its new width
     strip.onclick = e => {
       const b = e.target.closest('[data-i]');
       if (b) nwDay(rows, +b.dataset.i, before, day);
@@ -10362,6 +10362,12 @@ const syncText = y =>
 const ZOOM_CH = '.tv-lightweight-charts, .mb, #nw-chart, #pf-wd > .wd, .jd, .bd-bub';
 const ZOOM_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>';
 const ZOOM_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+// Safari: the chart library measures its drawings on the screen. In a card turned on its side, width and height would be swapped and the
+// chart stretched and blurred. Without that measure it takes the real size of the drawing.
+const onScreen = HTMLCanvasElement.prototype.getClientRects;
+HTMLCanvasElement.prototype.getClientRects = function () {
+  return this.closest('.zoomed') ? [] : onScreen.call(this);
+};
 let zoomed = null;
 function addZooms() {
   view.querySelectorAll(ZOOM_CH).forEach(ch => {
