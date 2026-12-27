@@ -334,7 +334,7 @@ function tickLabel(t, type, chart) {
     span = r ? (Date.parse(timeKey(r.to)) - Date.parse(timeKey(r.from))) / 864e5 : 0;
   return span > 90 ? '' : `${d} ${MON[m - 1]}`;
 }
-// the curves are sewn: a shadow on the leather, then the twist of the thread on top. The columns are cut stones: light on the left edge, a gold cap
+// the curves are threads laid in the enamel: a shadow under, a polished edge on top. The columns are cut stones: light on the left edge, a gold cap
 function sewn(chart, series, kind) {
   const bar = kind === LWC.HistogramSeries,
     draw = (g, top) => {
@@ -382,13 +382,13 @@ function sewn(chart, series, kind) {
       }
       g.lineJoin = 'round';
       if (top) {
-        g.setLineDash([2.5, 2]);
-        g.lineWidth = 1;
-        g.strokeStyle = 'rgba(255,250,232,.6)';
+        g.translate(0, -0.5);
+        g.lineWidth = 0.8;
+        g.strokeStyle = 'rgba(255,250,232,.5)';
       } else {
-        g.translate(0, 2.5);
-        g.lineWidth = 4;
-        g.strokeStyle = 'rgba(0,0,0,.42)';
+        g.translate(0, 1.5);
+        g.lineWidth = 3.5;
+        g.strokeStyle = 'rgba(0,0,0,.45)';
       }
       g.stroke();
     };
@@ -405,6 +405,39 @@ function sewn(chart, series, kind) {
     }),
     views = [view(false), view(true)];
   series.attachPrimitive({ paneViews: () => views, updateAllViews() {} });
+}
+// the gold tip at the end of a curve of the library, where the last ten pixels really go
+function tipOn(chart, series, at) {
+  const draw = g => {
+    const ts = chart.timeScale(),
+      spot = i => {
+        const v = series.dataByIndex(i)?.value,
+          x = ts.logicalToCoordinate(i);
+        return v == null || x == null ? null : [x, series.priceToCoordinate(v)];
+      },
+      end = spot(at);
+    if (!end) return;
+    let from = null;
+    for (let i = at - 1; i >= 0 && (!from || end[0] - from[0] < 10); i--) from = spot(i) || from;
+    g.translate(...end);
+    if (from) g.rotate(Math.atan2(end[1] - from[1], end[0] - from[0]));
+    g.fillStyle = '#fff0c4';
+    g.fill(new Path2D('M3 0L-12-5.200L-8.500 0Z'));
+    g.fillStyle = '#a87a36';
+    g.fill(new Path2D('M3 0L-12 5.200L-8.500 0Z'));
+  };
+  const view = {
+    zOrder: () => 'top',
+    renderer: () => ({
+      draw: t =>
+        t.useMediaCoordinateSpace(({ context: g }) => {
+          g.save();
+          draw(g);
+          g.restore();
+        }),
+    }),
+  };
+  series.attachPrimitive({ paneViews: () => [view], updateAllViews() {} });
 }
 function baseChart(el, { height, fmt }) {
   if (el._lwc) {
@@ -920,7 +953,8 @@ function lineChart(el, { x, series, height = 300, fmt = v => eur(v), days, range
   {
     const k = series.findIndex(q => !q.bar && !q.dash && !q.dots && !q.step),
       at = k < 0 ? -1 : series[k].values.findLastIndex(v => v != null);
-    if (at >= 0 && LWC.createSeriesMarkers)
+    if (at >= 0 && series[k].color === 'var(--accent)') tipOn(chart, made[k], at);
+    else if (at >= 0 && LWC.createSeriesMarkers)
       LWC.createSeriesMarkers(
         made[k],
         [
@@ -943,7 +977,7 @@ function lineChart(el, { x, series, height = 300, fmt = v => eur(v), days, range
   return chart;
 }
 
-// Net worth over time: straight line, light under it, orange below zero; by month, one dot and one letter per month
+// Net worth over time: a line, light under it, ruby below zero; by month, a supple thread drawn over the chart, and one letter per month
 function wealthChart(el, { x, values, name, color, months, ahead, height = 335 }) {
   // ahead: the last point is a month not started yet, its line is dashed
   const known = values.map((v, i) => i).filter(i => values[i] != null);
@@ -976,12 +1010,22 @@ function wealthChart(el, { x, values, name, color, months, ahead, height = 335 }
     priceLineVisible: false,
     lastValueVisible: false,
     crosshairMarkerRadius: 5,
-    topLineColor: up,
-    topFillColor1: alpha(up, 0.42),
-    topFillColor2: alpha(up, 0),
-    bottomLineColor: down,
-    bottomFillColor1: alpha(down, 0),
-    bottomFillColor2: alpha(down, 0.3),
+    crosshairMarkerBackgroundColor: '#fff6dc',
+    ...(months
+      ? Object.fromEntries(
+          ['topLineColor', 'topFillColor1', 'topFillColor2', 'bottomLineColor', 'bottomFillColor1', 'bottomFillColor2'].map(k => [
+            k,
+            'transparent',
+          ]),
+        )
+      : {
+          topLineColor: up,
+          topFillColor1: alpha(up, 0.42),
+          topFillColor2: alpha(up, 0),
+          bottomLineColor: down,
+          bottomFillColor1: alpha(down, 0),
+          bottomFillColor2: alpha(down, 0.3),
+        }),
   });
   s.setData(
     x.map((t, i) =>
@@ -1029,14 +1073,36 @@ function wealthChart(el, { x, values, name, color, months, ahead, height = 335 }
       const i = known.at(-2);
       out.push(`<line x1="${X(i)}" y1="${Y(values[i])}" x2="${px}" y2="${py}" stroke="${up}" stroke-width="2" stroke-dasharray="5 5"/>`);
     }
-    if (months)
-      for (const i of known)
-        if (i !== last)
-          out.push(
-            `<circle cx="${X(i)}" cy="${Y(values[i])}" r="${r + 0.4}" fill="url(#${values[i] < 0 ? 'gemr' : 'pearl'})" stroke="#d9b25a" stroke-width="1.1"/>`,
-          );
+    if (months) {
+      // one thread per run of months without a hole; above zero in its colour, below in ruby
+      const runs = [];
+      for (const i of known) {
+        if (ahead && i === last && known.length > 1) continue;
+        if (runs.at(-1)?.at(-1) === i - 1) runs.at(-1).push(i);
+        else runs.push([i]);
+      }
+      const h = box.clientHeight,
+        base = Y(0) ?? h;
+      out.unshift(
+        `<defs><clipPath id="wc-a"><rect width="${w}" height="${Math.max(0, base)}"/></clipPath><clipPath id="wc-b"><rect y="${base}" width="${w}" height="${Math.max(0, h - base)}"/></clipPath><linearGradient id="wc-g" x2="0" y2="1"><stop stop-color="${up}" stop-opacity=".34"/><stop offset="1" stop-color="${up}" stop-opacity="0"/></linearGradient></defs>`,
+        ...runs.map(run => {
+          const d = supple(run.map(i => [X(i), Y(values[i])])),
+            area = `${d}V${zero}H${X(run[0])}Z`,
+            gold = color === 'var(--accent)';
+          return `<g clip-path="url(#wc-a)"><path d="${area}" fill="url(#wc-g)"/><path class="th-u" d="${d}"/><path class="th" d="${d}"${gold ? '' : ` style="stroke:${up}"`}/></g><g clip-path="url(#wc-b)"><path d="${area}" fill="${down}" fill-opacity=".16"/><path class="th" d="${d}" style="stroke:${down}"/></g>`;
+        }),
+      );
+    }
+    const prev = known.at(-2);
     out.push(
-      `<circle cx="${px}" cy="${py}" r="11" fill="${tone(values[last])}" fill-opacity=".22"/><circle cx="${px}" cy="${py}" r="5.5" fill="url(#${values[last] < 0 ? 'gemr' : 'stud'})" stroke="#fbeec2" stroke-width="1"/>`,
+      goldTip(
+        [px, py],
+        prev == null
+          ? null
+          : months
+            ? [X(prev), Y(values[prev])]
+            : [X(known.at(-Math.min(known.length, 6))), Y(values[known.at(-Math.min(known.length, 6))])],
+      ),
     );
     // today first, then the highest and the lowest if there is room
     const label = (i, below, big) => {
@@ -3263,6 +3329,15 @@ function guilloche(W, H, cx, cy, r0, r1, petals = 24, step = 5.2) {
   }
   return d;
 }
+// the thread of gold is the money, the thread of silver what it is compared with; the tip says "here today" and points where the last stretch really goes
+const thread = (d, silver) => (silver ? `<path class="th si" d="${d}"/>` : `<path class="th-u" d="${d}"/><path class="th" d="${d}"/>`);
+const TIP = 'M3 0L-12-5.200L-8.500 0L-12 5.200Z';
+function goldTip([x, y], from) {
+  const a = from ? (Math.atan2(y - from[1], x - from[0]) * 180) / Math.PI : 0;
+  return `<g class="g-tip" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${a.toFixed(1)})"><path d="${TIP}"/><path d="M3 0L-12-5.200L-8.500 0Z"/><path d="M3 0L-12 5.200L-8.500 0Z"/></g>`;
+}
+// a month of the budget that is over: its moon is full
+const monthDone = m => today() >= m + '-24';
 // age of the moon, from 0 (new) to 1: 29.53 days, new on 6 January 2000
 const moonAge = () => ((((Date.now() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5 / 29.530588) % 1) + 1) % 1;
 // a supple line through every point, that never goes above or below the real figures between two of them (monotone cubic)
@@ -3281,8 +3356,8 @@ function supple(p) {
     .join('');
 }
 // the dial behind the top of every page: guilloché in the leather of the tab, around the moon of today. The colours come from .scene and .land in style.css
-// my: height of the moon
-function dialBg(W, H, my = H * 0.316) {
+// my: height of the moon; full: a month that is over
+function dialBg(W, H, my = H * 0.316, full = false) {
   const f1 = v => v.toFixed(1),
     y = v => (v / 430) * H,
     mx = W * 0.85,
@@ -3301,7 +3376,7 @@ function dialBg(W, H, my = H * 0.316) {
       b = a + (k % 5 ? 2.5 : 5);
     ticks += `M${f1(mx + a * c)} ${f1(my + a * s)}L${f1(mx + b * c)} ${f1(my + b * s)}`;
   }
-  const age = moonAge(),
+  const age = full ? 0.5 : moonAge(),
     wax = age < 0.5,
     t = Math.cos(2 * Math.PI * age),
     R1 = f1(mr),
@@ -3383,7 +3458,7 @@ function monthLines(series, cycle) {
       .join('');
   };
   const amt = v => signed(v, mline.avg ? 2 : 0);
-  // grey, except the current month and the best one (dashed); another month takes a colour only while it is held or pointed at
+  // faint, except the current month (gold) and the best one (silver); another month takes a colour only while it is held or pointed at
   const draw = () => {
     if (!rows.length) {
       box.innerHTML = emptyCard('pos', 'No closed trades yet');
@@ -3408,7 +3483,7 @@ function monthLines(series, cycle) {
     const X = i => L + (i / (N - 1)) * (W - L - R),
       Y = v => T + (1 - Math.max(0, v) / hi) * (H - T - B),
       full = v => T + (1 - v / hi) * (H - T - B),
-      path = r => r.v.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${full(v).toFixed(1)}`).join('');
+      path = r => supple(r.v.map((v, i) => [X(i), full(v)]));
     const kind = r => (r === now ? 'now' : r === best ? 'best' : ''),
       ticks = [];
     for (let v = 0; v <= hi; v += st) ticks.push(v);
@@ -3416,8 +3491,12 @@ function monthLines(series, cycle) {
       ${ticks.map(v => `<line class="g${v ? '' : ' z'}" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${L - 8}" y="${Y(v) + 4}">${ph && !quiet && v >= 1000 ? `€${num(v / 1000, v % 1000 ? 1 : 0)}k` : eur(v)}</text>`).join('')}${[1, 5, 10, 15, 20].map(n => `<text class="ax d" x="${X(n - 1)}" y="${H - 6}">${n}</text>`).join('')}
       <g clip-path="url(#ml-c)">${[...rows]
         .sort((a, b) => !!kind(a) - !!kind(b))
-        .map(r => `<path class="ml-p ${kind(r)}" data-m="${r.k}" d="${path(r)}"/>`)
-        .join('')}<path class="ml-p hold" id="ml-h"/></g><line class="ml-x" y1="${T}" y2="${H - B}"/><circle class="ml-d" r="5"/>
+        .map(r =>
+          r === now ? thread(path(r)) : r === best ? thread(path(r), true) : `<path class="ml-p" data-m="${r.k}" d="${path(r)}"/>`,
+        )
+        .join(
+          '',
+        )}<path class="ml-p hold" id="ml-h"/></g>${now && now.v.at(-1) >= 0 ? goldTip([X(now.v.length - 1), full(now.v.at(-1))], now.v.length > 1 ? [X(now.v.length - 2), full(now.v.at(-2))] : null) : ''}<line class="ml-x" y1="${T}" y2="${H - B}"/><circle class="ml-d" r="5"/>
       <text class="nm" id="ml-t"></text></svg>`;
     $('#ml-n').textContent =
       `${mline.avg ? 'P/L so far ÷ trading days so far.' : 'P/L so far, by trading day.'} ${TAP === 'tap' ? 'Hold a line' : 'Point at a line'} to see its month.`;
@@ -3631,7 +3710,7 @@ routes[''] = async function dashboard() {
       ${pts.map((r, i) => `<path class="sc-i${i === last ? ' on' : ''}" d="M${X(i).toFixed(1)} ${foot - 7}v7"/><text class="${i === last ? 'on' : ''}" x="${X(i)}" y="${foot + 17}">${mon(r)}</text>`).join('')}
       <path class="sc-h" d="${line(r => r.H)}"/><path class="sc-u" d="${line(r => r.RT)}"/><path class="sc-r" d="${line(r => r.RT)}"/>
       <g id="sc-n" hidden><path/><circle r="3.6" fill="#fff6dc"/></g>
-      ${pts.length ? `<g class="sc-g" transform="translate(${X(last).toFixed(1)} ${Y(pts[last].RT).toFixed(1)}) rotate(${last ? ((Math.atan2(Y(pts[last].RT) - Y(pts[last - 1].RT), X(last) - X(last - 1)) * 180) / Math.PI).toFixed(1) : 0})"><path d="M3 0L-12-5.200L-8.500 0L-12 5.200Z"/><path d="M3 0L-12-5.200L-8.500 0Z"/><path d="M3 0L-12 5.200L-8.500 0Z"/></g>` : ''}</svg>
+      ${pts.length ? goldTip([X(last), Y(pts[last].RT)], last ? [X(last - 1), Y(pts[last - 1].RT)] : null) : ''}</svg>
       <h1 class="sr">Trading</h1><div class="sc-t"><span>Live equity</span><b class="big">${eur(k.realtime)}</b><small class="${cls(k.plMonth)}">${signed(k.plMonth)} closed this month</small></div>
       <div class="sc-l"><span><i></i>Live equity</span><span><i class="h"></i>Total equity <b>${eur(k.equity)}</b></span></div>`;
     liveDial()?.lay(el.firstChild, { moon });
@@ -3838,14 +3917,17 @@ routes[''] = async function dashboard() {
     $('#eqr').hidden = !eq;
     $('#rpr').hidden = eq;
     if (eq) {
-      $('#rp-lg').innerHTML = lg('accent', 'Equity') + lg('s2', 'Live') + lg('ink-2', 'Capital');
+      $('#rp-lg').innerHTML =
+        lg('accent', 'Live equity') +
+        lg('silver', 'Total equity') +
+        '<span><i style="background:repeating-linear-gradient(90deg,var(--ink-2) 0 3px,transparent 3px 6px)"></i>Capital</span>';
       eqChart = lineChart($('#rp'), {
         x: ex,
         height: 300,
         range: rangeOf(eqRange, d.cycle),
         series: [
-          { name: 'Equity', color: 'var(--accent)', area: true, values: d.series.map(r => r.H) },
-          { name: 'Live', color: 'var(--s2)', values: d.series.map(r => r.RT) },
+          { name: 'Live equity', color: 'var(--accent)', area: true, values: d.series.map(r => r.RT) },
+          { name: 'Total equity', color: 'var(--silver)', values: d.series.map(r => r.H) },
           { name: 'Capital', color: 'var(--ink-2)', values: d.series.map(r => r.L), dash: true },
         ],
       });
@@ -3884,28 +3966,6 @@ routes[''] = async function dashboard() {
     drawHero();
     drawCurve();
   };
-  draw();
-  routes[''].redraw = draw;
-  if (lens === 'results') {
-    monthLines(d.series, d.cycle);
-    api('performance')
-      .then(p => {
-        if (!$('#months')) return;
-        monthsCard(p.months);
-        const of = Y => p.months.filter(r => r.month.startsWith(Y) && r.real != null).sort((a, b) => b.real - a.real),
-          Y = +today().slice(0, 4),
-          now = of(`${Y}`),
-          last = now.length < 2,
-          y = last ? of(`${Y - 1}`) : now,
-          w = y.at(-1);
-        $('#say-res').hidden = y.length < 2;
-        if (y.length > 1)
-          $('#say-res').innerHTML =
-            `Best month${last ? ` of ${Y - 1}` : ''}: ${MONTHS[+y[0].month.slice(5) - 1]}, <b>${signed(y[0].real)}</b>. Worst month: ${MONTHS[+w.month.slice(5) - 1]}, <b>${signed(w.real)}</b>.`;
-      })
-      .catch(() => {});
-    return;
-  }
   const pick = (id, fn) => {
     $(id).onclick = e => {
       const b = e.target.closest('button');
@@ -3928,7 +3988,28 @@ routes[''] = async function dashboard() {
     eqRange = b.textContent;
     if (eqChart) showRange(eqChart, ex, rangeOf(eqRange, d.cycle));
   });
-
+  draw();
+  routes[''].redraw = draw;
+  if (lens === 'results') {
+    monthLines(d.series, d.cycle);
+    api('performance')
+      .then(p => {
+        if (!$('#months')) return;
+        monthsCard(p.months);
+        const of = Y => p.months.filter(r => r.month.startsWith(Y) && r.real != null).sort((a, b) => b.real - a.real),
+          Y = +today().slice(0, 4),
+          now = of(`${Y}`),
+          last = now.length < 2,
+          y = last ? of(`${Y - 1}`) : now,
+          w = y.at(-1);
+        $('#say-res').hidden = y.length < 2;
+        if (y.length > 1)
+          $('#say-res').innerHTML =
+            `Best month${last ? ` of ${Y - 1}` : ''}: ${MONTHS[+y[0].month.slice(5) - 1]}, <b>${signed(y[0].real)}</b>. Worst month: ${MONTHS[+w.month.slice(5) - 1]}, <b>${signed(w.real)}</b>.`;
+      })
+      .catch(() => {});
+    return;
+  }
   // ---- rail: last 6 months, then today, week and month
   const t0 = new Date(d.today + 'T12:00:00'),
     ms = [];
@@ -4117,7 +4198,7 @@ const fitT3 = () =>
     b.classList.remove('fit');
     if (b.scrollWidth > b.clientWidth + 1) b.classList.add('fit');
   });
-function heroBg() {
+function heroBg(full = false) {
   landBg();
   const el = view.querySelector('.hero-bg');
   if (!el) return;
@@ -4125,8 +4206,8 @@ function heroBg() {
     const W = el.clientWidth,
       H = el.clientHeight;
     if (!W) return;
-    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H)}</svg>`;
-    liveDial()?.lay(el);
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H, undefined, full)}</svg>`;
+    liveDial()?.lay(el, { full });
     if (el.parentElement.classList.contains('duo'))
       el.insertAdjacentHTML(
         'beforeend',
@@ -4195,7 +4276,7 @@ function liveDial() {
       w = Math.round(W * D),
       h = Math.round(H * D),
       t = parseInt(getComputedStyle(document.body).getPropertyValue('--top').trim().slice(1), 16),
-      age = moonAge();
+      age = on.full ? 0.5 : moonAge();
     if (cv.width !== w || cv.height !== h) {
       cv.width = w;
       cv.height = h;
@@ -7072,10 +7153,7 @@ function paceChart(el, mo) {
     X = d => +(L + ((d - 0.5) / D) * (W - L)).toFixed(1),
     Y = v => +(y1 - (Math.max(0, v) / mx) * (y1 - 14)).toFixed(1);
   const step = [50, 100, 250, 500, 1000, 2000, 5000, 10000].find(k => mx / k <= 4) || 20000,
-    line = k =>
-      P.filter(p => p[k] != null)
-        .map((p, i) => `${i ? 'L' : 'M'}${X(P.indexOf(p) + 1)} ${Y(p[k])}`)
-        .join('');
+    line = k => supple(P.map((p, i) => [X(i + 1), p[k] == null ? null : Y(p[k])]).filter(p => p[1] != null));
   const fam = {};
   for (const c of mo.cats) fam[c.category] = Object.keys(FAM_GROUPS).find(k => FAM_GROUPS[k].includes(c.group));
   const day = Array.from({ length: D + 1 }, () => ({ Fixed: 0, Everyday: 0, Lifestyle: 0 }));
@@ -7097,7 +7175,7 @@ function paceChart(el, mo) {
   for (let v = 0; v <= mx; v += step)
     s += `<path class="gr" d="M${L} ${Y(v)}H${W}"/><text x="0" y="${Y(v) + 4}">${quiet ? '€' + DOTS : v >= 1000 ? '€' + v / 1000 + 'k' : '€' + v}</text>`;
   if (plan) s += `<path class="pl" d="M${L} ${Y(plan)}H${W}"/><text class="pl" x="${L + 4}" y="${Y(plan) - 6}">Plan ${eur(plan)}</text>`;
-  s += `<path class="ar" d="${spent}V${Y(0)}H${X(1)}Z"/><path class="us" d="${line('avg')}"/><path class="sp" d="${spent}"/><path class="sp tw" d="${spent}"/>${end != null ? `<circle class="end" cx="${X(T)}" cy="${Y(end)}" r="5.5"/>` : ''}<text x="${L}" y="${y1 + 20}">Per day, without fixed costs</text>`;
+  s += `<path class="ar" d="${spent}V${Y(0)}H${X(1)}Z"/>${thread(line('avg'), true)}${thread(spent)}${end != null && mo.isNow ? goldTip([X(T), Y(end)], T > 1 ? [X(T - 1), Y(P[T - 2].spent)] : null) : ''}<text x="${L}" y="${y1 + 20}">Per day, without fixed costs</text>`;
   for (let d = 1; d <= D; d++) {
     const x = X(d),
       a = B(day[d].Everyday),
@@ -7260,7 +7338,7 @@ routes.budget = async function budget() {
         <div class="bd-tools"><h2>${step}</h2><input id="bd-q" type="search" placeholder="Search label, account, amount" aria-label="Search transactions" value="${esc(budgetFilter.q)}"><span id="bd-n" class="muted tiny"></span><button type="button" class="ghost small" id="bd-new">+ Add</button></div>
         <p class="muted tiny bd-sh">${share}</p><div id="bd-list"></div></div></div>`;
   applyLens();
-  heroBg();
+  heroBg(monthDone(mo.month));
   $('#bd-new').onclick = () => {
     logDate = budgetMonthSel === nowM ? today() : budgetMonthSel + '-01';
     openLog('budget');
@@ -8214,7 +8292,9 @@ routes.patrimoine = async function patrimoine() {
         .join('');
       const vis = seen.filter(([x]) => x > -gap && x < plot + gap),
         max = Math.max(1, ...vis.map(([, i]) => Math.abs(deltas[i] || 0))),
-        wide = gap >= 46;
+        wide = gap >= 46,
+        // in thousands when the whole amount would be cut
+        amt = d => (gap < 62 && !quiet && Math.abs(d) >= 999.5 ? `${d < 0 ? '−' : '+'}€${num(Math.abs(d) / 1000, 1)}k` : signed(d));
       strip.classList.toggle('thin', !wide);
       strip.innerHTML = vis
         .map(([x, i]) => {
@@ -8223,7 +8303,7 @@ routes.patrimoine = async function patrimoine() {
             flat = d == null || Math.abs(d) < 1,
             when = day ? fdate(r.date) : fmonth(r.date.slice(0, 7)),
             mo = MON[+r.date.slice(5, 7) - 1];
-          return `<button type="button" data-i="${i}" title="${esc(NW_SERIES[k][0])}, ${when}: ${d == null ? '–' : signed(d)}" style="left:${(x - gap / 2 + 1).toFixed(1)}px;width:${Math.max(2, gap - 2).toFixed(1)}px${flat ? '' : `;background:color-mix(in srgb, ${good(d) ? 'var(--accent)' : 'var(--crit)'} ${Math.round(14 + 46 * Math.sqrt(Math.abs(d) / max))}%, transparent)`}">${wide ? `<b>${d == null ? '–' : flat ? '=' : signed(d)}</b>` : ''}</button>`;
+          return `<button type="button" data-i="${i}" title="${esc(NW_SERIES[k][0])}, ${when}: ${d == null ? '–' : signed(d)}" style="left:${(x - gap / 2 + 1).toFixed(1)}px;width:${Math.max(2, gap - 2).toFixed(1)}px${flat ? '' : `;background:color-mix(in srgb, ${good(d) ? 'var(--accent)' : 'var(--crit)'} ${Math.round(14 + 46 * Math.sqrt(Math.abs(d) / max))}%, transparent)`}">${wide ? `<b>${d == null ? '–' : flat ? '=' : amt(d)}</b>` : ''}</button>`;
         })
         .join('');
     };
@@ -9862,15 +9942,15 @@ routes.performance = async function performance() {
     )
       .map(t => `<button class="${t === goalRange ? 'on' : ''}">${t}</button>`)
       .join('')}</div></div>
-      <div class="mb-head"><div class="legend"><span><i style="background:var(--accent)"></i>Equity</span><span><i style="background:repeating-linear-gradient(90deg,var(--ink) 0 3px,transparent 3px 6px)"></i>Target</span></div></div><div class="pf-curve"></div>`;
+      <div class="mb-head"><div class="legend"><span><i style="background:var(--accent)"></i>Equity</span><span><i style="background:repeating-linear-gradient(90deg,var(--silver) 0 3px,transparent 3px 6px)"></i>Target</span></div></div><div class="pf-curve"></div>`;
     goalChart = lineChart(el.querySelector('.pf-curve'), {
       x: goalRows.map(r => r.date),
       height: 300,
       nav: false,
       title: t => fmonth(t.slice(0, 7)),
       series: [
-        { name: 'Equity', color: 'var(--accent)', dots: true, values: goalRows.map(r => r.H) },
-        { name: 'Target', color: 'var(--ink)', dots: true, dotted: true, values: goalRows.map(r => r.t) },
+        { name: 'Equity', color: 'var(--accent)', values: goalRows.map(r => r.H) },
+        { name: 'Target', color: 'var(--silver)', dots: true, dotted: true, values: goalRows.map(r => r.t) },
       ],
     });
     if (goalRange !== 'Since restart') zoomGoal();
@@ -10093,7 +10173,7 @@ routes.joint = async function joint() {
         ${d.cats.map(c => `<div class="jt-r" title="${esc(cat(c.category))}: ${eur(c.total, 2)}"><span>${esc(cat(c.category))}</span><i><u style="width:${((Math.max(0, c.total) / top) * 100).toFixed(1)}%;background:${JT_COL(c)}"></u></i><b>${eur(c.total)}</b></div>`).join('') || '<div class="empty">No transactions</div>'}</div>
       <div class="card" data-fd="jdep"><div class="card-head"><h2>Deposits</h2><span class="muted tiny">${TAP} a deposit to change it</span></div><div class="scroll-box"><table><thead><tr><th>Date</th><th>Who</th><th class="r">Deposit</th></tr></thead><tbody>${paidIn.map((j, i) => `<tr data-dep="${i}" tabindex="0" title="Change or delete"><td>${fdate(j.date)}</td><td>${j.person === 'me' ? 'Me' : 'Partner'}</td><td class="r">${eur(j.amount, 2)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No deposits this month</td></tr>'}</tbody></table></div></div>
     </div></div>`;
-  heroBg();
+  heroBg(monthDone(d.month));
   view.querySelectorAll('[data-j]').forEach(
     b =>
       (b.onclick = () => {

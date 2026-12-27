@@ -75,6 +75,7 @@
   --card-deep: linear-gradient(200deg, #1b1d23, #101216 60%, #0c0d11);
   --seam: url(stitch.webp) 56 / 14px / 0 round;
   --gold: #d8b766;
+  --silver: #c3cbd8;
   --gold-leaf: linear-gradient(160deg, #f0d791, #c79a3f);
   --accent: #e2c270;
 
@@ -6859,15 +6860,33 @@ button[data-close].sure {
   stroke: #fff6dc;
   stroke-width: 1;
 }
+/* the threads (thread() in app.js): gold for the money, silver for what it is compared with */
+.th.th,
+.th-u.th-u {
+  fill: none;
+  stroke: url(#thread);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.th-u.th-u {
+  stroke: rgba(0, 0, 0, 0.5);
+  stroke-width: 4;
+  transform: translateY(1.5px);
+}
+.th.si {
+  stroke: var(--silver);
+  stroke-width: 1.3;
+}
 /* the tip of the thread, cut like the hand of a watch: its shadow, the side in the light, the side in the shade */
-.sc-g path {
+.g-tip.g-tip path {
   fill: #a87a36;
 }
-.sc-g path:first-child {
+.g-tip.g-tip path:first-child {
   fill: rgba(0, 0, 0, 0.5);
   translate: 0 1.6px;
 }
-.sc-g path:nth-child(2) {
+.g-tip.g-tip path:nth-child(2) {
   fill: #fff0c4;
 }
 .scene circle:not([fill]) {
@@ -7630,16 +7649,6 @@ button[data-close].sure {
 .pace path.ar {
   fill: url(#pace-g);
 }
-.pace .us {
-  stroke: #d3b97c;
-  stroke-width: 1.6;
-  stroke-dasharray: 3 4;
-}
-.pace .sp {
-  stroke: var(--lime);
-  stroke-width: 2.6;
-  stroke-linejoin: round;
-}
 .pace .ev {
   fill: var(--s3);
 }
@@ -7678,10 +7687,11 @@ button[data-close].sure {
   height: 3px;
 }
 .pace-k .sp {
-  background: var(--lime);
+  background: var(--accent);
 }
 .pace-k .us {
-  background: #d3b97c;
+  height: 1.5px;
+  background: var(--silver);
 }
 .pace-k .ev {
   background: var(--s3);
@@ -10762,7 +10772,7 @@ main .seg.tabs a.on {
 }
 .ml-s {
   --m-now: var(--accent);
-  --m-best: var(--lime);
+  --m-best: var(--silver);
   --m-hold: #ffffff;
   display: block;
   touch-action: pan-y;
@@ -10791,22 +10801,11 @@ main .seg.tabs a.on {
   text-anchor: middle;
 }
 .ml-p {
-  stroke: #c8a759;
-  stroke-width: 1.5;
+  stroke: var(--silver);
+  stroke-width: 1.2;
   stroke-linejoin: round;
   stroke-linecap: round;
-  opacity: 0.42;
-}
-.ml-p.now {
-  stroke: var(--m-now);
-  stroke-width: 3;
-  opacity: 1;
-}
-.ml-p.best {
-  stroke: var(--m-best);
-  stroke-width: 2.4;
-  stroke-dasharray: 3 6;
-  opacity: 1;
+  opacity: 0.26;
 }
 .ml-p.hold {
   stroke: var(--m-hold);
@@ -10885,7 +10884,7 @@ main .seg.tabs a.on {
   border-color: var(--accent);
 }
 .ml-i.best small::before {
-  border-top: 3px dotted var(--lime);
+  border-top: 1.5px solid var(--silver);
 }
 .ml-i b {
   font: 500 24px/1.25 var(--display);
@@ -11673,7 +11672,7 @@ body::before {
   transform: translateY(1.5px);
 }
 .scene .sc-h {
-  stroke: #c3cbd8 !important;
+  stroke: var(--silver) !important;
   stroke-width: 1.2 !important;
 }
 .sc-l i {
@@ -11681,20 +11680,7 @@ body::before {
 }
 .sc-l i.h {
   height: 1.5px;
-  background: #c3cbd8 !important;
-}
-.pace .sp {
-  filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.6));
-}
-.pace .tw {
-  stroke: rgba(255, 250, 232, 0.7) !important;
-  stroke-width: 1 !important;
-  stroke-dasharray: 2.5 2;
-}
-.pace .end {
-  fill: url(#stud) !important;
-  stroke: #fbeec2 !important;
-  stroke-width: 1 !important;
+  background: var(--silver) !important;
 }
 .mb-p i.up,
 .mb-p i.down {
