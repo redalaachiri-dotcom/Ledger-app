@@ -6845,14 +6845,6 @@ button[data-close].sure {
   stroke: url(#sc-au);
   stroke-width: 2.6;
 }
-.scene .sc-i {
-  stroke: rgba(244, 238, 222, 0.5);
-  stroke-width: 1.2;
-}
-.scene .sc-i.on {
-  stroke: #e3c077;
-  stroke-width: 2;
-}
 .scene .sc-m {
   stroke: url(#sc-ro);
   stroke-width: 2.6;
@@ -6902,15 +6894,6 @@ button[data-close].sure {
 .scene circle:not([fill]) {
   fill: var(--pos);
 }
-.scene text {
-  fill: rgba(255, 255, 255, 0.82);
-  font: 500 13px var(--font);
-  text-anchor: middle;
-}
-.scene text.on {
-  fill: #fff;
-  font-weight: 700;
-}
 .sc-t {
   position: absolute;
   left: 26px;
@@ -6930,33 +6913,6 @@ button[data-close].sure {
 }
 .sc-t small {
   font-weight: 600;
-}
-.sc-l {
-  position: absolute;
-  left: 26px;
-  right: 26px;
-  bottom: 18px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-  font-size: 13px;
-  pointer-events: none;
-}
-.sc-l i {
-  display: inline-block;
-  width: 16px;
-  height: 3px;
-  border-radius: 2px;
-  background: #e3c077;
-  margin-right: 7px;
-  vertical-align: middle;
-}
-.sc-l i.m {
-  background: #e0703a;
-}
-.sc-l b {
-  font-weight: 600;
-  margin-left: 3px;
 }
 .sr {
   position: absolute !important;
@@ -6987,11 +6943,6 @@ button[data-close].sure {
   }
   .sc-t .big {
     font-size: 44px;
-  }
-  .sc-l {
-    left: 18px;
-    right: 18px;
-    bottom: 44px;
   }
 }
 /* Results: today, week, month */
@@ -8734,6 +8685,12 @@ button[data-close].sure {
   display: flex;
   justify-content: space-between;
 }
+.jt-al {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0;
+}
 .jt-lf {
   margin-top: 16px;
   padding-top: 14px;
@@ -9482,7 +9439,7 @@ main .head h1 {
     overflow: visible;
   }
   .split:has(#hero) #scene {
-    height: 430px;
+    height: 372px;
     margin-top: -72px;
     margin-bottom: -28px;
   }
@@ -9491,10 +9448,10 @@ main .head h1 {
     height: 372px;
   }
   .scene.hero.cv {
-    height: 400px;
+    height: 370px;
   }
   #subnav:not([hidden]) + main .scene.hero.cv {
-    height: 446px;
+    height: 416px;
   }
   .scene.hero + .t3,
   .scene.hero + .pg {
@@ -11694,10 +11651,6 @@ body::before {
   stroke: var(--silver) !important;
   stroke-width: 1.2 !important;
 }
-.sc-l i.h {
-  height: 1.5px;
-  background: var(--silver) !important;
-}
 .mb-p i.up,
 .mb-p i.down {
   border-radius: 2px !important;
@@ -12422,10 +12375,11 @@ html:not(.quiet) .debt-dial:has(.dl) .dd-v b {
     white-space: normal;
   }
 }
-/* small screens: the legend needs the room, a tap on the moon wakes the dial */
-@media (max-width: 374px) {
-  .cv .dl-b.dl-b {
-    display: none;
+@media (max-width: 760px) {
+  /* the words stay clear of the moon */
+  .duo .sc-t > small {
+    max-width: 66vw;
+    text-wrap: balance;
   }
 }
 /* ------------------------------------------------------------------ app iPhone */

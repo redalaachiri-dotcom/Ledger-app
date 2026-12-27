@@ -1660,6 +1660,47 @@ function wealth() {
   };
 }
 
+// What the joint accounts held at the end of each day since CASH_START. Every statement is taken as it is; between two of them the
+// deposits and the expenses do the rest, and before the first one they are undone. After the last one: liveBalances, where deposits wait for the next update.
+function jointDays(end) {
+  const st = all(
+      `SELECT s.date, s.created_at, SUM(i.amount) amount FROM balance_snapshots s JOIN balance_items i ON i.snapshot_id = s.id
+       WHERE i.joint = 1 GROUP BY s.id ORDER BY s.date, s.id`,
+    ),
+    today = localDate();
+  if (!st.length) return [];
+  const spent = all(
+      "SELECT date, account, amount, created_at FROM budget_entries WHERE source <> 'regul' AND date >= ? AND date <= ?",
+      CASH_START,
+      today,
+    ).filter(e => isJoint(e.account)),
+    paid = all('SELECT date, amount FROM joint_deposits WHERE date >= ? AND date <= ?', CASH_START, today),
+    sum = (l, ok) => l.reduce((t, x) => t + (ok(x) ? x.amount : 0), 0),
+    days = [];
+  for (let t = Date.parse(CASH_START); t <= Date.parse(end); t += 864e5) {
+    const date = new Date(t).toISOString().slice(0, 10),
+      s = st.findLast(x => x.date <= date);
+    let v;
+    if (!s)
+      v = st[0].amount + sum(spent, e => e.date > date && e.date <= st[0].date) - sum(paid, d => d.date > date && d.date <= st[0].date);
+    else {
+      const next = st.find(x => x.date > s.date),
+        on = to =>
+          s.amount -
+          sum(spent, e => e.date <= to && (e.date > s.date || (e.date === s.date && e.created_at > s.created_at))) +
+          (next ? sum(paid, d => d.date > s.date && d.date <= to) : 0);
+      v = on(date);
+      if (next) {
+        // a few euros forgotten between two statements: spread over the days. A big gap is money that arrived at once: it stays a step
+        const end = st.findLast(x => x.date === next.date),
+          gap = end.amount - on(end.date);
+        if (Math.abs(gap) < 100) v += (gap * (Date.parse(date) - Date.parse(s.date))) / (Date.parse(end.date) - Date.parse(s.date));
+      }
+    }
+    days.push({ date, v: round(v) });
+  }
+  return days;
+}
 // The joint account seen by both: whole amounts (not one's share) and nothing personal. Months since each one's deposits count.
 function jointMonth(month) {
   const now = budgetMonthOf(localDate()),
@@ -1692,14 +1733,18 @@ function jointMonth(month) {
     other: inOther,
     next: month === now ? round(of(true, x => x > mine.to) + of(false, x => x > theirs.to)) : 0,
   };
+  const left = live?.length ? round(live.reduce((a, i) => a + i.amount, 0)) : null,
+    days = jointDays(end);
+  if (left != null && days.length) days.at(-1).v = left;
   return {
     month,
     months,
+    days,
     cats: list,
     total: round(list.reduce((a, c) => a + c.total, 0)),
     me: paid('me'),
     other: paid('other'),
-    left: live?.length ? round(live.reduce((a, i) => a + i.amount, 0)) : null,
+    left,
     income,
     deposits,
   };

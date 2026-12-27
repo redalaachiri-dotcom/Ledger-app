@@ -3340,13 +3340,13 @@ function goldTip([x, y], from, red = false) {
 const monthDone = m => today() >= m + '-24';
 // the curve of the last months over the dial of a page: its last point is the big figure of the page.
 // Under zero the gold turns to red gold. pts: { m: month, v: gold, w: silver (optional) }; name, read, tips: what a point says; tip: false for a month that is over
-function topCurve(el, { pts, label, legend = '', name, read, tips, moon, tip = true }) {
+function topCurve(el, { pts, label, name, read, tips, moon, tip = true }) {
   const W = Math.round(el.clientWidth),
     H = Math.round(el.clientHeight),
     all = pts.flatMap(r => [r.v, r.w]).filter(v => v != null),
     hi = Math.max(1, ...all),
     lo = Math.min(0, ...all),
-    foot = H - (PHONE.matches || !el.matches('.hero') ? 92 : 70),
+    foot = H - (!PHONE.matches ? 36 : el.matches('.hero') ? 76 : 46), // the lowest point; on a phone the dial's button is under it
     words = el.querySelector('.sc-t'),
     // it starts under the moon and under the words
     top = Math.max((moon ?? H * 0.316) + Math.min(27, H * 0.07) + 18, words.offsetTop + words.offsetHeight + 12),
@@ -3354,16 +3354,17 @@ function topCurve(el, { pts, label, legend = '', name, read, tips, moon, tip = t
     last = pts.length - 1,
     red = pts.some(r => r.v < (lo - hi) * 0.01), // a few euros under zero would not show
     X = i => (last < 1 ? W / 2 : pad + (i / last) * (W - pad * 2)),
-    Y = v => foot - 14 - ((v - lo) / (hi - lo)) * (foot - 14 - top),
+    Y = v => foot - ((v - lo) / (hi - lo)) * (foot - top),
+    // the arrow follows the thread over its own length, not over one day
+    back = Math.max(0, last - Math.max(1, Math.ceil((14 * last) / (W - pad * 2)))),
     line = k =>
       supple(
         pts
           .map((r, i) => [X(i), r[k]])
-          .filter(q => q[1] != null)
+          .filter((q, i) => q[1] != null && !(tip && i > back && i < last)) // under the arrow, the thread runs straight
           .map(([x, v]) => [x, Y(v)]),
-      ),
-    month = r => MON[+r.m.slice(5) - 1];
-  el.querySelectorAll('#sc-v, .sc-l').forEach(e => e.remove());
+      );
+  el.querySelector('#sc-v')?.remove();
   el.querySelector('.hero-bg').insertAdjacentHTML(
     'afterend',
     `<svg id="sc-v" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">
@@ -3371,24 +3372,20 @@ function topCurve(el, { pts, label, legend = '', name, read, tips, moon, tip = t
       <linearGradient id="sc-dk" x2="0" y2="1"><stop stop-color="#060a10" stop-opacity="0"/><stop offset=".3" stop-color="#060a10" stop-opacity=".5"/><stop offset=".75" stop-color="#060a10" stop-opacity=".5"/><stop offset="1" stop-color="#060a10" stop-opacity="0"/></linearGradient>
       <linearGradient id="sc-ro" gradientUnits="userSpaceOnUse" x2="0" y1="${(Y(0) - 3).toFixed(1)}" y2="${(Y(0) + 9).toFixed(1)}"><stop stop-color="#e0703a" stop-opacity="0"/><stop offset="1" stop-color="#e0703a"/></linearGradient></defs>
       <rect x="0" y="${top - 30}" width="${W}" height="${H - top + 30}" fill="url(#sc-dk)"/>
-      ${pts.map((r, i) => `<path class="sc-i${i === last ? ' on' : ''}" d="M${X(i).toFixed(1)} ${foot - 7}v7"/><text class="${i === last ? 'on' : ''}" x="${X(i)}" y="${foot + 17}">${W < 700 ? month(r)[0] : month(r)}</text>`).join('')}
       <path class="sc-h" d="${line('w')}"/><path class="sc-u" d="${line('v')}"/><path class="sc-r" d="${line('v')}"/>${red ? `<path class="sc-m" d="${line('v')}"/>` : ''}
       <g id="sc-n" hidden><path/><circle r="3.6" fill="#fff6dc"/></g>
-      ${last >= 0 && tip ? goldTip([X(last), Y(pts[last].v)], last ? [X(last - 1), Y(pts[last - 1].v)] : null, red && pts[last].v < 0) : ''}</svg>`,
+      ${last >= 0 && tip ? goldTip([X(last), Y(pts[last].v)], last ? [X(back), Y(pts[back].v)] : null, red && pts[last].v < 0) : ''}</svg>`,
   );
-  if (legend) el.insertAdjacentHTML('beforeend', `<div class="sc-l">${legend}${red ? '<span><i class="m"></i>Below €0</span>' : ''}</div>`);
   const svg = $('#sc-v'),
     hand = $('#sc-n'),
-    names = [...svg.querySelectorAll('text')],
     at = e =>
       last < 1 ? 0 : Math.max(0, Math.min(last, Math.round(((e.clientX - svg.getBoundingClientRect().left - pad) / (W - pad * 2)) * last))),
     // a fine hand on the month being read
     point = i => {
       const r = pts[i];
       hand.toggleAttribute('hidden', !r);
-      names.forEach((t, k) => t.classList.toggle('on', k === (r ? i : last)));
       if (!r) return;
-      hand.firstChild.setAttribute('d', `M0 0V${(foot - Y(r.v)).toFixed(1)}`);
+      hand.firstChild.setAttribute('d', `M0 0V${(foot + 12 - Y(r.v)).toFixed(1)}`);
       hand.setAttribute('transform', `translate(${X(i).toFixed(1)} ${Y(r.v).toFixed(1)})`);
     };
   if (PHONE.matches) {
@@ -3793,7 +3790,6 @@ routes[''] = async function dashboard() {
       moon,
       label: `Live equity and total equity, last ${pts.length} months`,
       pts: pts.map(r => ({ m: r.date.slice(0, 7), v: r.RT, w: r.H, r })),
-      legend: `<span><i></i>Live equity</span><span><i class="h"></i>Total equity <b>${eur(k.equity)}</b></span>`,
       name: ({ r }) => (r === pts.at(-1) ? fdate(r.date) : 'End of ' + fmonth(r.date.slice(0, 7))),
       read: ({ r }) => [eur(r.RT), `Total equity ${eur(r.H)}`],
       tips: ({ r }) => [
@@ -4241,7 +4237,7 @@ function heroBg(full = false, curve = null) {
     el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H, undefined, full)}</svg>`;
     if (curve?.pts.length > 1) topCurve(el.parentElement, curve);
     liveDial()?.lay(el, { full });
-    if (el.parentElement.classList.contains('duo'))
+    if (el.parentElement.matches('.duo:not(.cv)'))
       el.insertAdjacentHTML(
         'beforeend',
         `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${rings(Math.round(W * 0.42), Math.round(H * 0.76))}</svg>`,
@@ -4782,7 +4778,6 @@ routes.home = async function home() {
   heroBg(false, {
     pts: moves,
     label: `Change of the net worth, last ${moves.length} months`,
-    legend: `<span><i></i>Change each month</span>`,
     name: r => fmonth(r.m),
     read: r => [signed(r.v), '', cls(r.v)],
     tips: r => [['Net worth', signed(r.v)]],
@@ -7407,7 +7402,6 @@ routes.budget = async function budget() {
     pts: lefts,
     tip: mo.isNow,
     label: `Money left, last ${lefts.length} months`,
-    legend: `<span><i></i>Left each month</span>`,
     name: r => fmonth(r.m),
     read: r => [
       signed(r.v).replace(/^\+/, ''),
@@ -7999,7 +7993,6 @@ routes.patrimoine = async function patrimoine() {
   heroBg(false, {
     pts: worth,
     label: `Net worth, and once the debts are paid, last ${worth.length} months`,
-    legend: `<span><i></i>Net worth</span><span><i class="h"></i>After debts</span>`,
     name: r => (r.m === lastM ? 'Today' : fmonth(r.m)),
     read: r => [eur(r.v), r.w == null ? '' : `${eur(r.w)} once your debts are paid`],
     tips: r => [['Net worth', eur(r.v)], ...(r.w == null ? [] : [['After debts', eur(r.w)]])],
@@ -10246,6 +10239,8 @@ routes.joint = async function joint() {
   const at = d.months.indexOf(d.month),
     top = Math.max(1, ...d.cats.map(c => c.total)),
     both = d.me + d.other;
+  const days = (d.days || []).map(x => ({ m: x.date.slice(0, 7), d: x.date, v: x.v })),
+    cv = days.length > 1;
   const part = v => pct(d.income.total ? v / d.income.total : null),
     paidIn = d.deposits.filter(j => {
       const s = j.person === 'me' ? d.income.mine : d.income.theirs;
@@ -10253,15 +10248,22 @@ routes.joint = async function joint() {
     }); // the deposits of this month only, each one with their own dates
   view.innerHTML = `
     <h1 class="sr">Joint account</h1><div class="jt-g"><div>
-      ${heroHtml('duo', `<span class="stp"><button class="st" data-j="-1" aria-label="Previous month" ${at > 0 ? '' : 'disabled'}>‹</button>${jtMonth(d.month)}<button class="st" data-j="1" aria-label="Next month" ${at < d.months.length - 1 ? '' : 'disabled'}>›</button></span>`, eur(d.total), `spent together${d.cats[0] && d.total > 0 ? `, ${pct(d.cats[0].total / d.total, 0)} on ${esc(cat(d.cats[0].category)).toLowerCase()}` : ''}`)}
+      ${heroHtml(cv ? 'duo cv' : 'duo', `<span class="stp"><button class="st" data-j="-1" aria-label="Previous month" ${at > 0 ? '' : 'disabled'}>‹</button>${jtMonth(d.month)}<button class="st" data-j="1" aria-label="Next month" ${at < d.months.length - 1 ? '' : 'disabled'}>›</button></span>`, eur(d.total), `spent together${d.cats[0] && d.total > 0 ? `, ${pct(d.cats[0].total / d.total, 0)} on ${esc(cat(d.cats[0].category)).toLowerCase()}` : ''}`)}
       <div class="jt-s1"><div class="t3"><div><small>Deposits</small><b>${eur(d.income.total)}</b><button type="button" id="jt-add" class="jt-a" aria-label="Add a deposit">+ Add</button></div><div><small>Paid by me</small><b class="jt-me">${eur(d.income.me)}</b><span>${part(d.income.me)}</span></div><div><small>Paid by Partner</small><b class="jt-ot">${eur(d.income.other)}</b><span>${part(d.income.other)}</span></div></div>
         ${d.income.next ? `<p class="muted tiny jt-pd">${eur(d.income.next)} already for next month</p>` : ''}
-        ${both > 0 || d.left != null ? `<div class="card">${both > 0 ? `<p class="muted tiny" style="margin-top:0">All deposits since the start</p><div class="jt-p"><i style="flex:${Math.max(0, d.me)}"></i><i style="flex:${Math.max(0, d.other)}"></i></div><div class="jt-2 muted tiny"><span>Me ${eur(d.me)} · ${pct(Math.max(0, d.me) / both, 0)}</span><span>Partner ${eur(d.other)} · ${pct(Math.max(0, d.other) / both, 0)}</span></div>` : ''}${d.left == null ? '' : `<div class="jt-2 jt-lf"><span>Left on the account</span><b>${eur(d.left)}</b></div>`}</div>` : ''}</div></div><div>
+        ${both > 0 || d.left != null ? `<div class="card">${both > 0 ? `<p class="muted tiny jt-al">All deposits since the start${cv ? `<svg width="49" height="30" viewBox="-31 -31 96 62" aria-hidden="true">${rings(0, 0)}</svg>` : ''}</p><div class="jt-p"><i style="flex:${Math.max(0, d.me)}"></i><i style="flex:${Math.max(0, d.other)}"></i></div><div class="jt-2 muted tiny"><span>Me ${eur(d.me)} · ${pct(Math.max(0, d.me) / both, 0)}</span><span>Partner ${eur(d.other)} · ${pct(Math.max(0, d.other) / both, 0)}</span></div>` : ''}${d.left == null ? '' : `<div class="jt-2 jt-lf"><span>Left on the account</span><b>${eur(d.left)}</b></div>`}</div>` : ''}</div></div><div>
       <div class="card jt-c"><div class="card-head"><h2>Where the money went</h2><button id="jt-share" class="jt-s">Share</button></div>
         ${d.cats.map(c => `<div class="jt-r" title="${esc(cat(c.category))}: ${eur(c.total, 2)}"><span>${esc(cat(c.category))}</span><i><u style="width:${((Math.max(0, c.total) / top) * 100).toFixed(1)}%;background:${JT_COL(c)}"></u></i><b>${eur(c.total)}</b></div>`).join('') || '<div class="empty">No transactions</div>'}</div>
       <div class="card" data-fd="jdep"><div class="card-head"><h2>Deposits</h2><span class="muted tiny">${TAP} a deposit to change it</span></div><div class="scroll-box"><table><thead><tr><th>Date</th><th>Who</th><th class="r">Deposit</th></tr></thead><tbody>${paidIn.map((j, i) => `<tr data-dep="${i}" tabindex="0" title="Change or delete"><td>${fdate(j.date)}</td><td>${j.person === 'me' ? 'Me' : 'Partner'}</td><td class="r">${eur(j.amount, 2)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No deposits this month</td></tr>'}</tbody></table></div></div>
     </div></div>`;
-  heroBg(monthDone(d.month));
+  heroBg(monthDone(d.month), {
+    pts: days,
+    tip: d.left != null,
+    label: 'Left on the joint accounts, day by day since November',
+    name: r => fdate(r.d),
+    read: r => [eur(r.v), 'left on the account', r.v < 0 ? 'neg' : ''],
+    tips: r => [['Left on the account', eur(r.v)]],
+  });
   view.querySelectorAll('[data-j]').forEach(
     b =>
       (b.onclick = () => {
