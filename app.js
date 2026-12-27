@@ -6367,8 +6367,31 @@ function clothChart(el, all) {
     if (TAP !== 'tap') dot.hidden = true;
   };
 }
-// Live P/L of every trading day since the restart, one line a month. Green for a gain, red for a loss, each with its own median: a day is as strong as its rank
-// among the days of its colour, the median in the middle. One huge day would wash out a scale from the lowest to the highest
+// from the coldest loss to the warmest gain, as in thermal binoculars: the core of a zone glows, the calm stays dark
+const HEAT = [
+  [-1, 255, 205, 160],
+  [-0.78, 240, 84, 72],
+  [-0.48, 168, 30, 58],
+  [-0.2, 66, 18, 34],
+  [0, 17, 19, 25],
+  [0.2, 12, 52, 42],
+  [0.48, 22, 120, 82],
+  [0.78, 70, 214, 140],
+  [1, 222, 255, 214],
+];
+const heatOf = t => {
+  const v = Math.max(-1, Math.min(1, t)),
+    k = Math.max(
+      1,
+      HEAT.findIndex(h => h[0] >= v),
+    ),
+    [a, ...x] = HEAT[k - 1],
+    [b, ...y] = HEAT[k],
+    f = (v - a) / (b - a);
+  return x.map((c, i) => c + (y[i] - c) * f);
+};
+// Live P/L since the restart, one surface a year: a line a month, from its first to its last trading day. Green where the trend gains, red where it loses,
+// each with its own median: a place is as strong as its rank among those of its colour, the median in the middle. One huge day would wash out a scale from the lowest to the highest
 function dayHeat(box, own, cycle) {
   const months = [];
   for (let m = cycle.slice(0, 7); m <= today().slice(0, 7); m = addMonths(m, 1)) months.push(m);
@@ -6389,26 +6412,80 @@ function dayHeat(box, own, cycle) {
     mid = l => (l[(l.length - 1) >> 1] + l[l.length >> 1]) / 2,
     rank = (l, v) => (l.length < 2 ? 0.5 : (l.indexOf(v) + l.lastIndexOf(v)) / 2 / (l.length - 1)); // from 0, the smallest, to 1, the biggest
   if (!vals.length) return box.closest('.card').remove();
-  const cell = d => {
-    if (!by.has(d)) return '<i class="x"></i>';
-    const v = by.get(d);
-    if (v == null) return `<i data-d="${d}"></i>`;
-    const t = v < 0 ? rank(down, -v) : rank(up, v);
-    return `<i class="${v < 0 ? 'lo' : 'hi'}" data-d="${d}" style="--t:${Math.round(14 + 86 * t)}%"></i>`;
-  };
+  // the trend, in euros: each day takes something of the days around it, in the order of time, across the ends of the months.
+  // Smoothing the ranks instead would let ten small gains hide a heavy loss
+  const SX = 1.5, // days
+    SY = 0.5, // months
+    trend = days.map((_, i) => {
+      let s = 0,
+        w = 0;
+      for (let k = Math.max(0, i - 6); k <= Math.min(days.length - 1, i + 6); k++) {
+        const g = Math.exp(-((k - i) ** 2) / (2 * SX * SX));
+        s += g * (by.get(days[k]) || 0);
+        w += g;
+      }
+      return s / w;
+    }),
+    tUp = size(trend.filter(v => v > 0)),
+    tDown = size(trend.filter(v => v < 0).map(v => -v)),
+    soft = new Map(days.map((d, i) => [d, trend[i] < 0 ? -rank(tDown, -trend[i]) : trend[i] ? rank(tUp, trend[i]) : 0]));
   const years = [...new Set(months.map(m => m.slice(0, 4)))],
     seg = $('#dh-y');
-  let year = years.at(-1);
+  let year = years.at(-1),
+    lines = []; // the trading days of each month shown
+  const paint = () => {
+    const cv = box.querySelector('canvas'),
+      W = Math.round(cv.clientWidth / 1.5),
+      H = Math.round(cv.clientHeight / 1.5),
+      rows = lines.length;
+    if (!W || !H) return;
+    cv.width = W;
+    cv.height = H;
+    // a line as wide as the surface; dark where there is no day yet
+    const wide = lines.map(l =>
+      Array.from({ length: W }, (_, x) => {
+        const p = Math.max(0, Math.min(l.length - 1, ((x + 0.5) / W) * l.length - 0.5)),
+          n = Math.floor(p),
+          f = p - n,
+          s = l[n],
+          t = l[Math.min(n + 1, l.length - 1)],
+          a = soft.has(s) ? 1 - f : 0,
+          b = soft.has(t) ? f : 0;
+        return a * (soft.get(s) || 0) + b * (soft.get(t) || 0);
+      }),
+    );
+    const g = cv.getContext('2d'),
+      img = g.createImageData(W, H);
+    for (let y = 0; y < H; y++) {
+      const q = ((y + 0.5) / H) * rows - 0.5,
+        near = [];
+      for (let m = Math.max(0, Math.floor(q) - 1); m <= Math.min(rows - 1, Math.floor(q) + 2); m++)
+        near.push([wide[m], Math.exp(-((m - q) ** 2) / (2 * SY * SY))]);
+      const all = near.reduce((s, n) => s + n[1], 0);
+      for (let x = 0; x < W; x++) {
+        let v = 0;
+        for (const [l, k] of near) v += l[x] * k;
+        const c = heatOf(v / all),
+          o = (y * W + x) * 4;
+        img.data[o] = c[0];
+        img.data[o + 1] = c[1];
+        img.data[o + 2] = c[2];
+        img.data[o + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  };
   const show = () => {
     seg.innerHTML = years
       .map(y => `<button type="button" class="${y === year ? 'on' : ''}" aria-pressed="${y === year}">${y}</button>`)
       .join('');
-    box.innerHTML = months
-      .filter(m => m.startsWith(year))
-      .map(m => `<div><small>${MON[+m.slice(5) - 1]}</small>${tradingDays(m).map(cell).join('')}</div>`)
-      .join('');
+    const own = months.filter(m => m.startsWith(year));
+    lines = own.map(tradingDays);
+    box.innerHTML = `<div class="dh-m">${own.map(m => `<small>${MON[+m.slice(5) - 1]}</small>`).join('')}</div><div class="dh-s"><canvas></canvas><i hidden></i></div>`;
+    paint();
   };
   show();
+  onWidth(box, paint);
   seg.onclick = e => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -6419,17 +6496,23 @@ function dayHeat(box, own, cycle) {
   box.setAttribute('aria-label', `Live P/L of ${vals.length} days since ${fdate(cycle)}: ${up.length} gains, ${down.length} losses`);
   const out = $('#dh-r'),
     rest = () => {
-      box.querySelector('.on')?.classList.remove('on');
+      box.querySelector('i').hidden = true;
       out.innerHTML = `Median ${[up.length && `<b class="pos">${signed(mid(up))}</b>`, down.length && `<b class="neg">${signed(-mid(down))}</b>`].filter(Boolean).join(' ')}`;
     };
   rest();
   box.onpointerdown = box.onpointermove = e => {
-    const c = document.elementFromPoint(e.clientX, e.clientY)?.closest('.dh [data-d]');
-    if (!c) return;
-    rest();
-    c.classList.add('on');
-    const v = by.get(c.dataset.d);
-    out.innerHTML = `${fdate(c.dataset.d)} <b class="${v ? cls(v) : ''}">${v == null ? '€0' : signed(v, 2)}</b>`;
+    const b = box.querySelector('canvas').getBoundingClientRect(),
+      m = Math.floor(((e.clientY - b.top) / b.height) * lines.length),
+      l = lines[m],
+      n = l && Math.floor(((e.clientX - b.left) / b.width) * l.length),
+      d = l?.[n];
+    if (!by.has(d)) return;
+    const v = by.get(d),
+      dot = box.querySelector('i');
+    dot.hidden = false;
+    dot.style.left = `${((n + 0.5) / l.length) * 100}%`;
+    dot.style.top = `${((m + 0.5) / lines.length) * 100}%`;
+    out.innerHTML = `${fdate(d)} <b class="${v ? cls(v) : ''}">${v == null ? '€0' : signed(v, 2)}</b>`;
     readOff = rest;
   };
   box.onpointerleave = e => {
