@@ -5337,12 +5337,6 @@ routes.journalDaily = async function journalDaily() {
     '<div class="split"><div class="main">' +
     journalHead() +
     `
-    ${(() => {
-      const m = today().slice(0, 7),
-        l = days.filter(d => d.key.startsWith(m) && d.trades > 0),
-        w = l.filter(d => d.pl > 0).length;
-      return say(l.length ? `<b>${w} of ${l.length}</b> days closed with a gain in ${MONTHS[+m.slice(5) - 1]}.` : '', 'id="say-j"');
-    })()}
     <section id="cal"></section>
     <section class="j-dots" id="j-dots"></section>
     <div class="grid g2">
@@ -6553,10 +6547,8 @@ async function journalPeriod(period) {
   }
   const cloth = period === 'month' ? realMonths(ov) : [];
   clothBack = Math.max(0, Math.min(clothBack, cloth.length - 4));
-  const goodN = recent.filter(r => r.pl > 0).length;
   view.innerHTML =
     journalHead() +
-    say(recent.length ? `<b>${goodN} of the last ${recent.length}</b> ${P.unit}s closed with a gain.` : '') +
     `${cloth.length ? `<div class="card cl-card"><div class="cl-h"><h2>Trades, month by month</h2>${cloth.length > 4 ? '<div><button class="icon" data-cl="1" aria-label="Earlier months">‹</button><button class="icon" data-cl="-1" aria-label="Later months">›</button></div>' : ''}</div><div id="cloth" class="cl-b"></div></div>` : ''}
     <div class="strip">
       <div title="${period === 'year' ? 'Years since the restart' : `Last ${recent.length} ${P.unit}s traded`}"><div class="label">Average</div><div class="value">${signed(avg)}</div><div class="foot">${pct(winShare, 0)} positive${period === 'year' ? '' : `, last ${recent.length} ${P.unit}s`}</div></div>
@@ -7293,8 +7285,7 @@ async function budgetYearPage() {
   const T = fl.targets,
     ms = fl.months,
     inc = ms.reduce((t, m) => t + m.income, 0),
-    last = ms.at(-1)?.month,
-    lived = ms.filter(m => m.income || m.expenses); // a month just started, still empty, is neither good nor bad
+    last = ms.at(-1)?.month;
   const span = ms.length
     ? `${MONTHS[+ms[0].month.slice(5) - 1]}${ms.length > 1 ? ` to ${MONTHS[+last.slice(5) - 1]}` : ''} ${year}${year === +fl.now.slice(0, 4) ? ', to date' : ''}`
     : '';
@@ -7307,7 +7298,7 @@ async function budgetYearPage() {
     gap = v => (PHONE.matches ? signed(v).replace('€', '') : signed(v)); // seven columns on a phone
   view.innerHTML = `
     <h1 class="sr">Budget, year</h1>
-    ${say(lived.length ? `Income kept pace in <b>${lived.filter(m => m.income >= m.expenses).length} of ${lived.length}</b> month${lived.length > 1 ? 's' : ''}.` : '')}${budgetSpheres(fl)}
+    ${budgetSpheres(fl)}
     ${
       !ms.length
         ? '<div class="card bx-macro"><div class="empty">No transactions</div></div>'
@@ -7540,11 +7531,6 @@ routes.budget = async function budget() {
       return `<button class="st" ${m ? `data-m="${m}"` : 'disabled'} aria-label="${l}">${t}</button>`;
     };
   const step = `<span class="stp">${stepM(-1, '‹', 'Previous month')}${title}${stepM(1, '›', 'Next month')}</span>`;
-  const drive = mo.cats
-      .filter(c => c.group !== 'Adjustment')
-      .map(c => [cat(c.category), c.total - ((mo.isNow ? c.avgToDate : c.avg) ?? c.total)])
-      .sort((a, b) => (gapP > 0 ? b[1] - a[1] : a[1] - b[1]))[0],
-    big = mo.entries.filter(e => e.kind === 'expense' && e.source !== 'regul').sort((a, b) => b.amount - a.amount)[0];
   const dayN = mo.isNow ? mo.day : 31,
     was = flM.months[at - 1],
     ml = m => MON[+m.slice(5) - 1],
@@ -7555,15 +7541,9 @@ routes.budget = async function budget() {
     .sort((x, y) => x.month.localeCompare(y.month))
     .slice(-12)
     .map(m => ({ m: m.month, v: m.left }));
-  const why =
-    gapP == null
-      ? ''
-      : Math.abs(gapP) < 1
-        ? 'Spending is as usual.'
-        : `<b>${eur(Math.abs(gapP))}</b> ${gapP > 0 ? 'more' : 'less'} than usual${drive && Math.abs(drive[1]) > 1 && drive[1] > 0 === gapP > 0 ? `, first because of ${esc(drive[0]).toLowerCase()} (${signed(drive[1])})` : ''}.`;
   const hero = !f
     ? `<div class="card" data-s="month">${step}${emptyCard('card', `No transactions in ${title}`, 'expense', 'Add an expense')}</div>`
-    : `<div data-s="month">${heroHtml(lefts.length > 1 ? 'cv' : '', step, signed(f.left).replace(/^\+/, ''), f.cash != null ? `${f.left >= 0 ? 'left today' : 'missing today'}${f.amexDue ? ', after the Amex bill' : ''}` : f.left >= 0 ? 'left at the end' : 'missing at the end', f.left < 0 ? 'neg' : '')}${say(f.income || f.expenses ? why : '')}
+    : `<div data-s="month">${heroHtml(lefts.length > 1 ? 'cv' : '', step, signed(f.left).replace(/^\+/, ''), f.cash != null ? `${f.left >= 0 ? 'left today' : 'missing today'}${f.amexDue ? ', after the Amex bill' : ''}` : f.left >= 0 ? 'left at the end' : 'missing at the end', f.left < 0 ? 'neg' : '')}
     <div class="t3"><div${was ? cmp({ t: 'Money in', n: [ml(f.month), f.income], w: [ml(was.month), was.income] }) : ''} title="Work, meal vouchers and trading profit"><small>In</small><b>${eur(f.income)}</b></div><div${was?.daily ? cmp({ t: 'Money out', n: [ml(f.month), upTo(f)], w: [ml(was.month) + (mo.isNow ? ` to day ${mo.day}` : ''), upTo(was)], bad: true }) : ''} title="${f.amex > 0.5 ? `Amex purchases included: ${eur(f.amex)}` : 'No Amex purchase'}"><small>Out</small><b>${eur(f.expenses)}</b></div><div title="Against the average of the previous months, 3 at most"><small>Vs usual</small><b class="${gapP > 1 ? 'lime' : ''}">${gapP == null ? '–' : signed(gapP)}</b></div></div>
     <div class="card bx-hero">${ioBars(f)}<p class="muted tiny">${f.cash != null ? `Cash ${eur(f.cash, 2)}${f.amexDue ? ` − Amex due ${eur(f.amexDue, 2)}` : ''}` : 'All money in − all money out, with last month’s balance'}</p></div></div>`;
   const share = mo.joint.full
@@ -7574,7 +7554,7 @@ routes.budget = async function budget() {
     ${hero}
     ${meta.toSort ? `<details class="card bd-sort" data-s="month transactions" id="bd-sort" ${budgetOpen.sort ? 'open' : ''}><summary><b>To sort</b> <span class="muted">${meta.toSort} payment${meta.toSort > 1 ? 's' : ''} without a label: check the category once</span></summary><div id="bd-sortl"></div></details>` : ''}
     <div class="pg" data-s="month">${famCard}${paceCard}<div class="full">${budgetNav(fl, budgetMonthSel)}</div></div>
-    <div data-s="transactions">${say(big ? `Largest: ${esc(cat(big.category)).toLowerCase()}, <b>${eur(big.amount)}</b> on ${sdate(big.date)}.` : '')}<div class="card flush">
+    <div data-s="transactions"><div class="card flush">
         <div class="bd-tools"><h2>${step}</h2><input id="bd-q" type="search" placeholder="Search label, account, amount" aria-label="Search transactions" value="${esc(budgetFilter.q)}"><span id="bd-n" class="muted tiny"></span><button type="button" class="ghost small" id="bd-new">+ Add</button></div>
         <p class="muted tiny bd-sh">${share}</p><div id="bd-list"></div></div></div>`;
   applyLens();
@@ -8055,9 +8035,7 @@ routes.patrimoine = async function patrimoine() {
     });
   const owed = items.filter(i => i.remaining > 0).sort((a, b) => b.remaining - a.remaining),
     due = items.filter(i => i.remaining < 0);
-  const gone = (P?.items || []).filter(i => i.remaining > 0 && !seen.has(i)).reduce((a, i) => a + i.remaining, 0); // paid off since
-  const repaid = gone + owed.reduce((a, i) => a + Math.max(0, (i.before ?? i.remaining) - i.remaining), 0),
-    owe = owed.reduce((a, i) => a + i.remaining, 0) + (w.amex?.bills || []).reduce((a, b) => a + b.amount, 0);
+  const owe = owed.reduce((a, i) => a + i.remaining, 0) + (w.amex?.bills || []).reduce((a, b) => a + b.amount, 0);
   // Amex bills not paid yet count as a debt until their payment day; they are not part of the debt statements
   const amexRow = () => {
     const l = (w.amex?.bills || []).filter(b => b.amount > 0.004);
@@ -8090,14 +8068,6 @@ routes.patrimoine = async function patrimoine() {
 
   view.innerHTML = `
     <h1 class="sr">Wealth</h1><div data-s="overview">${heroHtml(worth.length > 1 ? 'cv' : '', 'Net worth', eur(now.total), `<span class="nw-af">${eur(own - now.debt)} once your debts are paid</span>`)}
-    ${(() => {
-      const top = hist.reduce((a, h) => (h.total > a.total ? h : a));
-      return say(
-        top.month === month
-          ? 'Your finest hour so far.'
-          : `Your best: <b>${eur(top.total)}</b> in ${fmonth(top.month)}. ${eur(top.total - now.total)} to win back.`,
-      );
-    })()}
     <div class="t3 nw-t3">${['trading', 'savings', 'cash'].map(k => `<button type="button" data-t="${k}"${prev?.[k] == null ? '' : cmp({ t: NW_SERIES[k][0], n: [MON[+month.slice(5) - 1], mine[k]], w: [MON[+prev.month.slice(5) - 1], from[k]] })} aria-expanded="${k === nwTile}"><small>${NW_SERIES[k][0]}</small><b>${eur(now[k])}</b></button>`).join('')}</div></div>
     <div class="nw-ks" data-s="overview">
       ${kpi('trading', 'Trading', `Live equity, after ${eur(w.unrealised)} of open losses`, mini('trading'), `<button class="ghost small" onclick="openLog('deposit')">↓ Deposit</button><button class="ghost small" onclick="openLog('capital_withdrawal')">↑ Withdraw</button>`)}
@@ -8125,24 +8095,9 @@ routes.patrimoine = async function patrimoine() {
         .join(
           '',
         )}</div><div class="nw-cbar" id="nw-cbar" hidden><i></i></div>${w.amex.bills.length ? `<div class="nw-ax"><span class="nw-axl">Amex</span><div>${w.amex.bills.map(b => `<div><span class="muted tiny">${today() <= b.closes ? `${b.n} purchase${b.n === 1 ? '' : 's'} so far, closes on ${sdate(b.closes)}` : `closed on ${sdate(b.closes)}`}. The bill is in Debts.</span></div>`).join('')}</div><label class="muted tiny">Paid from <select id="ax-acc"><option value="">Choose…</option>${cards.map(i => `<option value="${esc(i.account)}" ${i.account === w.amex.account ? 'selected' : ''}>${esc(i.account)}</option>`).join('')}</select></label></div>` : ''}<div id="bal-form"></div></div>
-    ${(() => {
-      const f =
-        loans.length &&
-        payoff(loans, D.date, payExtra)
-          .filter(l => l.end)
-          .sort((a, b) => a.end.localeCompare(b.end))[0];
-      return say(
-        f ? `The first debt ends in <b>${fmonth(f.end)}</b>.${repaid > 0.5 ? ` ${eur(repaid)} repaid since ${sdate(P.date)}.` : ''}` : '',
-        'data-s="debts"',
-      );
-    })()}
     <div class="card" data-s="debts"><div class="card-head"><h2>Debts</h2><span class="muted tiny">${D ? fdate(D.date) : 'Nothing entered'}</span><button class="ghost small" id="debt-edit">Update debts</button></div>
       <div class="nw-dg">${loans.length ? `<div class="nw-cl"><div class="debt-dial" id="debt-dial" title="Amex and money owed to you are left out"></div><div class="gl-x"><label for="cl-in">Pay extra</label><input type="range" id="cl-in" min="0" max="500" step="10" value="${Math.min(500, payExtra)}"><b id="cl-v"></b></div></div>` : ''}<div class="nw-ds"><div><div class="eyebrow">You owe ${eur(owe)}</div><div class="nw-dl">${owed.map(debtRow).join('') + amexRow() || '<div class="empty">No debt</div>'}</div></div>
         <div>${due.length ? `<div class="eyebrow">Owed to you</div>${due.map(debtRow).join('')}` : ''}<div class="nw-net"><span>Net debt</span><b>${eur(now.debt)}</b></div></div></div></div><div id="debt-form"></div></div>
-    ${(() => {
-      const n = badges.filter(b => !b.on).sort((a, b) => b.p - a.p)[0];
-      return say(n ? `Next hallmark: <b>${n.name}</b>, ${n.sub.toLowerCase()}.` : 'Every hallmark is yours.', 'data-s="goals"');
-    })()}
     <div class="card" data-s="goals"><div class="card-head"><h2>Hallmarks</h2></div><div class="ms-g">${carved(badges.filter(b => b.on).length, badges.length)}<div class="bg-l">${[
       ...badges,
     ]
@@ -9313,15 +9268,6 @@ routes.markets = async function markets() {
   view.innerHTML =
     `<div class="head"><h1>Markets</h1>${tabsHtml}<div class="row"><button class="ghost" id="rq">Refresh prices</button></div></div>` +
     `
-    ${(() => {
-      const m = pos.instruments.filter(i => i.dayChange != null).sort((a, b) => Math.abs(b.dayChange) - Math.abs(a.dayChange))[0];
-      if (!m) return '';
-      const up = m.dayChange > 0,
-        h = m.positions.length;
-      return say(
-        `${esc(m.name)} ${up ? 'rose' : 'fell'} <b>${pct(Math.abs(m.dayChange), 2)}</b>${h ? `, ${up === (m.side !== 'sell') ? 'good' : 'bad'} for your ${m.side === 'sell' ? 'short' : 'long'} positions` : ''}.`,
-      );
-    })()}
     <div class="mk-2"><div class="card mk-l" id="syms"></div>
     <div class="card" id="mk-card" ${open ? '' : 'hidden'}><div class="card-head mk-h"><h2>${esc(inst?.name || marketSym)}</h2></div>
       <div class="mk-line">
@@ -10257,11 +10203,9 @@ routes.outlook = async function outlook() {
     analysisHead('Strategy verdicts and upcoming economic events') +
     say(
       (x =>
-        !x
-          ? ''
-          : x.date < old
-            ? `The ${esc(x.instrument)} strategy was last read on <b>${fdate(x.date)}</b>: do not rely on it.`
-            : `${esc(x.instrument)}: <b>${VERD[x.verdict] || esc(x.verdict)}</b> today.`)(pos.strategy[0]),
+        !x ? '' : x.date < old ? `The ${esc(x.instrument)} strategy was last read on <b>${fdate(x.date)}</b>: do not rely on it.` : '')(
+        pos.strategy[0],
+      ),
     ) +
     `
     ${

@@ -12511,8 +12511,11 @@ html:not(.quiet) .debt-dial:has(.dl) .dd-v b {
   }
 }
 @media (max-width: 760px) {
-  main[data-p='trading performance results'] > .split {
-    margin-top: 34px;
+  /* no sentence between the tabs and the first card: the same small gap on every page */
+  main[data-p^='trading performance'] > .pg,
+  main[data-p='trading journal monthly'] > .cl-card,
+  main[data-p='budget year'] > h1 + * {
+    margin-top: 0 !important;
   }
 }
 /* ------------------------------------------------------------------ app iPhone */
