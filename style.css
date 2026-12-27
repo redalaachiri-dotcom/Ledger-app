@@ -71,22 +71,21 @@
   --surface: #16191f;
   --surface-2: #292722;
   --hide: url(leather.webp) 0 0 / 192px 192px;
-  --card: var(--hide), linear-gradient(200deg, #20232b, #121419 60%, #0e1014);
-  --card-deep: var(--hide), linear-gradient(200deg, #1b1d23, #101216 60%, #0c0d11);
+  --card: linear-gradient(200deg, #20232b, #121419 60%, #0e1014);
+  --card-deep: linear-gradient(200deg, #1b1d23, #101216 60%, #0c0d11);
   --seam: url(stitch.webp) 56 / 14px / 0 round;
   --gold: #d8b766;
   --gold-leaf: linear-gradient(160deg, #f0d791, #c79a3f);
   --accent: #e2c270;
 
-  /* Ink, and how it is engraved in the leather */
+  /* Ink */
   --ink: #f8f1e1;
   --ink-2: #b9bbbf;
-  --cut: 0 -0.7px 0 rgba(0, 0, 0, 0.95), 0 -1.4px 1px rgba(0, 0, 0, 0.6), 0 0.7px 0 rgba(255, 240, 205, 0.2);
 
   /* Hairlines */
-  --lx: rgba(216, 183, 102, 0.3);
-  --border: rgba(216, 183, 102, 0.18);
-  --grid: rgba(216, 183, 102, 0.07);
+  --lx: rgba(248, 241, 225, 0.12);
+  --border: rgba(248, 241, 225, 0.1);
+  --grid: rgba(248, 241, 225, 0.05);
   --axis: #755e27;
   --dot: #55492f;
 
@@ -8651,8 +8650,8 @@ button[data-close].sure {
 /* Net worth › Joint account */
 
 .jt-s {
-  background: var(--accent) !important;
-  color: #171513 !important;
+  background: rgba(248, 241, 225, 0.12) !important;
+  color: var(--ink) !important;
   border: 0 !important;
   border-radius: 6px !important;
   padding: 8px 18px !important;
@@ -10364,7 +10363,7 @@ body[data-p='wealth'] {
   color: var(--sec);
 }
 [data-fd]::before {
-  color: var(--sec) !important;
+  color: var(--ink-2) !important;
 }
 main .seg.tabs a.on {
   --accent: var(--sec);
@@ -11248,8 +11247,12 @@ h2 {
 h2,
 .brand,
 #brand-t {
-  color: #e6cb8a !important;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
+  color: var(--ink) !important;
+}
+/* gold is kept for one figure on each page; a gain or a loss keeps its own colour */
+:is(.scene, .land) .big:not(.pos, .neg, .jt-me, .jt-ot),
+.dd-v b {
+  color: #ecd08a !important;
 }
 .t3,
 .split > .main > section#hero:not(.scene),
@@ -11277,16 +11280,16 @@ body[data-p^='wealth'] {
   box-shadow: 0 2px 0 var(--gold) !important;
 }
 .seg button.on {
-  background: rgba(216, 183, 102, 0.18) !important;
-  color: #f3dfae !important;
+  background: rgba(248, 241, 225, 0.12) !important;
+  color: var(--ink) !important;
 }
 .jt-a {
   font-family: var(--font) !important;
 }
 @media (max-width: 760px) {
   #sidenav {
-    background: var(--hide), linear-gradient(#181a20, #0e1014) !important;
-    box-shadow: 0 -1px 0 rgba(216, 183, 102, 0.45);
+    background: linear-gradient(#181a20, #0e1014) !important;
+    box-shadow: 0 -1px 0 var(--lx);
   }
   #sidenav > :nth-child(3) {
     color: #14110a !important;
@@ -11313,7 +11316,7 @@ body[data-p^='wealth'] {
 }
 #hero,
 .split > .main > section#hero:not(.scene) {
-  background: var(--hide), linear-gradient(200deg, #20232b, #121419 60%, #0e1014) !important;
+  background: var(--card) !important;
   clip-path: none !important;
 }
 #hero::before,
@@ -11334,46 +11337,15 @@ main .seg.tabs a:not(.on) {
   color: #fff;
 }
 .tag.on {
-  background: var(--gold-leaf) !important;
-  color: #17130a !important;
+  background: rgba(248, 241, 225, 0.14) !important;
+  color: var(--ink) !important;
 }
 .tag.long {
   background: #6ea6ea !important;
+  color: #10151d !important;
 }
-/* embroidery: every title and figure is stitched with thread of its own colour; small texts get the relief only, to stay easy to read */
-:is(
-  .big,
-  h1,
-  h2,
-  #brand-t,
-  .t3 b,
-  .hd-l b,
-  .nw-v,
-  .value,
-  .dd-v b,
-  .tv-t b,
-  .f1 b,
-  .orb i b,
-  .g2 b,
-  .jt-lf b,
-  .bx-fam summary > b,
-  .bd-cat b,
-  .nw-dv,
-  .pls b,
-  #pls b,
-  .sc-t .big,
-  .eqb-sum,
-  .eqb-rows b,
-  .ms-s > b,
-  .mb-head > div > b,
-  .mk strong,
-  .bd-line b,
-  .jt-r b,
-  .won-t b,
-  .bg b,
-  .cal-day b,
-  .sh-h b
-):not(.tag, .chg) {
+/* embroidery: the great figure of the page, and nothing else */
+:is(.big, .dd-v b):not(.tag) {
   background-image: linear-gradient(
     180deg,
     color-mix(in srgb, currentColor 80%, #1a1206) 14%,
@@ -11400,15 +11372,12 @@ h2,
 }
 .seg.tabs a.on,
 main .seg.tabs a.on,
-body .seg.tabs a.on {
-  background: var(--gold-leaf) !important;
-  color: #17130a !important;
-  border: 0 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 250, 230, 0.6) !important;
-}
+body .seg.tabs a.on,
 html body .head .seg.tabs a:not(.back).on {
-  background: var(--gold-leaf) !important;
-  color: #17130a !important;
+  background: rgba(248, 241, 225, 0.14) !important;
+  color: var(--ink) !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 @media (min-width: 761px) {
   main .head .seg.tabs a:not(.back) {
@@ -11433,7 +11402,7 @@ html body .head .seg.tabs a:not(.back).on {
 .adds,
 .fd,
 .drawer {
-  background: var(--hide), linear-gradient(200deg, #20232b, #121419 60%, #0e1014) !important;
+  background: var(--card) !important;
 }
 .ed-go {
   background: #0f1115 !important;
@@ -11457,22 +11426,7 @@ html body .head .seg.tabs a:not(.back).on {
 .jd-head b {
   font-weight: 450 !important;
 }
-/* haute couture: quilted black silk behind the leather, gemstones, watch dials, a monogram */
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -2;
-  pointer-events: none;
-  background:
-    radial-gradient(circle at 50% 50%, rgba(226, 194, 112, 0.34) 0 0.8px, transparent 1.4px) 0 0 / 38px 62px,
-    radial-gradient(circle at 50% 50%, rgba(226, 194, 112, 0.34) 0 0.8px, transparent 1.4px) 19px 31px / 38px 62px,
-    linear-gradient(121.5deg, transparent 49%, rgba(0, 0, 0, 0.55) 49.6% 50.2%, rgba(255, 244, 220, 0.05) 50.8%, transparent 53%) 0 0 / 38px
-      62px,
-    linear-gradient(58.5deg, transparent 49%, rgba(0, 0, 0, 0.55) 49.6% 50.2%, rgba(255, 244, 220, 0.05) 50.8%, transparent 53%) 0 0 / 38px
-      62px,
-    #0d0d0e;
-}
+/* the page: plain black, so that the leather is seen */
 html {
   background: #0d0d0e;
 }
@@ -11484,11 +11438,8 @@ body {
 .split > .rail > section,
 .t3,
 .hd-l {
-  border-color: rgba(226, 194, 112, 0.42) !important;
-  box-shadow:
-    0 14px 34px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 240, 205, 0.16),
-    inset 0 0 26px rgba(0, 0, 0, 0.4) !important;
+  border-color: var(--lx) !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35) !important;
 }
 /* the dials */
 .rk-g svg {
@@ -11699,19 +11650,7 @@ body::before {
 #case .ml {
   transform: translateX(-0.7px);
 }
-/* the charts: sewn curves, pearls, cut stones in gold settings, figures in the same serif */
-main svg text,
-.nw-band *,
-.mb-c span,
-.mb-p b,
-.wc-ax,
-.wc-ax * {
-  font-family: var(--display) !important;
-}
-.rk-g b,
-.hs-g b {
-  font-family: var(--display);
-}
+/* the charts: sewn curves, pearls, cut stones in gold settings */
 .scene .sc-s {
   stroke: rgba(255, 250, 232, 0.7) !important;
   stroke-width: 1 !important;
@@ -11781,12 +11720,9 @@ main svg text,
 .lwc-nav {
   border-color: rgba(226, 194, 112, 0.4) !important;
 }
-.cal-day {
-  font-family: var(--display);
-}
 .hexs span {
-  background: linear-gradient(160deg, #3a3426, #1b1812) !important;
-  color: #f0dca6 !important;
+  background: rgba(248, 241, 225, 0.08) !important;
+  color: var(--ink) !important;
 }
 .card.flush .table-wrap :is(th, td):first-child {
   padding-left: 8px !important;
@@ -11814,20 +11750,33 @@ main svg text,
 .legend span i[style*='f3eee1'] {
   background: #ecd08a !important;
 }
-/* saddle stitching: a real slanted thread, drawn once and repeated around every piece of leather */
-.card:not(.scene, .tv, .card .card),
-.split > .main > section:not(#scene, .scene),
-.split > .rail > section,
-[data-p='trading journal daily'] .grid.g2 > section,
-.t3,
-.hd-l,
-.strip:not(.card .strip) {
-  outline: 0 !important;
+/* saddle stitching: a real slanted thread, on the one piece of leather that signs the page (signature() in app.js) */
+#view .sig.sig.sig {
   border: 1px solid transparent !important;
   border-image: var(--seam) !important;
 }
-.adds-g button {
-  outline: 0;
+#view .sig.sig.sig:not(.t3, .strip) {
+  background: var(--hide), var(--card) !important;
+}
+/* this card paints over its own border: the thread is laid on top */
+#hero.sig {
+  position: relative;
+}
+#view #hero.sig::after {
+  content: '' !important;
+  display: block !important;
+  position: absolute !important;
+  inset: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  opacity: 1 !important;
+  filter: none !important;
+  transform: none !important;
+  animation: none !important;
+  mask: none !important;
+  -webkit-mask: none !important;
+  z-index: 3;
+  pointer-events: none;
   border: 1px solid transparent !important;
   border-image: var(--seam) !important;
 }
@@ -11852,33 +11801,6 @@ main svg text,
 }
 #sidenav a.on {
   position: relative;
-}
-/* the light goes once over the gold when a page opens */
-@keyframes gleam {
-  from {
-    background-position:
-      130% 0,
-      0 0;
-  }
-  to {
-    background-position:
-      -60% 0,
-      0 0;
-  }
-}
-#brand-t {
-  background-image:
-    linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.95) 50%, transparent 58%),
-    repeating-linear-gradient(114deg, currentColor 0 1px, color-mix(in srgb, currentColor 66%, #1a1206) 1.8px) !important;
-  background-size:
-    260% 100%,
-    auto !important;
-  animation: gleam 2.2s 0.9s ease-in-out both;
-}
-@media (prefers-reduced-motion: reduce) {
-  #brand-t {
-    animation: none;
-  }
 }
 :is(.scene, .land) .ph {
   fill: #070b14;
@@ -11908,27 +11830,6 @@ main svg text,
 .hs-g.neg.hs-g.neg line.f {
   stroke: #ecd08a !important;
 }
-#hero {
-  position: relative;
-}
-#hero::after {
-  content: '' !important;
-  display: block !important;
-  position: absolute !important;
-  inset: 0 !important;
-  width: auto !important;
-  height: auto !important;
-  opacity: 1 !important;
-  filter: none !important;
-  transform: none !important;
-  animation: none !important;
-  mask: none !important;
-  -webkit-mask: none !important;
-  z-index: 3;
-  pointer-events: none;
-  border: 1px solid transparent !important;
-  border-image: var(--seam) !important;
-}
 @media (min-width: 1001px) {
   main[data-p='wealth goals'] > .say[data-s='goals'] {
     grid-area: 1 / 1 / 2 / -1;
@@ -11946,11 +11847,6 @@ main svg text,
   }
 }
 /* finish: the pieces that had no stitching yet, the same metal on every main button, readable words on gold and emerald */
-.grp-grid > .inst,
-.lv-box {
-  border: 1px solid transparent !important;
-  border-image: var(--seam) !important;
-}
 .lv-box {
   background: var(--card) !important;
 }
@@ -12010,10 +11906,8 @@ main svg text,
    17. The house: woven and engraved letters, the label, the letter of the month
    ────────────────────────────────────────────────────────────────────────── */
 .big,
-.ret-t .big,
-.nw-v,
-.dd-v b,
-#hero .big {
+#view :is(.scene, .land, #hero) .big,
+.dd-v b {
   font-family: Grand, Georgia, serif !important;
 }
 .toast {
@@ -12053,44 +11947,23 @@ main svg text,
     clip-path: inset(0);
   }
 }
+#status {
+  color: var(--ink-2) !important;
+}
 .lbl {
   display: grid;
   justify-items: center;
-  gap: 3px;
-  width: 190px;
-  margin: 44px auto 10px;
-  padding: 15px 12px 13px;
-  background:
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.028) 0 1px, transparent 1px 3px), linear-gradient(180deg, #17171a, #0f0f11);
-  border-block: 1px solid rgba(226, 194, 112, 0.35);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
-  position: relative;
-  color: #cdb87f;
+  gap: 4px;
+  margin: 64px auto 14px;
   text-align: center;
 }
-.lbl::before,
-.lbl::after {
-  content: '';
-  position: absolute;
-  top: 5px;
-  bottom: 5px;
-  border-left: 2px dashed #d9b25a;
-}
-.lbl::before {
-  left: 6px;
-}
-.lbl::after {
-  right: 6px;
-}
 .lbl b {
-  font: 500 19px var(--display);
-  color: #e8cb85;
-  letter-spacing: 0.02em;
+  font: 500 18px var(--display);
+  color: var(--ink-2);
 }
 .lbl small {
   font-size: 12px;
-  letter-spacing: 0.04em;
-  color: #c9bfa6;
+  color: #8f8c85;
 }
 .lt-c {
   width: 100%;
@@ -12183,18 +12056,35 @@ main svg text,
   margin: 26px 0 0 auto;
 }
 @media (max-width: 760px) {
-  main > .card,
-  main > .frame {
-    margin-top: 26px !important;
+  /* the same air under every piece */
+  main > :is(.card, .frame) {
+    margin-top: 34px !important;
+  }
+  #view .split {
+    row-gap: 34px !important;
+  }
+  #view :is(.card, .t3):not(.card .card, .pg > *, .split *) {
+    margin-bottom: 34px !important;
+  }
+  /* closed drawers stay together, like the drawers of one piece of furniture */
+  #view#view [data-fd]:not(.open, .pg > *):has(+ [data-fd]:not(.open), + .off + [data-fd]:not(.open)),
+  #view#view .nw-main:has(+ [data-fd]:not(.open)) > .nw-al:not(.open) {
+    margin-bottom: 12px !important;
+  }
+  #view#view [data-fd]:not(.open) + [data-fd]:not(.open, .pg > *) {
+    margin-top: 0 !important;
+  }
+  #view .pg > [data-fd]:not(.open) + [data-fd]:not(.open) {
+    margin-top: -22px !important;
   }
   .pg > .card {
     margin-top: 0 !important;
   }
   main > .pg {
-    margin-top: 26px !important;
+    margin-top: 34px !important;
   }
   .pg {
-    gap: 26px !important;
+    gap: 34px !important;
   }
   .say {
     padding-block: 8px;
@@ -12207,84 +12097,9 @@ main svg text,
     animation: none !important;
   }
 }
-/* engraved: every letter is pressed into the leather, dark upper edge in the shade, lower edge catching the light */
-body,
-button,
-select,
-.tag,
-em.chg,
-.toast,
-.lbl {
-  text-shadow: var(--cut);
-}
-:is(
-  .big,
-  h1,
-  h2,
-  #brand-t,
-  .t3 b,
-  .hd-l b,
-  .nw-v,
-  .value,
-  .dd-v b,
-  .tv-t b,
-  .f1 b,
-  .orb i b,
-  .g2 b,
-  .jt-lf b,
-  .bx-fam summary > b,
-  .bd-cat b,
-  .nw-dv,
-  .pls b,
-  #pls b,
-  .sc-t .big,
-  .eqb-sum,
-  .eqb-rows b,
-  .ms-s > b,
-  .mb-head > div > b,
-  .mk strong,
-  .bd-line b,
-  .jt-r b,
-  .won-t b,
-  .bg b,
-  .cal-day b,
-  .sh-h b
-):not(.tag, .chg) {
-  filter: drop-shadow(0 -1px 0 rgba(0, 0, 0, 0.92)) drop-shadow(0 1px 0 rgba(255, 240, 205, 0.34));
-}
-.big:not(.tag) {
+/* engraved: only the great figure of the page is pressed into its dial; everything else is plain and sharp */
+:is(.big, .dd-v b):not(.tag) {
   filter: drop-shadow(0 -1.6px 0.4px rgba(0, 0, 0, 0.92)) drop-shadow(0 1.3px 0 rgba(255, 240, 205, 0.4)) !important;
-}
-/* on gold and on paper the light comes from the same side, the groove is dark on light */
-.tag.on,
-.seg.tabs a.on,
-main .seg.tabs a.on,
-body .seg.tabs a.on,
-.ed form > button:not(.ghost, [type='button']),
-.ed-go button:not(.ghost, [type='button']),
-.bd-edit > button:not(.ghost, [type='button']),
-.tag.long {
-  text-shadow:
-    0 1px 0 rgba(255, 248, 222, 0.75),
-    0 -0.5px 0 rgba(60, 40, 5, 0.5) !important;
-}
-.letter,
-.letter :not(x-soft) {
-  text-shadow:
-    0 1px 0 #fffaf0,
-    0 -0.5px 0 rgba(60, 40, 10, 0.45);
-}
-.letter h2,
-.letter h2 {
-  filter: none;
-  -webkit-text-fill-color: #2a2118;
-  background: none !important;
-}
-main svg text {
-  paint-order: stroke;
-  stroke: rgba(0, 0, 0, 0.6);
-  stroke-width: 1.6px;
-  stroke-linejoin: round;
 }
 @media (max-width: 380px) {
   main .card .seg.sm {
@@ -12295,41 +12110,7 @@ main svg text {
   }
 }
 /* discreet mode: a woven figure would be painted again, sharp, over its own blur: no thread and no engraving on what is hidden */
-html.quiet
-  body
-  :is(
-    .big,
-    h1,
-    h2,
-    #brand-t,
-    .t3 b,
-    .hd-l b,
-    .nw-v,
-    .value,
-    .dd-v b,
-    .tv-t b,
-    .f1 b,
-    .orb i b,
-    .g2 b,
-    .jt-lf b,
-    .bx-fam summary > b,
-    .bd-cat b,
-    .nw-dv,
-    .pls b,
-    #pls b,
-    .sc-t .big,
-    .eqb-sum,
-    .eqb-rows b,
-    .ms-s > b,
-    .mb-head > div > b,
-    .mk strong,
-    .bd-line b,
-    .jt-r b,
-    .won-t b,
-    .bg b,
-    .cal-day b,
-    .sh-h b
-  ):has(x-soft) {
+html.quiet body :is(.big, .dd-v b):has(x-soft) {
   background-image: none !important;
   -webkit-background-clip: border-box !important;
   background-clip: border-box !important;
@@ -12410,10 +12191,10 @@ html.quiet body x-soft {
   fill: #f0d791;
 }
 .fzc.champagne {
-  --d: #5d4a25;
+  --d: #3b3220;
 }
 .fzc.gold {
-  --d: #a07a30;
+  --d: #6d552a;
 }
 .fzc.steel {
   --d: #343a44;
@@ -12559,7 +12340,7 @@ html.quiet body x-soft {
 @media (max-width: 760px) {
   .split:has(#cal) > .main > section:is(#cal, #j-dots) {
     padding: 16px 13px !important;
-    background: var(--hide), linear-gradient(200deg, #20232b, #121419 60%, #0e1014) !important;
+    background: var(--card) !important;
   }
   #cal > :first-child {
     flex-wrap: nowrap !important;

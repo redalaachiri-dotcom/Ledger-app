@@ -10038,6 +10038,13 @@ view.addEventListener('click', () => requestAnimationFrame(tableEdges)); // a ca
 addEventListener('hashchange', () => {
   if (zoomed) unzoom();
 });
+// one piece of stitched leather signs each page: the coloured strip of figures, or else the first card
+function signature() {
+  const seen = e => e.offsetParent && !e.closest('.scene, .land') && !e.matches('.scene, .land, .tv, .nw-k'),
+    first = [...view.querySelectorAll('.t3, .strip')].find(seen) || [...view.querySelectorAll('.card, .split > * > section')].find(seen);
+  for (const e of view.querySelectorAll('.sig')) if (e !== first) e.classList.remove('sig');
+  first?.classList.add('sig');
+}
 {
   let pend = 0;
   new MutationObserver(() => {
@@ -10047,6 +10054,7 @@ addEventListener('hashchange', () => {
         addZooms();
         fitT3();
         tableEdges();
+        signature();
       });
   }).observe(view, { childList: true, subtree: true });
 }
