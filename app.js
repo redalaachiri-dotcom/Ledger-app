@@ -3339,8 +3339,8 @@ function goldTip([x, y], from, red = false) {
 // a month of the budget that is over: its moon is full
 const monthDone = m => today() >= m + '-24';
 // the curve of the last months over the dial of a page: its last point is the big figure of the page.
-// Under zero the gold turns to red gold. pts: { m: month, v: gold, w: silver (optional) }; name, read, tips: what a point says; tip: false for a month that is over
-function topCurve(el, { pts, label, name, read, tips, moon, tip = true }) {
+// Under zero the gold turns to red gold. pts: { m: month, v: gold, w: silver (optional) }; name, read, tips: what a point says; tip: false for a month that is over; mark: a point shown at rest
+function topCurve(el, { pts, label, name, read, tips, moon, tip = true, mark = -1 }) {
   const W = Math.round(el.clientWidth),
     H = Math.round(el.clientHeight),
     all = pts.flatMap(r => [r.v, r.w]).filter(v => v != null),
@@ -3355,13 +3355,11 @@ function topCurve(el, { pts, label, name, read, tips, moon, tip = true }) {
     red = pts.some(r => r.v < (lo - hi) * 0.01), // a few euros under zero would not show
     X = i => (last < 1 ? W / 2 : pad + (i / last) * (W - pad * 2)),
     Y = v => foot - ((v - lo) / (hi - lo)) * (foot - top),
-    // the arrow follows the thread over its own length, not over one day
-    back = Math.max(0, last - Math.max(1, Math.ceil((14 * last) / (W - pad * 2)))),
     line = k =>
       supple(
         pts
           .map((r, i) => [X(i), r[k]])
-          .filter((q, i) => q[1] != null && !(tip && i > back && i < last)) // under the arrow, the thread runs straight
+          .filter(q => q[1] != null)
           .map(([x, v]) => [x, Y(v)]),
       );
   el.querySelector('#sc-v')?.remove();
@@ -3374,20 +3372,21 @@ function topCurve(el, { pts, label, name, read, tips, moon, tip = true }) {
       <rect x="0" y="${top - 30}" width="${W}" height="${H - top + 30}" fill="url(#sc-dk)"/>
       <path class="sc-h" d="${line('w')}"/><path class="sc-u" d="${line('v')}"/><path class="sc-r" d="${line('v')}"/>${red ? `<path class="sc-m" d="${line('v')}"/>` : ''}
       <g id="sc-n" hidden><path/><circle r="3.6" fill="#fff6dc"/></g>
-      ${last >= 0 && tip ? goldTip([X(last), Y(pts[last].v)], last ? [X(back), Y(pts[back].v)] : null, red && pts[last].v < 0) : ''}</svg>`,
+      ${last >= 0 && tip ? goldTip([X(last), Y(pts[last].v)], last ? [X(last - 1), Y(pts[last - 1].v)] : null, red && pts[last].v < 0) : ''}</svg>`,
   );
   const svg = $('#sc-v'),
     hand = $('#sc-n'),
     at = e =>
       last < 1 ? 0 : Math.max(0, Math.min(last, Math.round(((e.clientX - svg.getBoundingClientRect().left - pad) / (W - pad * 2)) * last))),
     // a fine hand on the month being read
-    point = i => {
+    point = (i = mark) => {
       const r = pts[i];
       hand.toggleAttribute('hidden', !r);
       if (!r) return;
       hand.firstChild.setAttribute('d', `M0 0V${(foot + 12 - Y(r.v)).toFixed(1)}`);
       hand.setAttribute('transform', `translate(${X(i).toFixed(1)} ${Y(r.v).toFixed(1)})`);
     };
+  point();
   if (PHONE.matches) {
     // the words of the page step aside while a finger reads (moved, not copied: their buttons stay alive)
     const was = [...words.childNodes];
@@ -10239,8 +10238,8 @@ routes.joint = async function joint() {
   const at = d.months.indexOf(d.month),
     top = Math.max(1, ...d.cats.map(c => c.total)),
     both = d.me + d.other;
-  const days = (d.days || []).map(x => ({ m: x.date.slice(0, 7), d: x.date, v: x.v })),
-    cv = days.length > 1;
+  const ends = (d.ends || []).map(x => ({ m: x.month, v: x.v })),
+    cv = ends.length > 1;
   const part = v => pct(d.income.total ? v / d.income.total : null),
     paidIn = d.deposits.filter(j => {
       const s = j.person === 'me' ? d.income.mine : d.income.theirs;
@@ -10257,11 +10256,11 @@ routes.joint = async function joint() {
       <div class="card" data-fd="jdep"><div class="card-head"><h2>Deposits</h2><span class="muted tiny">${TAP} a deposit to change it</span></div><div class="scroll-box"><table><thead><tr><th>Date</th><th>Who</th><th class="r">Deposit</th></tr></thead><tbody>${paidIn.map((j, i) => `<tr data-dep="${i}" tabindex="0" title="Change or delete"><td>${fdate(j.date)}</td><td>${j.person === 'me' ? 'Me' : 'Partner'}</td><td class="r">${eur(j.amount, 2)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No deposits this month</td></tr>'}</tbody></table></div></div>
     </div></div>`;
   heroBg(monthDone(d.month), {
-    pts: days,
-    tip: d.left != null,
-    label: 'Left on the joint accounts, day by day since November',
-    name: r => fdate(r.d),
-    read: r => [eur(r.v), 'left on the account', r.v < 0 ? 'neg' : ''],
+    pts: ends,
+    mark: at < ends.length - 1 ? at : -1, // the whole thread on every month, with a point on the one of the page
+    label: 'Left on the joint accounts, month by month since November',
+    name: r => jtMonth(r.m),
+    read: r => [eur(r.v), r.m === budgetNow() ? 'left today' : 'left at the end', r.v < 0 ? 'neg' : ''],
     tips: r => [['Left on the account', eur(r.v)]],
   });
   view.querySelectorAll('[data-j]').forEach(

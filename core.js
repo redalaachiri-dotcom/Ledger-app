@@ -1660,9 +1660,9 @@ function wealth() {
   };
 }
 
-// What the joint accounts held at the end of each day since CASH_START. Every statement is taken as it is; between two of them the
+// What the joint accounts held at the end of each of these days (since CASH_START). Every statement is taken as it is; between two of them the
 // deposits and the expenses do the rest, and before the first one they are undone. After the last one: liveBalances, where deposits wait for the next update.
-function jointDays(end) {
+function jointLeft(dates) {
   const st = all(
       `SELECT s.date, s.created_at, SUM(i.amount) amount FROM balance_snapshots s JOIN balance_items i ON i.snapshot_id = s.id
        WHERE i.joint = 1 GROUP BY s.id ORDER BY s.date, s.id`,
@@ -1676,10 +1676,9 @@ function jointDays(end) {
     ).filter(e => isJoint(e.account)),
     paid = all('SELECT date, amount FROM joint_deposits WHERE date >= ? AND date <= ?', CASH_START, today),
     sum = (l, ok) => l.reduce((t, x) => t + (ok(x) ? x.amount : 0), 0),
-    days = [];
-  for (let t = Date.parse(CASH_START); t <= Date.parse(end); t += 864e5) {
-    const date = new Date(t).toISOString().slice(0, 10),
-      s = st.findLast(x => x.date <= date);
+    left = [];
+  for (const date of dates) {
+    const s = st.findLast(x => x.date <= date);
     let v;
     if (!s)
       v = st[0].amount + sum(spent, e => e.date > date && e.date <= st[0].date) - sum(paid, d => d.date > date && d.date <= st[0].date);
@@ -1697,9 +1696,9 @@ function jointDays(end) {
         if (Math.abs(gap) < 100) v += (gap * (Date.parse(date) - Date.parse(s.date))) / (Date.parse(end.date) - Date.parse(s.date));
       }
     }
-    days.push({ date, v: round(v) });
+    left.push(round(v));
   }
-  return days;
+  return left;
 }
 // The joint account seen by both: whole amounts (not one's share) and nothing personal. Months since each one's deposits count.
 function jointMonth(month) {
@@ -1734,12 +1733,12 @@ function jointMonth(month) {
     next: month === now ? round(of(true, x => x > mine.to) + of(false, x => x > theirs.to)) : 0,
   };
   const left = live?.length ? round(live.reduce((a, i) => a + i.amount, 0)) : null,
-    days = jointDays(end);
-  if (left != null && days.length) days.at(-1).v = left;
+    ends = jointLeft(months.map(m => (m === now ? localDate() : budgetEnd(m)))).map((v, i) => ({ month: months[i], v })); // one point a month
+  if (left != null && ends.length) ends.at(-1).v = left;
   return {
     month,
     months,
-    days,
+    ends,
     cats: list,
     total: round(list.reduce((a, c) => a + c.total, 0)),
     me: paid('me'),
