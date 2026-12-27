@@ -4365,6 +4365,22 @@ function liveDial() {
   }).observe(cv);
   // the iPhone gives the tilt only after a tap and a yes
   const ask = matchMedia('(pointer: coarse)').matches && window.DeviceOrientationEvent?.requestPermission?.bind(DeviceOrientationEvent);
+  let no = false; // a refusal hides the button until the app is opened again, never for good
+  const wake = async () => {
+    const said = await ask().catch(() => '');
+    no = said === 'denied';
+    if (said === 'granted') listen();
+    if (no) toast('Motion is off. Close Ledger, open it again, then tap Wake the dial.');
+    if (said) view.querySelector('.dl-b')?.remove();
+  };
+  // a tap on the moon asks too, on every page with a dial
+  if (ask)
+    view.addEventListener('click', e => {
+      if (felt || STILL.matches || !cv.isConnected || on.plate || e.target.closest('button, a')) return;
+      const b = cv.getBoundingClientRect(),
+        my = b.top + (on.moon ?? b.height * on.my);
+      if (Math.hypot(e.clientX - b.left - b.width * 0.85, e.clientY - my) < 44) wake();
+    });
   return (dialView = {
     lay(el, how) {
       const part = el.closest('[data-s]')?.dataset.s;
@@ -4388,21 +4404,13 @@ function liveDial() {
           ]
         : [0, 0, 0, 0];
       paint();
-      if (current !== 'home' || !ask || felt || STILL.matches || localStorage.getItem('ledger-tilt') === 'no') return;
+      view.querySelector('.dl-b')?.remove();
+      if (!ask || felt || no || STILL.matches || !el.parentElement.matches('.hero')) return;
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'dl-b';
       b.textContent = 'Wake the dial';
-      b.onclick = async () => {
-        const said = await ask().catch(() => '');
-        if (said === 'granted') listen();
-        else if (said === 'denied') {
-          localStorage.setItem('ledger-tilt', 'no');
-          toast('The dial stays still');
-        }
-        b.remove();
-      };
-      el.parentElement.querySelector('.dl-b')?.remove();
+      b.onclick = wake;
       el.after(b);
     },
   });
