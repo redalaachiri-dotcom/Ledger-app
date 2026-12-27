@@ -3332,12 +3332,109 @@ function guilloche(W, H, cx, cy, r0, r1, petals = 24, step = 5.2) {
 // the thread of gold is the money, the thread of silver what it is compared with; the tip says "here today" and points where the last stretch really goes
 const thread = (d, silver) => (silver ? `<path class="th si" d="${d}"/>` : `<path class="th-u" d="${d}"/><path class="th" d="${d}"/>`);
 const TIP = 'M3 0L-12-5.200L-8.500 0L-12 5.200Z';
-function goldTip([x, y], from) {
+function goldTip([x, y], from, red = false) {
   const a = from ? (Math.atan2(y - from[1], x - from[0]) * 180) / Math.PI : 0;
-  return `<g class="g-tip" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${a.toFixed(1)})"><path d="${TIP}"/><path d="M3 0L-12-5.200L-8.500 0Z"/><path d="M3 0L-12 5.200L-8.500 0Z"/></g>`;
+  return `<g class="g-tip${red ? ' red' : ''}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${a.toFixed(1)})"><path d="${TIP}"/><path d="M3 0L-12-5.200L-8.500 0Z"/><path d="M3 0L-12 5.200L-8.500 0Z"/></g>`;
 }
 // a month of the budget that is over: its moon is full
 const monthDone = m => today() >= m + '-24';
+// the curve of the last months over the dial of a page: its last point is the big figure of the page.
+// Under zero the gold turns to red gold. pts: { m: month, v: gold, w: silver (optional) }; name, read, tips: what a point says; tip: false for a month that is over
+function topCurve(el, { pts, label, legend = '', name, read, tips, moon, tip = true }) {
+  const W = Math.round(el.clientWidth),
+    H = Math.round(el.clientHeight),
+    all = pts.flatMap(r => [r.v, r.w]).filter(v => v != null),
+    hi = Math.max(1, ...all),
+    lo = Math.min(0, ...all),
+    foot = H - (PHONE.matches || !el.matches('.hero') ? 92 : 70),
+    words = el.querySelector('.sc-t'),
+    // it starts under the moon and under the words
+    top = Math.max((moon ?? H * 0.316) + Math.min(27, H * 0.07) + 18, words.offsetTop + words.offsetHeight + 12),
+    pad = W < 700 ? 22 : 34,
+    last = pts.length - 1,
+    red = pts.some(r => r.v < (lo - hi) * 0.01), // a few euros under zero would not show
+    X = i => (last < 1 ? W / 2 : pad + (i / last) * (W - pad * 2)),
+    Y = v => foot - 14 - ((v - lo) / (hi - lo)) * (foot - 14 - top),
+    line = k =>
+      supple(
+        pts
+          .map((r, i) => [X(i), r[k]])
+          .filter(q => q[1] != null)
+          .map(([x, v]) => [x, Y(v)]),
+      ),
+    month = r => MON[+r.m.slice(5) - 1];
+  el.querySelectorAll('#sc-v, .sc-l').forEach(e => e.remove());
+  el.querySelector('.hero-bg').insertAdjacentHTML(
+    'afterend',
+    `<svg id="sc-v" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">
+      <defs><linearGradient id="sc-au" gradientUnits="userSpaceOnUse" x1="${-W * 0.3}" x2="${W * 0.3}" gradientTransform="translate(${W * 0.49})"><stop stop-color="#b98d44"/><stop offset=".34" stop-color="#e3c077"/><stop offset=".5" stop-color="#fffaea"/><stop offset=".66" stop-color="#e3c077"/><stop offset="1" stop-color="#b98d44"/></linearGradient>
+      <linearGradient id="sc-dk" x2="0" y2="1"><stop stop-color="#060a10" stop-opacity="0"/><stop offset=".3" stop-color="#060a10" stop-opacity=".5"/><stop offset=".75" stop-color="#060a10" stop-opacity=".5"/><stop offset="1" stop-color="#060a10" stop-opacity="0"/></linearGradient>
+      <linearGradient id="sc-ro" gradientUnits="userSpaceOnUse" x2="0" y1="${(Y(0) - 3).toFixed(1)}" y2="${(Y(0) + 9).toFixed(1)}"><stop stop-color="#e0703a" stop-opacity="0"/><stop offset="1" stop-color="#e0703a"/></linearGradient></defs>
+      <rect x="0" y="${top - 30}" width="${W}" height="${H - top + 30}" fill="url(#sc-dk)"/>
+      ${pts.map((r, i) => `<path class="sc-i${i === last ? ' on' : ''}" d="M${X(i).toFixed(1)} ${foot - 7}v7"/><text class="${i === last ? 'on' : ''}" x="${X(i)}" y="${foot + 17}">${W < 700 ? month(r)[0] : month(r)}</text>`).join('')}
+      <path class="sc-h" d="${line('w')}"/><path class="sc-u" d="${line('v')}"/><path class="sc-r" d="${line('v')}"/>${red ? `<path class="sc-m" d="${line('v')}"/>` : ''}
+      <g id="sc-n" hidden><path/><circle r="3.6" fill="#fff6dc"/></g>
+      ${last >= 0 && tip ? goldTip([X(last), Y(pts[last].v)], last ? [X(last - 1), Y(pts[last - 1].v)] : null, red && pts[last].v < 0) : ''}</svg>`,
+  );
+  if (legend) el.insertAdjacentHTML('beforeend', `<div class="sc-l">${legend}${red ? '<span><i class="m"></i>Below €0</span>' : ''}</div>`);
+  const svg = $('#sc-v'),
+    hand = $('#sc-n'),
+    names = [...svg.querySelectorAll('text')],
+    at = e =>
+      last < 1 ? 0 : Math.max(0, Math.min(last, Math.round(((e.clientX - svg.getBoundingClientRect().left - pad) / (W - pad * 2)) * last))),
+    // a fine hand on the month being read
+    point = i => {
+      const r = pts[i];
+      hand.toggleAttribute('hidden', !r);
+      names.forEach((t, k) => t.classList.toggle('on', k === (r ? i : last)));
+      if (!r) return;
+      hand.firstChild.setAttribute('d', `M0 0V${(foot - Y(r.v)).toFixed(1)}`);
+      hand.setAttribute('transform', `translate(${X(i).toFixed(1)} ${Y(r.v).toFixed(1)})`);
+    };
+  if (PHONE.matches) {
+    // the words of the page step aside while a finger reads (moved, not copied: their buttons stay alive)
+    const was = [...words.childNodes];
+    let timer = 0;
+    svg.style.touchAction = 'pan-y';
+    const off = () => {
+      words.replaceChildren(...was);
+      point();
+    };
+    svg.onpointerdown = svg.onpointermove = e => {
+      clearTimeout(timer);
+      const r = pts[at(e)];
+      if (!r) return;
+      readOff = off;
+      point(at(e));
+      const [big, small, tone = ''] = read(r),
+        t = document.createElement('div');
+      t.innerHTML = `<span>${name(r)}</span><b class="big ${tone}">${big}</b><small>${small}</small>`;
+      words.replaceChildren(...t.childNodes);
+    };
+    svg.onpointercancel = off;
+    svg.onpointerup = () => {
+      clearTimeout(timer);
+      timer = setTimeout(off, 2500);
+    };
+  } else {
+    svg.onpointermove = svg.onclick = e => {
+      const r = pts[at(e)];
+      if (!r) return;
+      point(at(e));
+      showTip(
+        e,
+        `<div class="t">${name(r)}</div>` +
+          tips(r)
+            .map(([n, v]) => tipLine('', n, v))
+            .join(''),
+      );
+    };
+    svg.onpointerleave = () => {
+      point();
+      hideTip();
+    };
+  }
+}
 // age of the moon, from 0 (new) to 1: 29.53 days, new on 6 January 2000
 const moonAge = () => ((((Date.now() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5 / 29.530588) % 1) + 1) % 1;
 // a supple line through every point, that never goes above or below the real figures between two of them (monotone cubic)
@@ -3689,88 +3786,23 @@ routes[''] = async function dashboard() {
       H = Math.round(el.clientHeight);
     if (!W || !H || sceneSize === W + 'x' + H) return;
     sceneSize = W + 'x' + H;
-    const hi = Math.max(1, ...pts.map(r => Math.max(r.H, r.RT))),
-      lo = Math.min(0, ...pts.map(r => r.RT)),
-      foot = H - 92,
-      moon = PHONE.matches ? H * 0.316 : 72,
-      top = Math.max(172, moon + Math.min(27, H * 0.07) + 18), // the curve starts under the moon
-      pad = W < 700 ? 22 : 34;
-    const X = i => (pts.length < 2 ? W / 2 : pad + (i / (pts.length - 1)) * (W - pad * 2)),
-      Y = v => foot - 8 - ((v - lo) / (hi - lo)) * (foot - 8 - top),
-      line = f => supple(pts.map((r, i) => [X(i), Y(f(r))])),
-      last = pts.length - 1;
-    const mon = r => {
-      const m = MON[+r.date.slice(5, 7) - 1];
-      return W < 700 ? m[0] : m;
-    };
-    el.innerHTML = `<div class="hero-bg" aria-hidden="true"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H, moon)}</svg></div><svg id="sc-v" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Live equity and total equity, last ${pts.length} months">
-      <defs><linearGradient id="sc-au" gradientUnits="userSpaceOnUse" x1="${-W * 0.3}" x2="${W * 0.3}" gradientTransform="translate(${W * 0.49})"><stop stop-color="#b98d44"/><stop offset=".34" stop-color="#e3c077"/><stop offset=".5" stop-color="#fffaea"/><stop offset=".66" stop-color="#e3c077"/><stop offset="1" stop-color="#b98d44"/></linearGradient>
-      <linearGradient id="sc-dk" x2="0" y2="1"><stop stop-color="#050a14" stop-opacity="0"/><stop offset=".3" stop-color="#050a14" stop-opacity=".5"/><stop offset=".75" stop-color="#050a14" stop-opacity=".5"/><stop offset="1" stop-color="#050a14" stop-opacity="0"/></linearGradient></defs>
-      <rect x="0" y="${top - 30}" width="${W}" height="${H - top + 30}" fill="url(#sc-dk)"/>
-      ${pts.map((r, i) => `<path class="sc-i${i === last ? ' on' : ''}" d="M${X(i).toFixed(1)} ${foot - 7}v7"/><text class="${i === last ? 'on' : ''}" x="${X(i)}" y="${foot + 17}">${mon(r)}</text>`).join('')}
-      <path class="sc-h" d="${line(r => r.H)}"/><path class="sc-u" d="${line(r => r.RT)}"/><path class="sc-r" d="${line(r => r.RT)}"/>
-      <g id="sc-n" hidden><path/><circle r="3.6" fill="#fff6dc"/></g>
-      ${pts.length ? goldTip([X(last), Y(pts[last].RT)], last ? [X(last - 1), Y(pts[last - 1].RT)] : null) : ''}</svg>
-      <h1 class="sr">Trading</h1><div class="sc-t"><span>Live equity</span><b class="big">${eur(k.realtime)}</b><small class="${cls(k.plMonth)}">${signed(k.plMonth)} closed this month</small></div>
-      <div class="sc-l"><span><i></i>Live equity</span><span><i class="h"></i>Total equity <b>${eur(k.equity)}</b></span></div>`;
+    const moon = PHONE.matches ? H * 0.316 : 72;
+    el.innerHTML = `<div class="hero-bg" aria-hidden="true"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H, moon)}</svg></div>
+      <h1 class="sr">Trading</h1><div class="sc-t"><span>Live equity</span><b class="big">${eur(k.realtime)}</b><small class="${cls(k.plMonth)}">${signed(k.plMonth)} closed this month</small></div>`;
+    topCurve(el, {
+      moon,
+      label: `Live equity and total equity, last ${pts.length} months`,
+      pts: pts.map(r => ({ m: r.date.slice(0, 7), v: r.RT, w: r.H, r })),
+      legend: `<span><i></i>Live equity</span><span><i class="h"></i>Total equity <b>${eur(k.equity)}</b></span>`,
+      name: ({ r }) => (r === pts.at(-1) ? fdate(r.date) : 'End of ' + fmonth(r.date.slice(0, 7))),
+      read: ({ r }) => [eur(r.RT), `Total equity ${eur(r.H)}`],
+      tips: ({ r }) => [
+        ['Live equity', eur(r.RT)],
+        ['Total equity', eur(r.H)],
+        ['Open loss', eur(r.H - r.RT)],
+      ],
+    });
     liveDial()?.lay(el.firstChild, { moon });
-    const svg = $('#sc-v'),
-      at = e => {
-        const x = e.clientX - svg.getBoundingClientRect().left;
-        return pts.length < 2 ? 0 : Math.max(0, Math.min(pts.length - 1, Math.round(((x - pad) / (W - pad * 2)) * (pts.length - 1))));
-      };
-    // a fine hand on the month being read
-    const hand = $('#sc-n'),
-      names = [...svg.querySelectorAll('text')],
-      point = i => {
-        const r = pts[i];
-        hand.toggleAttribute('hidden', !r);
-        names.forEach((t, k) => t.classList.toggle('on', k === (r ? i : last)));
-        if (!r) return;
-        hand.firstChild.setAttribute('d', `M0 0V${(foot - Y(r.RT)).toFixed(1)}`);
-        hand.setAttribute('transform', `translate(${X(i).toFixed(1)} ${Y(r.RT).toFixed(1)})`);
-      };
-    if (PHONE.matches) {
-      const t = el.querySelector('.sc-t'),
-        was = t.innerHTML;
-      let timer = 0;
-      svg.style.touchAction = 'pan-y';
-      const off = () => {
-        t.innerHTML = was;
-        point();
-      };
-      svg.onpointerdown = svg.onpointermove = e => {
-        clearTimeout(timer);
-        const i = at(e),
-          r = pts[i];
-        if (!r) return;
-        readOff = off;
-        point(i);
-        t.innerHTML = `<span>${r === pts.at(-1) ? fdate(r.date) : 'End of ' + fmonth(r.date.slice(0, 7))}</span><b class="big">${eur(r.RT)}</b><small>Total equity ${eur(r.H)}</small>`;
-      };
-      svg.onpointercancel = off;
-      svg.onpointerup = () => {
-        clearTimeout(timer);
-        timer = setTimeout(off, 2500);
-      };
-    } else {
-      svg.onpointermove = svg.onclick = e => {
-        const r = pts[at(e)];
-        point(at(e));
-        if (r)
-          showTip(
-            e,
-            `<div class="t">${r === pts.at(-1) ? fdate(r.date) : 'End of ' + fmonth(r.date.slice(0, 7))}</div>` +
-              tipLine('', 'Live equity', eur(r.RT)) +
-              tipLine('', 'Total equity', eur(r.H)) +
-              tipLine('', 'Open loss', eur(r.H - r.RT)),
-          );
-      };
-      svg.onpointerleave = () => {
-        point();
-        hideTip();
-      };
-    }
   };
   if (lens === 'now') {
     drawScene();
@@ -4198,7 +4230,7 @@ const fitT3 = () =>
     b.classList.remove('fit');
     if (b.scrollWidth > b.clientWidth + 1) b.classList.add('fit');
   });
-function heroBg(full = false) {
+function heroBg(full = false, curve = null) {
   landBg();
   const el = view.querySelector('.hero-bg');
   if (!el) return;
@@ -4207,6 +4239,7 @@ function heroBg(full = false) {
       H = el.clientHeight;
     if (!W) return;
     el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${dialBg(W, H, undefined, full)}</svg>`;
+    if (curve?.pts.length > 1) topCurve(el.parentElement, curve);
     liveDial()?.lay(el, { full });
     if (el.parentElement.classList.contains('duo'))
       el.insertAdjacentHTML(
@@ -4292,7 +4325,7 @@ function liveDial() {
     g.uniform2f(loc[5], Math.abs(age - 0.5) < 0.02 ? -1 : Math.cos(2 * Math.PI * age), age < 0.5 ? 1 : -1);
     g.drawArrays(g.TRIANGLES, 0, 3);
     cv.closest('.scene, .debt-dial')?.style.setProperty('--gl', `${(50 - now[0] * 60).toFixed(1)}%`); // the same light on the figure, and on the gold thread of Trading
-    if (on.moon) $('#sc-au')?.setAttribute('gradientTransform', `translate(${(W * (0.49 + 0.62 * now[0])).toFixed(1)})`);
+    $('#sc-au')?.setAttribute('gradientTransform', `translate(${(W * (0.49 + 0.62 * now[0])).toFixed(1)})`);
   };
   const go = () => {
     if (!run && seen && !document.hidden) run = requestAnimationFrame(step);
@@ -4734,13 +4767,26 @@ routes.home = async function home() {
     },
     reached = milestones(w, T).filter(b => b.on),
     won = reached.filter(b => newlyDone(reached.map(x => x.name)).includes(b.name));
-  view.innerHTML = `<h1 class="sr">Home</h1>${prev?.total == null ? heroHtml('', 'Net worth', eur(w.now.total), '') : heroHtml('', new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' }), signed(Math.round(now.total - prev.total)), '', cls(Math.round(now.total - prev.total)))}
+  // what each month changed; the last point is the big figure
+  const ends = w.history.map(h => closed(h, h.close)),
+    moves = [...ends, { month: today().slice(0, 7), ...now }]
+      .map((h, i, l) => ({ m: h.month, v: i && h.total != null && l[i - 1].total != null ? Math.round(h.total - l[i - 1].total) : null }))
+      .filter(r => r.v != null)
+      .slice(-12);
+  view.innerHTML = `<h1 class="sr">Home</h1>${prev?.total == null ? heroHtml('', 'Net worth', eur(w.now.total), '') : heroHtml(moves.length > 1 ? 'cv' : '', new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' }), signed(Math.round(now.total - prev.total)), '', cls(Math.round(now.total - prev.total)))}
     <div class="t3">${homePick()
       .map(x => figs[x] || figs.trading)
       .map(tile)
       .join('')}</div>${debts}${won.map(b => `<a class="won-a" href="#/wealth/goals"><b>${esc(b.name)}</b> reached</a>`).join('')}
     <div class="pg">${prev?.total == null ? '' : `<button type="button" class="card lt-c" id="lt-open"><svg viewBox="0 0 74 52" aria-hidden="true"><rect x=".5" y=".5" width="73" height="51" rx="3" fill="#efe6d2"/><path d="M1 50L30 25M73 50L44 25" stroke="#c9b78f" fill="none"/><path d="M1 2l36 29L73 2" fill="#e6dabf" stroke="#c9b78f"/><g transform="translate(25 18) scale(.3)">${SEAL.replace(/<\/?svg[^>]*>/g, '')}</g></svg><h2>Your ${MONTH_L(today())} letter</h2></button>`}${next ? `<a class="card nx" href="#/wealth/goals"><div class="card-head"><h2>Next hallmark</h2><span class="muted">Goals</span></div>${badgeRing(next, true)}</a>` : ''}</div><button type="button" class="link-btn hp-b" id="hp-open">Choose the three figures</button>`;
-  heroBg();
+  heroBg(false, {
+    pts: moves,
+    label: `Change of the net worth, last ${moves.length} months`,
+    legend: `<span><i></i>Change each month</span>`,
+    name: r => fmonth(r.m),
+    read: r => [signed(r.v), '', cls(r.v)],
+    tips: r => [['Net worth', signed(r.v)]],
+  });
   if ($('#lt-open'))
     $('#lt-open').onclick = () =>
       openLetter({
@@ -7242,7 +7288,12 @@ routes.budget = async function budget() {
   budgetMonthSel = budgetMonthSel || budgetNow();
   const my = +budgetMonthSel.slice(0, 4),
     year = budgetYearSel || my;
-  const [meta, mo, flM] = await Promise.all([api('budget/meta'), api('budget/month/' + budgetMonthSel), budgetFlowAt(budgetMonthSel)]);
+  const [meta, mo, flM, flB] = await Promise.all([
+    api('budget/meta'),
+    api('budget/month/' + budgetMonthSel),
+    budgetFlowAt(budgetMonthSel),
+    api('budget/flow/' + (+budgetMonthSel.slice(0, 4) - 1)).catch(() => ({ months: [] })),
+  ]);
   const fl = year === my ? flM : await api('budget/flow/' + year);
   if (current !== 'budget' || budgetView !== 'month') return;
   const reload = async () => {
@@ -7323,6 +7374,12 @@ routes.budget = async function budget() {
     was = flM.months[at - 1],
     ml = m => MON[+m.slice(5) - 1],
     upTo = m => (m.daily || []).slice(0, dayN).reduce((a, v) => a + v, 0);
+  // what was left at the end of each month, up to the one on the page
+  const lefts = [...new Map([...flB.months, ...flM.months].map(m => [m.month, m])).values()]
+    .filter(m => m.present && m.left != null && m.month <= budgetMonthSel)
+    .sort((x, y) => x.month.localeCompare(y.month))
+    .slice(-12)
+    .map(m => ({ m: m.month, v: m.left }));
   const why =
     gapP == null
       ? ''
@@ -7331,7 +7388,7 @@ routes.budget = async function budget() {
         : `<b>${eur(Math.abs(gapP))}</b> ${gapP > 0 ? 'more' : 'less'} than usual${drive && Math.abs(drive[1]) > 1 && drive[1] > 0 === gapP > 0 ? `, first because of ${esc(drive[0]).toLowerCase()} (${signed(drive[1])})` : ''}.`;
   const hero = !f
     ? `<div class="card" data-s="month">${step}${emptyCard('card', `No transactions in ${title}`, 'expense', 'Add an expense')}</div>`
-    : `<div data-s="month">${heroHtml('', step, signed(f.left).replace(/^\+/, ''), f.cash != null ? `${f.left >= 0 ? 'left today' : 'missing today'}${f.amexDue ? ', after the Amex bill' : ''}` : f.left >= 0 ? 'left at the end' : 'missing at the end', f.left < 0 ? 'neg' : '')}${say(f.income || f.expenses ? why : '')}
+    : `<div data-s="month">${heroHtml(lefts.length > 1 ? 'cv' : '', step, signed(f.left).replace(/^\+/, ''), f.cash != null ? `${f.left >= 0 ? 'left today' : 'missing today'}${f.amexDue ? ', after the Amex bill' : ''}` : f.left >= 0 ? 'left at the end' : 'missing at the end', f.left < 0 ? 'neg' : '')}${say(f.income || f.expenses ? why : '')}
     <div class="t3"><div${was ? cmp({ t: 'Money in', n: [ml(f.month), f.income], w: [ml(was.month), was.income] }) : ''} title="Work, meal vouchers and trading profit"><small>In</small><b>${eur(f.income)}</b></div><div${was?.daily ? cmp({ t: 'Money out', n: [ml(f.month), upTo(f)], w: [ml(was.month) + (mo.isNow ? ` to day ${mo.day}` : ''), upTo(was)], bad: true }) : ''} title="${f.amex > 0.5 ? `Amex purchases included: ${eur(f.amex)}` : 'No Amex purchase'}"><small>Out</small><b>${eur(f.expenses)}</b></div><div title="Against the average of the previous months, 3 at most"><small>Vs usual</small><b class="${gapP > 1 ? 'lime' : ''}">${gapP == null ? '–' : signed(gapP)}</b></div></div>
     <div class="card bx-hero">${ioBars(f)}<p class="muted tiny">${f.cash != null ? `Cash ${eur(f.cash, 2)}${f.amexDue ? ` − Amex due ${eur(f.amexDue, 2)}` : ''}` : 'All money in − all money out, with last month’s balance'}</p></div></div>`;
   const share = mo.joint.full
@@ -7346,7 +7403,19 @@ routes.budget = async function budget() {
         <div class="bd-tools"><h2>${step}</h2><input id="bd-q" type="search" placeholder="Search label, account, amount" aria-label="Search transactions" value="${esc(budgetFilter.q)}"><span id="bd-n" class="muted tiny"></span><button type="button" class="ghost small" id="bd-new">+ Add</button></div>
         <p class="muted tiny bd-sh">${share}</p><div id="bd-list"></div></div></div>`;
   applyLens();
-  heroBg(monthDone(mo.month));
+  heroBg(monthDone(mo.month), {
+    pts: lefts,
+    tip: mo.isNow,
+    label: `Money left, last ${lefts.length} months`,
+    legend: `<span><i></i>Left each month</span>`,
+    name: r => fmonth(r.m),
+    read: r => [
+      signed(r.v).replace(/^\+/, ''),
+      r.m === budgetNow() ? (r.v < 0 ? 'missing today' : 'left today') : r.v < 0 ? 'missing at the end' : 'left at the end',
+      r.v < 0 ? 'neg' : '',
+    ],
+    tips: r => [[r.v < 0 ? 'Missing' : 'Left', eur(Math.abs(r.v))]],
+  });
   $('#bd-new').onclick = () => {
     logDate = budgetMonthSel === nowM ? today() : budgetMonthSel + '-01';
     openLog('budget');
@@ -7748,6 +7817,10 @@ routes.patrimoine = async function patrimoine() {
     lastM = curve.at(-1).month,
     from = curve[past.length - 1],
     mine = curve[past.length];
+  const worth = curve
+    .filter(r => r.total != null)
+    .slice(-12)
+    .map(r => ({ m: r.month, v: r.total, w: r.debt == null ? null : r.total - r.debt }));
   const lastBal = w.balances[0],
     own = now.trading + now.savings + now.cash;
   const bank = a => {
@@ -7842,7 +7915,7 @@ routes.patrimoine = async function patrimoine() {
     lastPs = w.savingsMoves[0];
 
   view.innerHTML = `
-    <h1 class="sr">Wealth</h1><div data-s="overview">${heroHtml('', 'Net worth', eur(now.total), `<span class="nw-af">${eur(own - now.debt)} once your debts are paid</span>`)}
+    <h1 class="sr">Wealth</h1><div data-s="overview">${heroHtml(worth.length > 1 ? 'cv' : '', 'Net worth', eur(now.total), `<span class="nw-af">${eur(own - now.debt)} once your debts are paid</span>`)}
     ${(() => {
       const top = hist.reduce((a, h) => (h.total > a.total ? h : a));
       return say(
@@ -7923,7 +7996,14 @@ routes.patrimoine = async function patrimoine() {
     </div>`;
 
   applyLens();
-  heroBg();
+  heroBg(false, {
+    pts: worth,
+    label: `Net worth, and once the debts are paid, last ${worth.length} months`,
+    legend: `<span><i></i>Net worth</span><span><i class="h"></i>After debts</span>`,
+    name: r => (r.m === lastM ? 'Today' : fmonth(r.m)),
+    read: r => [eur(r.v), r.w == null ? '' : `${eur(r.w)} once your debts are paid`],
+    tips: r => [['Net worth', eur(r.v)], ...(r.w == null ? [] : [['After debts', eur(r.w)]])],
+  });
   view.querySelectorAll('[data-t]').forEach(
     b =>
       (b.onclick = () => {

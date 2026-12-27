@@ -6853,6 +6853,10 @@ button[data-close].sure {
   stroke: #e3c077;
   stroke-width: 2;
 }
+.scene .sc-m {
+  stroke: url(#sc-ro);
+  stroke-width: 2.6;
+}
 #sc-n[hidden] {
   display: none;
 }
@@ -6888,6 +6892,12 @@ button[data-close].sure {
 }
 .g-tip.g-tip path:nth-child(2) {
   fill: #fff0c4;
+}
+.g-tip.red.red path:nth-child(2) {
+  fill: #ffc49a;
+}
+.g-tip.red.red path:nth-child(3) {
+  fill: #a8431f;
 }
 .scene circle:not([fill]) {
   fill: var(--pos);
@@ -6937,9 +6947,12 @@ button[data-close].sure {
   width: 16px;
   height: 3px;
   border-radius: 2px;
-  background: var(--pos);
+  background: #e3c077;
   margin-right: 7px;
   vertical-align: middle;
+}
+.sc-l i.m {
+  background: #e0703a;
 }
 .sc-l b {
   font-weight: 600;
@@ -9477,6 +9490,12 @@ main .head h1 {
     margin-top: -72px;
     height: 372px;
   }
+  .scene.hero.cv {
+    height: 400px;
+  }
+  #subnav:not([hidden]) + main .scene.hero.cv {
+    height: 446px;
+  }
   .scene.hero + .t3,
   .scene.hero + .pg {
     position: relative;
@@ -11675,9 +11694,6 @@ body::before {
   stroke: var(--silver) !important;
   stroke-width: 1.2 !important;
 }
-.sc-l i {
-  background: #e3c077;
-}
 .sc-l i.h {
   height: 1.5px;
   background: var(--silver) !important;
@@ -12195,13 +12211,14 @@ html.quiet body x-soft {
 .dl-b {
   position: absolute;
   z-index: 2;
-  right: 16px;
-  top: 62%;
+  right: 8px;
+  bottom: 32px;
   padding: 11px 14px !important;
   border: 0 !important;
   background: rgba(8, 14, 24, 0.45) !important;
   color: var(--ink) !important;
   font-size: 13px;
+  min-height: 44px;
 }
 html:not(.quiet) .scene:has(.dl) .big,
 html:not(.quiet) .debt-dial:has(.dl) .dd-v b {
@@ -12403,6 +12420,12 @@ html:not(.quiet) .debt-dial:has(.dl) .dd-v b {
 @media (min-width: 761px) {
   .bd-cat .bd-cn {
     white-space: normal;
+  }
+}
+/* small screens: the legend needs the room, a tap on the moon wakes the dial */
+@media (max-width: 374px) {
+  .cv .dl-b.dl-b {
+    display: none;
   }
 }
 /* ------------------------------------------------------------------ app iPhone */
