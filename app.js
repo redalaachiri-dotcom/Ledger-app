@@ -406,39 +406,6 @@ function sewn(chart, series, kind) {
     views = [view(false), view(true)];
   series.attachPrimitive({ paneViews: () => views, updateAllViews() {} });
 }
-// the gold tip at the end of a curve of the library, where the last ten pixels really go
-function tipOn(chart, series, at) {
-  const draw = g => {
-    const ts = chart.timeScale(),
-      spot = i => {
-        const v = series.dataByIndex(i)?.value,
-          x = ts.logicalToCoordinate(i);
-        return v == null || x == null ? null : [x, series.priceToCoordinate(v)];
-      },
-      end = spot(at);
-    if (!end) return;
-    let from = null;
-    for (let i = at - 1; i >= 0 && (!from || end[0] - from[0] < 10); i--) from = spot(i) || from;
-    g.translate(...end);
-    if (from) g.rotate(Math.atan2(end[1] - from[1], end[0] - from[0]));
-    g.fillStyle = '#fff0c4';
-    g.fill(new Path2D('M3 0L-12-5.200L-8.500 0Z'));
-    g.fillStyle = '#a87a36';
-    g.fill(new Path2D('M3 0L-12 5.200L-8.500 0Z'));
-  };
-  const view = {
-    zOrder: () => 'top',
-    renderer: () => ({
-      draw: t =>
-        t.useMediaCoordinateSpace(({ context: g }) => {
-          g.save();
-          draw(g);
-          g.restore();
-        }),
-    }),
-  };
-  series.attachPrimitive({ paneViews: () => [view], updateAllViews() {} });
-}
 function baseChart(el, { height, fmt }) {
   if (el._lwc) {
     liveCharts.delete(el._lwc);
@@ -953,8 +920,7 @@ function lineChart(el, { x, series, height = 300, fmt = v => eur(v), days, range
   {
     const k = series.findIndex(q => !q.bar && !q.dash && !q.dots && !q.step),
       at = k < 0 ? -1 : series[k].values.findLastIndex(v => v != null);
-    if (at >= 0 && series[k].color === 'var(--accent)') tipOn(chart, made[k], at);
-    else if (at >= 0 && LWC.createSeriesMarkers)
+    if (at >= 0 && series[k].color !== 'var(--accent)' && LWC.createSeriesMarkers)
       LWC.createSeriesMarkers(
         made[k],
         [
@@ -1093,17 +1059,6 @@ function wealthChart(el, { x, values, name, color, months, ahead, height = 335 }
         }),
       );
     }
-    const prev = known.at(-2);
-    out.push(
-      goldTip(
-        [px, py],
-        prev == null
-          ? null
-          : months
-            ? [X(prev), Y(values[prev])]
-            : [X(known.at(-Math.min(known.length, 6))), Y(values[known.at(-Math.min(known.length, 6))])],
-      ),
-    );
     // today first, then the highest and the lowest if there is room
     const label = (i, below, big) => {
       const t = eur(values[i]),
@@ -3528,7 +3483,7 @@ function shareCurve(series, cycle) {
   box.innerHTML = `<svg class="ml-s" width="${W}" height="${H}" data-noswipe role="img" aria-label="Profit share of the total equity at the end of each month: ${pct(pts[last].v, 0)} today">
     ${ticks.map(v => `<line class="g${Math.abs(v) < 1e-9 ? ' z' : ''}" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${L - 8}" y="${Y(v) + 4}">${pct(v, 0)}</text>`).join('')}
     ${pts.map((q, i) => ((last - i) % every ? '' : `<text class="ax d" x="${Math.min(X(i), W - 16)}" y="${H - 6}">${q.m.endsWith('-01') ? q.m.slice(0, 4) : MON[+q.m.slice(5) - 1]}</text>`)).join('')}
-    ${thread(supple(at))}${goldTip(at[last], at[last - 1])}<line class="ml-x" y1="${T}" y2="${H - B}"/><circle class="ml-d now" r="5"/></svg>`;
+    ${thread(supple(at))}<line class="ml-x" y1="${T}" y2="${H - B}"/><circle class="ml-d now" r="5"/></svg>`;
   const svg = box.firstChild,
     x = svg.querySelector('.ml-x'),
     dot = svg.querySelector('.ml-d');
@@ -3643,9 +3598,7 @@ function monthLines(series, cycle) {
         .map(r =>
           r === now ? thread(path(r)) : r === best ? thread(path(r), true) : `<path class="ml-p" data-m="${r.k}" d="${path(r)}"/>`,
         )
-        .join(
-          '',
-        )}<path class="ml-p hold" id="ml-h"/></g>${now && now.v.at(-1) >= 0 ? goldTip([X(now.v.length - 1), full(now.v.at(-1))], now.v.length > 1 ? [X(now.v.length - 2), full(now.v.at(-2))] : null) : ''}<line class="ml-x" y1="${T}" y2="${H - B}"/><circle class="ml-d" r="5"/>
+        .join('')}<path class="ml-p hold" id="ml-h"/></g><line class="ml-x" y1="${T}" y2="${H - B}"/><circle class="ml-d" r="5"/>
       <text class="nm" id="ml-t"></text></svg>`;
     $('#ml-n').textContent =
       `${mline.avg ? 'P/L so far ÷ trading days so far.' : 'P/L so far, by trading day.'} ${TAP === 'tap' ? 'Hold a line' : 'Point at a line'} to see its month.`;
@@ -7456,13 +7409,12 @@ function paceChart(el, mo) {
     .filter(d => up(d) >= 1)
     .sort((a, b) => up(b) - up(a)))
     if (top.length < 3 && top.every(t => Math.abs(t - d) >= (ph ? 4 : 2))) top.push(d);
-  const spent = line('spent'),
-    end = P[T - 1]?.spent;
+  const spent = line('spent');
   let s = '';
   for (let v = 0; v <= mx; v += step)
     s += `<path class="gr" d="M${L} ${Y(v)}H${W}"/><text x="0" y="${Y(v) + 4}">${quiet ? '€' + DOTS : v >= 1000 ? '€' + v / 1000 + 'k' : '€' + v}</text>`;
   if (plan) s += `<path class="pl" d="M${L} ${Y(plan)}H${W}"/><text class="pl" x="${L + 4}" y="${Y(plan) - 6}">Plan ${eur(plan)}</text>`;
-  s += `<path class="ar" d="${spent}V${Y(0)}H${X(1)}Z"/>${thread(line('avg'), true)}${thread(spent)}${end != null && mo.isNow ? goldTip([X(T), Y(end)], T > 1 ? [X(T - 1), Y(P[T - 2].spent)] : null) : ''}<text x="${L}" y="${y1 + 20}">Per day, without fixed costs</text>`;
+  s += `<path class="ar" d="${spent}V${Y(0)}H${X(1)}Z"/>${thread(line('avg'), true)}${thread(spent)}<text x="${L}" y="${y1 + 20}">Per day, without fixed costs</text>`;
   for (let d = 1; d <= D; d++) {
     const x = X(d),
       a = B(day[d].Everyday),
