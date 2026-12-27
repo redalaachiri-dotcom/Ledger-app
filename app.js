@@ -4016,12 +4016,9 @@ routes[''] = async function dashboard() {
     };
   };
   if (lens === 'now') {
-    $('#say-now').innerHTML =
-      buf == null
-        ? 'No open position to test.'
-        : buf < 0
-          ? `Under the worst shock, <b class="neg">${eur(-buf)}</b> would be missing.`
-          : `Even under the worst shock, <b>${eur(buf)}</b> would be left.`;
+    // said only when it is an alert
+    if (buf < 0) $('#say-now').innerHTML = `Under the worst shock, <b class="neg">${eur(-buf)}</b> would be missing.`;
+    else $('#say-now').remove();
     drawAcct();
     $('#pos-l').innerHTML =
       act
