@@ -9816,6 +9816,89 @@ function hoursChart(el, l) {
     if (TAP !== 'tap') dot.hidden = true;
   };
 }
+// Kelly: the share of the equity to risk at most on one bet, from the live P/L since the restart. Not from the closed trades: the losers stay open,
+// so nearly all of them win. f = win rate − loss rate ÷ (average gain ÷ average loss)
+const KELLY = { day: 'Day', week: 'Week', month: 'Month' };
+let kellyBy = 'day';
+function kellyOf(vals) {
+  const mean = l => l.reduce((t, v) => t + v, 0) / l.length,
+    up = vals.filter(v => v > 0),
+    down = vals.filter(v => v < 0);
+  if (up.length < 5 || down.length < 5) return null; // too few to say anything
+  const p = up.length / (up.length + down.length),
+    gain = mean(up),
+    loss = -mean(down),
+    R = gain / loss;
+  return { p, gain, loss, R, f: p - (1 - p) / R };
+}
+function kellyCard(el, ov) {
+  const by = {
+      day: d => d,
+      week: d => {
+        const t = new Date(d + 'T12:00:00Z');
+        t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7));
+        return t.toISOString().slice(0, 10); // its Monday
+      },
+      month: d => d.slice(0, 7),
+    },
+    days = realDays(ov),
+    { realtime: live, equity, unrealised: open } = ov.kpi;
+  const calc = k => {
+    const m = new Map();
+    for (const x of days) m.set(by[k](x.date), (m.get(by[k](x.date)) || 0) + x.real);
+    return kellyOf([...m.values()].map(v => Math.round(v * 100) / 100));
+  };
+  const draw = () => {
+    const k = calc(kellyBy),
+      f = k ? Math.max(0, k.f) : null,
+      now = equity > 0 ? Math.max(0, open) / equity : 0;
+    el.innerHTML = `<div class="psh-t"><h2>Kelly</h2><div class="seg sm" id="kl-k">${Object.entries(KELLY)
+      .map(([v, t]) => `<button data-k="${v}" class="${v === kellyBy ? 'on' : ''}" aria-pressed="${v === kellyBy}">${t}</button>`)
+      .join('')}</div></div>
+      ${
+        !k
+          ? emptyCard('pos', 'Not enough history yet')
+          : `<div class="kl-r" title="From the live P/L per ${kellyBy} since the restart: ${pct(k.p, 0)} won, average gain ${eur(k.gain)}, average loss ${eur(k.loss)}"><div><small>Most to risk on one bet</small><b class="psh-b">${pct(f, 0)}</b></div><div><small>Kelly</small><b>${eur(f * live)}</b></div><div><small>Half</small><b>${eur((f * live) / 2)}</b></div><div><small>Open loss</small><b class="${now > f ? 'neg' : ''}">${eur(open)}</b></div></div><div id="kl-g"></div>`
+      }`;
+    el.querySelectorAll('[data-k]').forEach(
+      b =>
+        (b.onclick = () => {
+          kellyBy = b.dataset.k;
+          draw();
+        }),
+    );
+    const box = $('#kl-g');
+    if (!box) return;
+    // how fast the account grows for each share risked: the top of the curve is Kelly, under the line the account shrinks
+    const W = box.clientWidth,
+      H = PHONE.matches ? 200 : 240,
+      T = 30,
+      B = 26,
+      P = 8,
+      end = Math.min(0.95, Math.max(0.2, f * 2.6, now * 1.15)),
+      g = x => k.p * Math.log(1 + x * k.R) + (1 - k.p) * Math.log(1 - x),
+      hi = Math.max(g(f), -g(end) * 0.25, 1e-6),
+      lo = Math.max(g(end), -hi * 4),
+      X = x => P + (x / end) * (W - P * 2),
+      Y = v => T + ((hi - v) / (hi - lo)) * (H - T - B),
+      line = 'M' + Array.from({ length: 121 }, (_, i) => `${X((i / 120) * end).toFixed(1)} ${Y(g((i / 120) * end)).toFixed(1)}`).join('L'),
+      st = end > 0.6 ? 0.2 : end > 0.3 ? 0.1 : 0.05,
+      note = (x, y, t, c = '') => {
+        const half = Math.max(12, t.length * 3.9);
+        return `<text class="${c}" x="${Math.max(half, Math.min(W - half, x)).toFixed(1)}" y="${y.toFixed(1)}">${t}</text>`;
+      },
+      z = Y(0);
+    let ticks = '';
+    for (let i = 0; i * st <= end + 1e-9; i++) ticks += note(X(i * st), H - 6, pct(i * st, 0));
+    box.innerHTML = `<svg class="kl-s" width="${W}" height="${H}" role="img" aria-label="Kelly ${pct(f, 0)} of the equity, open loss ${pct(now, 0)}">
+      <clipPath id="kl-a"><rect width="${W}" height="${z.toFixed(1)}"/></clipPath><clipPath id="kl-b"><rect y="${z.toFixed(1)}" width="${W}" height="${(H - B - z).toFixed(1)}"/></clipPath>
+      <line x1="0" x2="${W}" y1="${z.toFixed(1)}" y2="${z.toFixed(1)}"/>${ticks}
+      <g clip-path="url(#kl-a)">${thread(line)}</g><path class="bad" clip-path="url(#kl-b)" d="${line}"/>
+      ${f > 0 ? `<path class="mk" d="M${X(f).toFixed(1)} ${(Y(g(f)) + 6).toFixed(1)}V${H - B}"/><circle cx="${X(f).toFixed(1)}" cy="${Y(g(f)).toFixed(1)}" r="4.5"/>${note(X(f), Y(g(f)) - 12, 'Kelly', 'on')}` : ''}
+      ${now > 0 ? `<path class="mk" d="M${X(now).toFixed(1)} ${T}V${H - B}"/>${note(X(now), T - 8, 'Open loss', 'on')}` : ''}</svg>`;
+  };
+  onWidth(el, draw);
+}
 routes.performance = async function performance() {
   const [d, ov] = await Promise.all([api('performance'), api('overview')]); // since the restart
   if (current !== 'performance') return;
@@ -9848,6 +9931,7 @@ routes.performance = async function performance() {
     <div class="pg" data-s="risk">
       <div class="card">${head('Drop from the peak', 'pr-dd', '<p class="muted tiny" id="pf-dd-sum" style="margin:0 0 6px">Live P/L below its best level</p>')}<div id="pf-dd"></div></div>
       <div class="card">${head('Open loss', 'pr-z', `<p class="muted tiny" style="margin:0 0 6px">Share of equity · alerts at ${pct(d.alertWarn, 0)} and ${pct(d.alertCrit, 0)}</p>`)}<div id="pf-z"></div></div>
+      <div class="card full" id="kelly"></div>
     </div>`;
   applyLens();
   view.querySelectorAll('[data-to]').forEach(
@@ -9859,6 +9943,7 @@ routes.performance = async function performance() {
         drawReturn(retKind);
       }),
   );
+  if (lens === 'risk') kellyCard($('#kelly'), ov);
   if (lens === 'habits') {
     if ($('#pf-hr')) onWidth($('#pf-hr'), () => hoursChart($('#pf-hr'), d.hours));
     const lt = $('#pf-lt .lt-f');
@@ -10644,6 +10729,7 @@ const FIND = [
   ['Return', 'trading/performance/return', 'performance percent'],
   ['Habits', 'trading/performance/habits', 'hours weekday instrument best day'],
   ['Drop from the peak', 'trading/performance/risk', 'drawdown peak risk'],
+  ['Kelly', 'trading/performance/risk', 'kelly size bet risk'],
   ['Budget of the month', 'budget/month', 'left spending your pace plan'],
   ['Budget of the year', 'budget/year', 'spending targets year path travel'],
   ['Transactions', 'budget/transactions', 'expenses list'],

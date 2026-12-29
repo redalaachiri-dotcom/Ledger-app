@@ -12518,6 +12518,62 @@ html:not(.quiet) .debt-dial:has(.dl) .dd-v b {
     margin-top: 0 !important;
   }
 }
+/* Trading, Performance, Risk: Kelly */
+.kl-r {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 28px;
+  margin: 12px 0 6px;
+}
+.kl-r > div:first-child {
+  flex: 1 0 100%;
+}
+.kl-r small {
+  display: block;
+  color: var(--ink-2);
+}
+.kl-r b {
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: 20px;
+}
+.kl-r .psh-b {
+  font-size: 32px;
+}
+.kl-s {
+  display: block;
+}
+.kl-s line {
+  stroke: var(--border);
+}
+.kl-s text {
+  font: 400 13px var(--font);
+  text-anchor: middle;
+  fill: var(--ink-2);
+}
+.kl-s .on {
+  fill: var(--ink);
+}
+.kl-s .mk {
+  fill: none;
+  stroke: rgba(248, 241, 225, 0.35);
+  stroke-dasharray: 2 4;
+}
+.kl-s .bad {
+  fill: none;
+  stroke: #e0703a;
+  stroke-width: 2.6;
+}
+.kl-s circle {
+  fill: #fff6dc;
+}
+@media (min-width: 761px) {
+  .kl-r > div:first-child {
+    flex: 0 0 auto;
+    margin-right: 24px;
+  }
+}
 /* ------------------------------------------------------------------ app iPhone */
 .setup #sidenav,
 .setup .topbar .end,
