@@ -6099,7 +6099,6 @@ const PERIODS = {
   week: {
     title: 'Weekly',
     unit: 'week',
-    chartN: 52,
     time: g => g.key,
     name: g => g.label,
     range: g => `${fdate(g.from)} – ${fdate(g.to)}`,
@@ -6108,13 +6107,12 @@ const PERIODS = {
   month: {
     title: 'Monthly',
     unit: 'month',
-    chartN: 36,
     time: g => g.key + '-01',
     name: g => fmonth(g.key),
     range: () => '',
     short: g => MONTHS[+g.key.slice(5) - 1],
   },
-  year: { title: 'Yearly', unit: 'year', chartN: 50, time: g => g.key + '-01-01', name: g => g.key, range: () => '', short: g => g.key },
+  year: { title: 'Yearly', unit: 'year', time: g => g.key + '-01-01', name: g => g.key, range: () => '', short: g => g.key },
 };
 // Weekly chart ranges: 6M, last 4 weeks, current year
 let weekRange = '6M';
@@ -6532,7 +6530,7 @@ async function journalPeriod(period) {
   const isWeek = period === 'week',
     wKeys = [today().slice(0, 4), '6M', '4W'];
   if (isWeek && !wKeys.includes(weekRange)) weekRange = '6M';
-  let chartRows = (isWeek ? weekRows(rows, weekRange) : rows.slice(0, P.chartN)).reverse();
+  let chartRows = (isWeek ? weekRows(rows, weekRange) : rows.filter(r => r.to >= ov.cycle)).reverse();
   const live = period === 'year' ? realDays(ov) : [];
   if (period === 'year') {
     // live P/L since the restart: its first year counts from that day
@@ -6555,7 +6553,7 @@ async function journalPeriod(period) {
       <div><div class="label">Best</div><div class="value">${signed(best?.pl)}</div><div class="foot">${best ? `${P.name(best)}, since restart` : ''}</div></div>
     </div>
     <div class="card" style="margin-top:30px"><div class="card-head"><div><h2>${period === 'year' ? 'Live P/L' : 'P/L'} per ${P.unit}</h2><span class="muted tiny" id="jch-sub"></span></div>
-      ${isWeek ? `<div class="seg sm" id="wrange">${wKeys.map(k => `<button class="${k === weekRange ? 'on' : ''}">${k}</button>`).join('')}</div>` : `<span class="muted tiny">${period === 'year' ? 'Since restart' : `Last ${chartRows.length} ${P.unit}s`}</span>`}</div><div id="jch"></div></div>
+      ${isWeek ? `<div class="seg sm" id="wrange">${wKeys.map(k => `<button class="${k === weekRange ? 'on' : ''}">${k}</button>`).join('')}</div>` : `<span class="muted tiny">Since restart</span>`}</div><div id="jch"></div></div>
     ${period === 'year' ? '<div class="card" style="margin-top:30px"><div class="card-head"><div><h2>Live P/L per day</h2><span class="muted tiny" id="dh-r"></span></div><div class="seg sm" id="dh-y"></div></div><div class="dh" id="dh" role="img" data-noswipe></div></div>' : ''}
     <div class="card flush" style="margin-top:30px"><h2>By ${P.unit}</h2><div class="table-wrap"><table class="j-tbl">
       <thead><tr><th>${P.title.replace(/ly$/, '').replace('Annual', 'Year')}</th><th class="r">Days</th><th class="r">Trades</th><th class="r">${period === 'year' ? 'Closed' : 'P/L'}</th><th class="r" title="${period === 'year' ? 'P/L over the equity at the start of the year plus its deposits' : 'P/L over the equity at the start'}">Return</th><th class="r">Days won</th><th class="r">Best day</th><th class="r">Worst day</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Equity</th><th class="r">Live equity</th></tr></thead>
