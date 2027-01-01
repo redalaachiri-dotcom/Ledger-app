@@ -431,7 +431,7 @@ function baseChart(el, { height, fmt }) {
       attributionLogo: false,
     },
     grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(226,194,112,.13)', style: LWC.LineStyle.SparseDotted } },
-    rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.08 } },
+    rightPriceScale: { borderVisible: false, entireTextOnly: true, scaleMargins: { top: 0.08, bottom: 0.08 } },
     timeScale: {
       borderVisible: false,
       fixLeftEdge: true,
@@ -2187,7 +2187,7 @@ async function openLive() {
 // ──────────────────────────────────────────────────────────────────────────
 // 6. Shared widgets
 // ──────────────────────────────────────────────────────────────────────────
-// market hours: cash sessions of the exchanges behind the traded indices (weekends closed, public holidays not handled)
+// market hours: cash sessions of the exchanges behind the traded indices (weekends and public holidays closed; the half days before a holiday are not handled)
 const SESSIONS = [
   ['New York', 'America/New_York', 570, 960, ['NSQ', 'DOW', 'SPX']],
   ['London', 'Europe/London', 480, 990, ['UK']],
@@ -2199,11 +2199,20 @@ const WD = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 function wall(tz, t = new Date()) {
   // weekday and minutes since midnight in a time zone
   const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
       .formatToParts(t)
       .map(x => [x.type, x.value]),
   );
-  return { wd: WD[p.weekday], min: +p.hour * 60 + +p.minute };
+  return { wd: WD[p.weekday], min: +p.hour * 60 + +p.minute, day: `${p.year}-${p.month}-${p.day}` };
 }
 const dur = m =>
   m >= 1440
@@ -2211,15 +2220,63 @@ const dur = m =>
     : m >= 60
       ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
       : `${m}m`;
-function sessionState([, tz, open, close]) {
-  const { wd, min } = wall(tz),
-    weekday = wd >= 1 && wd <= 5;
-  if (weekday && min >= open && min < close) return { open: true, left: close - min, done: (min - open) / (close - open) };
-  if (weekday && min < open) return { open: false, left: open - min };
-  for (let k = 1; k <= 7; k++) {
-    const w = (wd + k) % 7;
-    if (w >= 1 && w <= 5) return { open: false, left: k * 1440 + open - min };
+const dayOf = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10),
+  weekdayOf = iso => new Date(iso + 'T00:00:00Z').getUTCDay(),
+  plusDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10),
+  nthDay = (y, m, wd, n) => dayOf(y, m, 1 + ((wd - weekdayOf(dayOf(y, m, 1)) + 7) % 7) + (n - 1) * 7), // nth weekday of a month
+  lastMonday = (y, m) => plusDays(dayOf(y, m + 1, 0), -((weekdayOf(dayOf(y, m + 1, 0)) + 6) % 7));
+// the days of a year on which an exchange stays closed, weekends aside
+const closedDays = {};
+function closedOn(city, y) {
+  if (closedDays[city + y]) return closedDays[city + y];
+  const good = goodFriday(y),
+    easter = plusDays(good, 3),
+    day = (m, d) => dayOf(y, m, d);
+  let out;
+  if (city === 'New York') {
+    const moved = d => plusDays(d, { 6: -1, 0: 1 }[weekdayOf(d)] || 0); // Saturday: the Friday before, Sunday: the Monday after
+    out = [weekdayOf(day(1, 1)) === 6 ? null : moved(day(1, 1)), nthDay(y, 1, 1, 3), nthDay(y, 2, 1, 3), good, lastMonday(y, 5)];
+    out.push(moved(day(6, 19)), moved(day(7, 4)), nthDay(y, 9, 1, 1), nthDay(y, 11, 4, 4), moved(day(12, 25)));
+  } else if (city === 'London') {
+    out = [good, easter, nthDay(y, 5, 1, 1), lastMonday(y, 5), lastMonday(y, 8)];
+    for (let d of [day(1, 1), day(12, 25), day(12, 26)]) {
+      while (weekdayOf(d) % 6 === 0 || out.includes(d)) d = plusDays(d, 1);
+      out.push(d);
+    }
+    if (weekdayOf(day(12, 25)) === 0) out.push(day(12, 26));
+  } else if (city === 'Tokyo') {
+    const sun = k => Math.floor(k + 0.242194 * (y - 1980)) - Math.floor((y - 1980) / 4), // the equinoxes
+      rest = [nthDay(y, 1, 1, 2), day(2, 11), day(2, 23), day(3, sun(20.8431)), day(4, 29), day(5, 3), day(5, 4), day(5, 5)];
+    rest.push(nthDay(y, 7, 1, 3), day(8, 11), nthDay(y, 9, 1, 3), day(9, sun(23.2488)), nthDay(y, 10, 1, 2), day(11, 3), day(11, 23));
+    out = [...rest, day(1, 1), day(1, 2), day(1, 3), day(12, 31)];
+    for (let d of rest) {
+      if (rest.includes(plusDays(d, 2)) && weekdayOf(plusDays(d, 1))) out.push(plusDays(d, 1)); // a day between two holidays
+      if (weekdayOf(d)) continue;
+      while (rest.includes(d)) d = plusDays(d, 1);
+      out.push(d);
+    }
+  } else {
+    out = [day(1, 1), good, easter, day(5, 1), day(12, 25), day(12, 26)];
+    if (city === 'Frankfurt') out.push(day(12, 24), day(12, 31));
   }
+  return (closedDays[city + y] = new Set(out));
+}
+function sessionState([city, tz, open, close], t) {
+  const { min, day } = wall(tz, t);
+  for (let k = 0; k <= 14; k++) {
+    const d = plusDays(day, k);
+    if (weekdayOf(d) % 6 === 0 || closedOn(city, +d.slice(0, 4)).has(d)) continue;
+    if (!k && min >= close) continue;
+    if (!k && min >= open) return { open: true, left: close - min, done: (min - open) / (close - open) };
+    return { open: false, left: k * 1440 + open - min };
+  }
+}
+// several exchanges behind one label: those that are open, or the next to open
+function spotState(names) {
+  const all = names.map(n => ({ n, ...sessionState(SESSIONS.find(q => q[0] === n)) })),
+    open = all.filter(s => s.open),
+    first = open[0] || all.reduce((a, s) => (s.left < a.left ? s : a));
+  return { ...first, shown: open.length ? open.map(s => s.n) : all.filter(s => s.left - first.left < 720).map(s => s.n) };
 }
 // Live: a day of 24 hours, Paris time, midnight at the top. One arc per group of exchanges, in gold for the part of the open session already gone; a dot = an important event of the next 24 hours
 function sessionDial(events) {
@@ -2233,7 +2290,7 @@ function sessionDial(events) {
     tick = (m, r1, r2, c) => `<path class="${c}" d="M${at(m, r1)}L${at(m, r2)}"/>`;
   const all = SPOTS.map((g, i) => {
     const s = SESSIONS.find(q => q[0] === g.names[0]),
-      st = sessionState(s),
+      st = spotState(g.names),
       a = (((s[2] + now - wall(s[1]).min) % 1440) + 1440) % 1440;
     return { ...st, name: g.names.length > 1 ? 'Europe' : g.names[0], a, b: a + s[3] - s[2], r: i === 2 ? 176 : 196 };
   });
@@ -3010,7 +3067,7 @@ function marketGlobe(el, pos) {
         }),
       today = left => new Date(Date.now() + left * 6e4).toDateString() === now.toDateString();
     spots = SPOTS.map(s => {
-      const st = sessionState(SESSIONS.find(q => q[0] === s.names[0])),
+      const st = spotState(s.names),
         ids = [...SESSIONS.filter(q => s.names.includes(q[0])).flatMap(q => q[4]), ...(s.ins || [])];
       return {
         ...st,
@@ -3025,9 +3082,9 @@ function marketGlobe(el, pos) {
     spots.forEach((s, i) => {
       cards[i].classList.toggle('open', s.open);
       cards[i].innerHTML =
-        `<b>${s.names.join(', ')}</b><small title="${s.open ? 'Closes' : 'Opens'} in ${dur(s.left)}">${s.when}</small>${s.held.map(i => `<a href="#/trading/positions">${esc(i.id)} <span>${i.positions.length} open</span> ${i.pnl == null ? '' : `<b class="${cls(i.pnl)}">${signed(i.pnl)}</b>`}</a>`).join('')}`;
+        `<b>${s.shown.join(', ')}</b><small title="${s.open ? 'Closes' : 'Opens'} in ${dur(s.left)}">${s.when}</small>${s.held.map(i => `<a href="#/trading/positions">${esc(i.id)} <span>${i.positions.length} open</span> ${i.pnl == null ? '' : `<b class="${cls(i.pnl)}">${signed(i.pnl)}</b>`}</a>`).join('')}`;
     });
-    cv.setAttribute('aria-label', spots.map(s => `${s.names.join(', ')} ${s.when}`).join('; '));
+    cv.setAttribute('aria-label', spots.map(s => `${s.shown.join(', ')} ${s.when}`).join('; '));
     const look = open.length ? cur : next;
     return { key: spots.map(s => +s.open).join(''), lon: GLOBE_AT[look][0], lat: GLOBE_AT[look][1] };
   };
@@ -3665,7 +3722,7 @@ function monthLines(series, cycle) {
 }
 function monthsCard(months) {
   const years = [...new Set(months.map(r => r.month.slice(0, 4)))].sort();
-  if (!years.includes(monthYear)) monthYear = years.at(-1); // oldest year first, latest shown
+  if (!years.includes(monthYear)) monthYear = years.findLast(y => months.some(r => r.month.startsWith(y) && r.real)) || years.at(-1); // oldest year first; shown: the latest with a result
   const draw = () => {
     $('#mo-y').innerHTML = years.map(y => `<button class="${y === monthYear ? 'on' : ''}">${y}</button>`).join('');
     if (months.some(r => r.real == null)) {
@@ -6428,7 +6485,7 @@ function dayHeat(box, own, cycle) {
     soft = new Map(days.map((d, i) => [d, trend[i] < 0 ? -rank(tDown, -trend[i]) : trend[i] ? rank(tUp, trend[i]) : 0]));
   const years = [...new Set(months.map(m => m.slice(0, 4)))],
     seg = $('#dh-y');
-  let year = years.at(-1),
+  let year = years.findLast(y => days.some(d => d.startsWith(y) && by.get(d) != null)), // the latest with a result
     lines = []; // the trading days of each month shown
   const paint = () => {
     const cv = box.querySelector('canvas'),

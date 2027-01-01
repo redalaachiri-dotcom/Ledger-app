@@ -1763,7 +1763,7 @@ button.link {
 }
 .nw-mv > div {
   display: grid;
-  grid-template-columns: 62px 1fr auto;
+  grid-template-columns: 84px 1fr auto;
   gap: 8px;
   border-top: 1px solid var(--grid);
   font-size: 13px;
@@ -12572,6 +12572,26 @@ html:not(.quiet) .debt-dial:has(.dl) .dd-v b {
   .kl-r > div:first-child {
     flex: 0 0 auto;
     margin-right: 24px;
+  }
+}
+/* one more button each year: closer together on a phone, under the enlarge button too, and on a second line when there is no room */
+@media (max-width: 500px) {
+  .card-head > .seg:has(> :nth-child(5)) {
+    flex-wrap: wrap;
+    gap: 0;
+    margin-right: -46px;
+  }
+  .card-head > .seg:has(> :nth-child(5)) button {
+    padding-inline: 5px;
+  }
+  #pr-inst.seg {
+    margin-right: 0;
+  }
+  .ret-f {
+    flex-wrap: wrap;
+  }
+  .ret-f .seg button {
+    padding-inline: 6px;
   }
 }
 /* ------------------------------------------------------------------ app iPhone */
